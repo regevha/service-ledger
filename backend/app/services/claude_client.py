@@ -63,6 +63,8 @@ _client: Anthropic | None = None
 
 def get_client() -> Anthropic:
     global _client
+    if settings.use_local_codex:
+        return None  # type: ignore[return-value]  # handled by call_claude_tool
     if _client is None:
         _client = Anthropic(
             api_key=settings.anthropic_api_key,
@@ -120,6 +122,15 @@ def call_claude_tool(
         # Debug aid (VIEW_PROMPTS): stop here; the worker parks the job and the
         # person reads the prompt and presses Send or Cancel.
         raise prompt_gate.PromptApprovalNeeded(prompt_gate.build_preview(request_kwargs, verb))
+    if settings.use_local_codex:
+        from app.services.codex_local import call_codex
+
+        try:
+            model = settings.codex_search_model if verb == "search" else settings.codex_document_model
+            return call_codex(request_kwargs, timeout=settings.codex_timeout_seconds, model=model)
+        except Exception as e:
+            logger.warning("Local Codex failed during %s: %s", noun, type(e).__name__)
+            raise error_cls(f"Local Codex failed during {noun}: {e}") from e
     call_started = time.perf_counter()
     try:
         response = client.messages.create(**request_kwargs)

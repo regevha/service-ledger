@@ -121,7 +121,7 @@ def wanted(parsed: Parsed) -> bool:
 
 
 def enabled() -> bool:
-    return bool(settings.use_live_claude and settings.search_model_enabled and settings.anthropic_api_key)
+    return bool(settings.use_live_claude and settings.search_model_enabled and (settings.anthropic_api_key or settings.use_local_codex))
 
 
 def _tool() -> dict[str, Any]:

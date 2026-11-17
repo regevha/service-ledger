@@ -155,6 +155,11 @@ class Settings(BaseSettings):
     view_prompts: bool = False
 
     use_live_claude: bool = False
+    # Local development only: route live model calls through the signed-in Codex CLI.
+    use_local_codex: bool = False
+    codex_timeout_seconds: float = 300.0
+    codex_document_model: str = "gpt-6.1-terra"
+    codex_search_model: str = "gpt-6-luna"
     # Stub mode only (ignored when use_live_claude is true). On (the default):
     # extraction reads the PDF's own text (services/text_extraction.py) and
     # leaves what it cannot read empty at confidence 0; a document with no text

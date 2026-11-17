@@ -214,7 +214,8 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
             identifier_check=identifier_check(result.identifiers, result.translated_text, original_text),
             notes=result.notes,
             reader=result.reader,
-            model=settings.anthropic_model if result.reader == "model" else None,
+            model=(settings.codex_document_model if settings.use_local_codex else settings.anthropic_model)
+            if result.reader == "model" else None,
         )
     db.add(row)
     job.status = models.ExtractionJobStatus.succeeded

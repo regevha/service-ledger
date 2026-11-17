@@ -248,7 +248,8 @@ def prompt_fingerprint(template: ReportTemplate) -> dict:
     """What a job records in `params` so accuracy can be compared per prompt: the hash of the text prompt
     (without the optional box-location block) and the model name."""
     tool, prompt = _extract_prompt(template.field_schema.get("fields", []), False)
-    return {"prompt_hash": hash_prompt([prompt], [tool]), "model": settings.anthropic_model}
+    model = settings.codex_document_model if settings.use_local_codex and settings.use_live_claude else settings.anthropic_model
+    return {"prompt_hash": hash_prompt([prompt], [tool]), "model": model}
 
 
 def _live_extract(attachment: Attachment, template: ReportTemplate) -> ExtractionResult:
