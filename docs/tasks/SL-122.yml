@@ -37,6 +37,7 @@ files_touched:
   - frontend/src/components/intake/intakeResume.ts
   - frontend/src/components/intake/intakeResume.test.ts
   # PR #393 delivers the combined SL-120 through SL-123 implementation and its receipt, Home, and attachment checks.
+  - .github/workflows/test.yml # Opt-in tagged CI for publishing the protected PR branch.
   - backend/alembic/versions/0017_email_intake.py
   - backend/alembic/versions/0018_intake_receipts.py
   - backend/alembic/versions/0019_receipt_filenames.py
