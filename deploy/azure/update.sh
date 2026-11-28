@@ -3,7 +3,8 @@
 # Builds the frontend and a new image in the registry, runs the database
 # migration with the new image (and waits for it), then points the API and the
 # worker at the new image. Data (database, attachments) and settings (password,
-# API key) are untouched.
+# API key) are untouched. Nothing is seeded: the demo instruments and templates were
+# seeded once by deploy.sh, and the apps run with SEED_ON_STARTUP=false.
 #
 # Usage:   ./deploy/azure/update.sh <name>      e.g.  ./deploy/azure/update.sh sl-test
 # Needs:   Azure CLI logged in (az login), the containerapp extension, npm.
@@ -72,14 +73,23 @@ fi
 echo "   migration succeeded"
 
 echo "== Rolling the API and the worker to the new image"
-az containerapp update -g "$RG" -n "api-$NAME" --image "$IMAGE" -o none
+# SEED_ON_STARTUP=false is set in the same update as the image, so the new revision never seeds: a template or
+# instrument deleted in the app must not come back, and an edited template must not be overwritten. (Environments
+# created before this setting existed get it here; --set-env-vars keeps every other variable.) This is
+# configuration; nothing is seeded by this script. deploy.sh seeded once, at the first deploy.
+az containerapp update -g "$RG" -n "api-$NAME" --image "$IMAGE" --set-env-vars SEED_ON_STARTUP=false -o none
 if [[ "$WORKER_MODE" == "app" ]]; then
-  az containerapp update -g "$RG" -n "worker-$NAME" --image "$IMAGE" -o none
+  az containerapp update -g "$RG" -n "worker-$NAME" --image "$IMAGE" --set-env-vars SEED_ON_STARTUP=false -o none
 else
   # A run already in progress finishes on the old image; the next one starts on the new image.
   for job in "job-worker-$NAME" "job-sweep-$NAME"; do
     az containerapp job update -g "$RG" -n "$job" --image "$IMAGE" -o none
   done
+fi
+# Keep the manual seed job (created by deploy.sh) on the current image, so that starting it by hand later seeds
+# with today's lists. It is only updated here, never started. Older environments have no such job.
+if az containerapp job show -g "$RG" -n "job-seed-$NAME" -o none 2>/dev/null; then
+  az containerapp job update -g "$RG" -n "job-seed-$NAME" --image "$IMAGE" -o none
 fi
 
 cat <<DONE

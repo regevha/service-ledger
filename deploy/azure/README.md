@@ -13,6 +13,7 @@ and it needs a first real run with the project owner watching.
 - Storage account with an Azure Files share, mounted at `/data` in the API and the worker (`ATTACHMENT_STORAGE_DIR=/data/attachments`, so no code change)
 - Container registry, Container Apps environment, log workspace
 - A manual job that runs `alembic upgrade head`; the script starts it and waits for it to succeed before it creates the API and worker (after a new release, start it again by hand)
+- A manual job that seeds the demo instruments and the six report templates (`python -m app.seed_instruments`, then `python -m app.seed_templates`); `deploy.sh` runs it once, after the migration, and never again
 - The API app (`uvicorn app.main:app`, serving the built frontend and asking for the shared password) and the worker app (`python -m app.worker`), one replica each, always on (the worker polls)
 - Secrets (database URL, API key, registry password) as Container Apps secrets; nothing is written to a file in the repo
 
@@ -73,6 +74,18 @@ Not covered: custom domain, automatic backups of the file share (use `backup.sh`
 
 The value comes from `ANTHROPIC_API_KEY` / `SHARED_PASSWORD` if set, otherwise you type it (hidden). Nothing is written to a file or printed back, except a generated password, shown once. Each change creates a new revision, so the old value stops working a few seconds later. The password must be at least 12 characters. Not yet run against real Azure.
 
+## Seeding: once, at the first deploy
+
+The apps run with `SEED_ON_STARTUP=false`, so starting the API (an update, a restart, `resume.sh`, a new replica, after `restore.sh`) never seeds. A demo template or instrument you delete in the app stays deleted, and an edit to one of the six seeded templates stays. (Without this setting the API seeds on every start: it re-inserts anything missing and overwrites the field lists of the six templates.)
+
+Consequences to know:
+- A change to the seeded templates in the code (a new field, new notes) does **not** reach an existing environment by itself. Make it in the Templates tab, with a migration, or by starting the seed job on purpose (below), which overwrites those six templates and re-creates deleted demo instruments and templates.
+- If you delete the generic "any model" template of a report type, a model without a template of its own reaches a dead end at intake; nothing re-creates it.
+
+To seed again on purpose: `az containerapp job start -g rg-<name> -n job-seed-<name>` (`update.sh` keeps that job on the current image). Environments created before this change have no such job; `update.sh` still sets `SEED_ON_STARTUP=false` on their apps.
+
+Local development, WSL and the tests keep the default (`SEED_ON_STARTUP=true`).
+
 ## Updating a running environment
 
 After a code change (merged or on your branch), roll it out without recreating anything:
@@ -81,7 +94,7 @@ After a code change (merged or on your branch), roll it out without recreating a
 ./deploy/azure/update.sh sl-test
 ```
 
-It builds the frontend and a new image (tagged with the commit and the time), runs the migration with that image and waits for it, then points the API and the worker at the new image. The database, attachments, password and API key are untouched. If the migration fails, the apps keep running the old image. To go back, check out the earlier commit and run it again. Not yet run against real Azure.
+It builds the frontend and a new image (tagged with the commit and the time), runs the migration with that image and waits for it, then points the API and the worker at the new image (and sets `SEED_ON_STARTUP=false` on them; nothing is seeded). The database, attachments, password and API key are untouched. If the migration fails, the apps keep running the old image. To go back, check out the earlier commit and run it again. Not yet run against real Azure.
 
 ## Pausing between test rounds
 

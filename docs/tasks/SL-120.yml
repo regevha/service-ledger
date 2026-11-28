@@ -1,0 +1,38 @@
+id: SL-120
+title: "Azure never re-seeds the demo instruments and templates after the first deploy"
+owner: lead
+branch: SL-120-no-reseed-on-azure
+wave: T0
+depends_on: []
+migration: false
+files_touched:
+  - backend/app/config.py
+  - backend/app/main.py
+  - backend/.env.example
+  - backend/README.md
+  - backend/tests/test_startup_seeding.py
+  - deploy/azure/deploy.sh
+  - deploy/azure/update.sh
+  - deploy/azure/README.md
+  - docs/tasks/SL-120.yml
+acceptance: [SL-120]
+# Why: handoff claude/handoff-no-seeding-on-azure-update.md (owner decision 2026-11-28). `lifespan` in
+# main.py seeded the demo fleet and the six templates at every API start, so a template deleted in the app came
+# back after update.sh, a restart or resume, and edits to a seeded template were overwritten.
+#
+# Change:
+#   - New setting SEED_ON_STARTUP (default true: development, WSL and tests unchanged). main.run_startup_seeds
+#     always ensures the default types and makers, and seeds the instruments and templates only when it is on.
+#   - deploy.sh: the apps get SEED_ON_STARTUP=false; a manual job-seed-<name> runs once after the migration
+#     (python -m app.seed_instruments, then python -m app.seed_templates, which also seeds the field aliases).
+#   - update.sh: sets SEED_ON_STARTUP=false on the API and the worker app together with the new image (this is
+#     how environments created earlier get it); keeps job-seed on the current image, never starts it.
+#
+# Acceptance (testable):
+#   1. backend/tests/test_startup_seeding.py: default is on; the environment turns it off; with it on both seeds
+#      run, with it off only the types and makers; a deleted template stays deleted and an edited one keeps
+#      its edit when off, and the deleted one returns when on.
+#   2. The existing backend suite passes unchanged.
+#   3. `bash -n` and shellcheck on deploy.sh and update.sh show no new finding.
+#   4. NOT RUN (needs an Azure environment and the owner's approval of the spend): deploy.sh on a scratch name
+#      seeds once; delete a template and an instrument, run update.sh, pause and resume: they stay deleted.
