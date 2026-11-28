@@ -106,7 +106,8 @@ def email_drafts_needing_attention(db: Session) -> schemas.HomeEmailDraftsOut:
         count=rows[0][-1] if rows else 0,
         items=[
             schemas.HomeEmailDraftOut(
-                id=report_id, received_at=received_at, report_type=report_type or hint,
+                id=report_id, received_at=received_at,
+                report_type=report_type or (models.ReportType(hint) if hint else None),
                 reason="needs_report_type" if outcome == models.IntakeFileOutcome.needs_report_type else "needs_reading",
             )
             for report_id, received_at, report_type, hint, outcome, _ in rows

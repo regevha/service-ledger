@@ -261,6 +261,24 @@ def test_over_limit_size_and_file_count(client, inbox, allow_sender, monkeypatch
     assert any("Message exceeded the download limit." in reply.get_body(preferencelist=("plain",)).get_content() for reply in replies(inbox))
 
 
+def test_oversized_pdf_receipt_names_the_file_and_configured_limit(client, db_session, inbox, allow_sender, monkeypatch):
+    limit = 1024 * 1024
+    monkeypatch.setattr(get_settings(), "max_pdf_upload_bytes", limit)
+    attachment = pdf("Example report").ljust(limit + 1, b"\n")
+    write_mail(inbox, "large-pdf.eml", message(attachment))
+    assert email_poller.poll_once() == 1
+
+    entry = db_session.scalars(select(models.IntakeFile)).one()
+    assert entry.outcome == models.IntakeFileOutcome.refused
+    assert entry.reason_code == "too_large"
+    assert entry.content_sha256 is None
+    assert client.get("/reports").json() == []
+    reply, = replies(inbox)
+    body = reply.get_body(preferencelist=("plain",)).get_content()
+    assert "File: private-file-0.pdf" in body
+    assert "The PDF exceeds the 1 MB file size limit." in body
+
+
 def test_competing_polls_and_commit_before_ack(client, inbox, allow_sender, monkeypatch):
     source_file = write_mail(inbox, "concurrent.eml", message(pdf("Check this")))
     enter_ack = Event()
