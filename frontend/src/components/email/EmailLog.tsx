@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { getEmailLog, type EmailLogRow } from '../../api/emailIntake';
 import { ReceivedTime } from './SourceLine';
-import { emailFiles, emailOutcome, replyStatus } from './emailLog';
+import { emailFiles, emailOutcome, replyStatus } from './emailLogFormatting';
 
 export function EmailLog({ refresh }: { refresh: number }) {
   const [page, setPage] = useState<{ items: EmailLogRow[]; total: number } | null>(null);

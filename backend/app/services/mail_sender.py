@@ -52,18 +52,20 @@ class FolderSender:
         self.directory.mkdir(parents=True, exist_ok=True)
         key = hashlib.sha256(message_id.encode('utf-8')).hexdigest()
         # Publish only a complete file; a retry or concurrent send cannot replace it.
-        with tempfile.NamedTemporaryFile(dir=self.directory, delete=False) as output:
-            temporary = Path(output.name)
-            try:
+        output = tempfile.NamedTemporaryFile(dir=self.directory, delete=False)
+        temporary = Path(output.name)
+        try:
+            with output:
                 output.write(message.as_bytes())
                 output.flush()
                 os.fsync(output.fileno())
-                try:
-                    os.link(temporary, self.directory / f'{key}.eml')
-                except FileExistsError:
-                    pass
-            finally:
-                temporary.unlink(missing_ok=True)
+            # Windows requires the temporary file to be closed before publishing it.
+            try:
+                os.link(temporary, self.directory / f'{key}.eml')
+            except FileExistsError:
+                pass
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 class SmtpSender:

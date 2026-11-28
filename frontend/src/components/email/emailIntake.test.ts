@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PUBLIC_DOMAINS, senderLabelError, senderValueError } from './allowedSenderRules';
-import { emailFiles, emailOutcome, replyStatus } from './emailLog';
+import { emailFiles, emailOutcome, replyStatus } from './emailLogFormatting';
 describe('allowed sender validation', () => {
   it.each(['team@example.org', 'team+reports@lab.example.org'])('accepts %s', (value) => expect(senderValueError('address', value)).toBeNull());
   it.each(['', 'team', 'team@@example.org', 'team@localhost', 'team @example.org', 'team@-example.org'])('rejects %s', (value) => expect(senderValueError('address', value)).toBeTruthy());

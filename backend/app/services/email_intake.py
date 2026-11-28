@@ -327,7 +327,7 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
 
 
 def _receipt_items(message: models.IntakeMessage, max_pdf_bytes: int) -> list[tuple[str, str, models.IntakeFile | None]]:
-    items = []
+    items: list[tuple[str, str, models.IntakeFile | None]] = []
     for entry in message.files:
         if entry.outcome in (FileOutcome.loaded, FileOutcome.needs_report_type):
             if entry.read_state == ReadState.waiting_for_limit:
