@@ -255,6 +255,39 @@ def test_export_csv_protects_editable_text_cells(client, seeded):
     assert instrument.serial_number == serial
 
 
+def test_export_csv_keeps_new_template_text_fields_in_one_json_cell(client, seeded):
+    fields = {
+        "service_note": '=UPPER("sample")',
+        "vendor_reference": "001234",
+        "follow_up": 'Call, then email "support"\nNext week',
+    }
+    template = client.post(
+        "/report-templates",
+        json={
+            "report_type": "repair",
+            "model": "CSV test model",
+            "fields": [{"name": name, "type": "text"} for name in fields],
+        },
+    ).raise_for_status().json()
+    report = client.post("/reports", json={}).raise_for_status().json()
+    instrument = seeded.query(Instrument).filter_by(model="LSRFortessa").one()
+    client.patch(
+        f"/reports/{report['id']}/template",
+        json={"instrument_id": str(instrument.id), "template_id": template["id"]},
+    ).raise_for_status()
+    client.patch(
+        f"/reports/{report['id']}/fields",
+        json={"extracted_fields": fields},
+    ).raise_for_status()
+
+    response = client.get("/reports/export").raise_for_status()
+    (row,) = csv.DictReader(io.StringIO(response.text))
+    assert row["id"] == report["id"]
+    assert len(row) == 9
+    assert row["extracted_fields_json"].startswith("{")
+    assert json.loads(row["extracted_fields_json"]) == fields
+
+
 def _seed_many(db_session, n):
     made = [
         _make_report(db_session, model="FACSAria III", report_type=ReportType.repair, status=ReportStatus.finalized,
