@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import io
+import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
 from threading import Event
+from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from playwright.sync_api import Error, expect, sync_playwright
 from pydantic import SecretStr
 from pypdf import PdfReader
 from reportlab.pdfgen import canvas
@@ -125,6 +129,7 @@ def test_mixed_email_to_review_and_replay(client, db_session, inbox, allow_sende
     assert result["finalized_at"] is None
     assert result["source"]["sender_label"] == SOURCE_LABEL
     assert result["source"]["sender_address"] == SENDER
+    assert result["source"]["original_filename"] == "private-file-0.pdf"
     assert result["attachments"][0]["original_filename"] == "emailed-report-1.pdf"
     assert get_report(client, unresolved)["source"]["needs_report_type"] is True
     state = client.get(f"/reports/{extracted['id']}/intake-state").json()
@@ -133,6 +138,8 @@ def test_mixed_email_to_review_and_replay(client, db_session, inbox, allow_sende
 
     held = client.get("/email-intake/held").json()
     assert len(held) == 1 and held[0]["reason"] == "This file has no readable text layer."
+    assert held[0]["original_filename"] == "private-file-2.pdf"
+    assert held[0]["sender_address"] == SENDER
     held_file = client.get(f"/email-intake/held/{held[0]['id']}/file")
     assert held_file.content.startswith(b"%PDF-")
     assert held_file.headers["x-content-type-options"] == "nosniff"
@@ -141,27 +148,27 @@ def test_mixed_email_to_review_and_replay(client, db_session, inbox, allow_sende
     assert note["To"] == SENDER and note["Auto-Submitted"] == "auto-replied"
     assert note["Subject"] == "Re: Private subject sample"
     assert note["In-Reply-To"] == BATCH_ID and note["References"] == BATCH_ID
-    assert note.get_body(preferencelist=("html",)).get_content().count("Attachment ") == 5
     assert str(note["List-Unsubscribe"]).startswith("<mailto:")
     saved = db_session.scalar(select(models.IntakeMessage))
     assert saved.reply_subject is None and saved.reply_to_message_id is None
-    body = note.get_body(preferencelist=("plain",)).get_content()
-    assert "Attachment 1: Received as a draft" in body
-    assert "Attachment 2: Received as a draft. It needs a check" in body
-    assert "Attachment 3: This PDF has no readable text layer" in body
-    assert "Attachment 4: This does not appear" in body
-    assert "Attachment 5: This file type is not supported" in body
+    body = "\n".join(note.get_body(preferencelist=("plain",)).get_content().splitlines())
+    assert "File: private-file-0.pdf\nReceived as a draft" in body
+    assert "File: private-file-1.pdf\nReceived as a draft. It needs a check" in body
+    assert "File: private-file-2.pdf\nThis PDF has no readable text layer" in body
+    assert "File: private-file-3.pdf\nThis does not appear" in body
+    assert "File: private-file-4.pdf\nFile type not supported" in body
     assert "Private" not in body
     assert "File: private-file-4.pdf" in body
     assert "private-file-4.pdf" in note.get_body(preferencelist=("html",)).get_content()
     assert all(entry.receipt_filename is None for entry in saved.files)
-    assert SENDER not in client.get("/reports/export?status=extracted").text
-    assert SOURCE_LABEL not in client.get("/reports/export?status=extracted").text
+    assert [entry.original_filename for entry in saved.files] == [None, None, "private-file-2.pdf", None, None]
+    csv = client.get("/reports/export?status=extracted").text
+    assert SENDER not in csv and SOURCE_LABEL not in csv and "private-file" not in csv
 
     exported = client.get(f"/reports/{extracted['id']}/pdf")
     assert exported.status_code == 200
     printed = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(exported.content)).pages)
-    assert SENDER not in printed and SOURCE_LABEL not in printed
+    assert SENDER not in printed and SOURCE_LABEL not in printed and "private-file" not in printed
 
     write_mail(inbox, "copy.eml", raw)
     assert email_poller.poll_once() == 1
@@ -171,40 +178,88 @@ def test_mixed_email_to_review_and_replay(client, db_session, inbox, allow_sende
     assert client.post(f"/reports/{extracted['id']}/finalize").json()["status"] == "finalized"
 
 
-def test_held_actions_and_saved_source(client, inbox, allow_sender):
-    write_mail(inbox, "held.eml", message(pdf("unclassified file 1"), pdf("unclassified file 2")))
+def test_held_actions_and_saved_source(client, db_session, inbox, allow_sender):
+    first_pdf = pdf("unclassified file 1")
+    second_pdf = pdf("unclassified file 2")
+    write_mail(inbox, "held.eml", message(first_pdf, second_pdf))
     assert email_poller.poll_once() == 1
     first, second = client.get("/email-intake/held").json()
+    assert [first["position"], second["position"]] == [1, 2]
+    previews = [client.get(f"/email-intake/held/{item['id']}/file?inline=1") for item in (first, second)]
+    assert {preview.content for preview in previews} == {first_pdf, second_pdf}
+    for preview in previews:
+        assert preview.headers["content-disposition"].startswith("inline;")
+        assert preview.headers["cache-control"] == "no-store"
+        assert "x-held-preview-key" not in preview.headers
     assert client.patch(f"/email-intake/allowed-senders/{allow_sender}", json={"label": "Updated label"}).status_code == 200
-    release = client.post(f"/email-intake/held/{first['id']}/release")
+    first_url = f"/email-intake/held/{first['id']}"
+    second_url = f"/email-intake/held/{second['id']}"
+    assert client.post(f"{first_url}/release").status_code == 409
+    assert client.get(f"{first_url}/pages/2").status_code == 404
+    preview = client.get(f"{first_url}/pages/1")
+    assert preview.status_code == 200 and preview.headers["content-type"] == "image/png"
+    assert preview.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert preview.headers["cache-control"] == "no-store"
+    proof = {"preview_key": preview.headers["x-held-preview-key"]}
+    assert client.post(f"{second_url}/release", json=proof).status_code == 409
+    release = client.post(f"{first_url}/release", json=proof)
     assert release.status_code == 200
-    assert get_report(client, {"id": release.json()["report_id"]})["source"]["sender_label"] == SOURCE_LABEL
+    draft = get_report(client, {"id": release.json()["report_id"]})
+    assert draft["source"]["sender_label"] == SOURCE_LABEL
+    assert draft["source"]["original_filename"] == "private-file-0.pdf"
+    assert client.get(f"{first_url}/pages/1").status_code == 404
     assert client.post(f"/email-intake/held/{first['id']}/release").status_code == 409
     assert client.get(f"/email-intake/held/{first['id']}/file").status_code == 404
     assert client.delete(f"/email-intake/held/{second['id']}").status_code == 204
     assert client.delete(f"/email-intake/held/{second['id']}").status_code == 409
     assert client.get("/email-intake/held").json() == []
     assert client.delete(f"/email-intake/allowed-senders/{allow_sender}").status_code == 204
-    assert get_report(client, {"id": release.json()["report_id"]})["source"]["sender_label"] == SOURCE_LABEL
+    db_session.delete(db_session.scalar(select(models.IntakeMessage)))
+    db_session.commit()
+    after_prune = get_report(client, {"id": release.json()["report_id"]})["source"]
+    assert after_prune["sender_label"] == SOURCE_LABEL
+    assert after_prune["original_filename"] == "private-file-0.pdf"
     assert len(list((get_settings().attachment_storage_path / "email-held").glob("*"))) == 0
 
 
-def test_allowlist_global_off_and_paging(client, inbox, monkeypatch):
+def test_held_filename_survives_with_receipts_off(client, db_session, inbox, allow_sender):
+    assert client.patch(f"/email-intake/allowed-senders/{allow_sender}", json={"send_receipts": False}).status_code == 200
+    write_mail(inbox, "held.eml", message(pdf("sample attachment")))
+    assert email_poller.poll_once() == 1
+    held, = client.get("/email-intake/held").json()
+    assert held["original_filename"] == "private-file-0.pdf"
+    assert held["sender_address"] == SENDER
+    assert replies(inbox) == []
+    item = db_session.scalar(select(models.IntakeFile))
+    assert item.receipt_filename is None
+    assert client.delete(f"/email-intake/held/{held['id']}").status_code == 204
+    db_session.refresh(item)
+    assert item.original_filename is None and item.preview_key is None
+
+
+def test_allowlist_global_off_and_paging(client, db_session, inbox, monkeypatch):
     assert client.get("/email-intake/status").json()["poll_interval_seconds"] == 1.5
     for body in (
-        {"kind": "domain", "value": "invalid", "label": "Lab"},
+        {"kind": "domain", "value": "example.org", "label": "Lab"},
+        {"value": "example.org", "label": "Lab"},
         {"kind": "address", "value": "two@bad@example.org", "label": "Lab"},
         {"kind": "address", "value": SENDER, "label": SENDER},
     ):
         assert client.post("/email-intake/allowed-senders", json=body).status_code == 422
-    valid = {"kind": "domain", "value": " @Example.org ", "label": " Lab "}
+    legacy = models.IntakeAllowEntry(kind=models.IntakeAllowKind.domain, value="example.org", label="Retired domain")
+    db_session.add(legacy)
+    db_session.commit()
+    assert client.get("/email-intake/allowed-senders").json() == []
+    assert client.patch(f"/email-intake/allowed-senders/{legacy.id}", json={"send_receipts": True}).status_code == 404
+    valid = {"value": f" {SENDER.upper()} ", "label": " Lab "}
     entry = client.post("/email-intake/allowed-senders", json=valid)
     assert entry.status_code == 201
-    assert entry.json()["value"] == "example.org"
+    assert entry.json()["value"] == SENDER
+    assert entry.json()["send_receipts"] is True
     assert client.post("/email-intake/allowed-senders", json=valid).status_code == 409
 
-    write_mail(inbox, "domain.eml", message())
-    write_mail(inbox, "outside.eml", message(sender="other@example.net", message_id="<outside@example.net>"))
+    write_mail(inbox, "allowed-address.eml", message())
+    write_mail(inbox, "legacy-domain.eml", message(service_pdf(), sender="other@example.org", message_id="<legacy@example.org>"))
     write_mail(inbox, "auto.eml", message(auto=True, message_id="<automatic@example.org>"))
     assert email_poller.poll_once() == 3
     assert len(replies(inbox)) == 1
@@ -212,6 +267,8 @@ def test_allowlist_global_off_and_paging(client, inbox, monkeypatch):
     logs = client.get("/email-intake/log").json()["items"]
     by_outcome = {row["outcome"]: row for row in logs}
     assert by_outcome["unknown_sender"]["sender_address"] is None
+    assert by_outcome["unknown_sender"]["reply_status"] == "none"
+    assert client.get("/reports").json() == []
     assert by_outcome["auto_reply_ignored"]["sender_label"] is None
     assert by_outcome["no_pdf"]["sender_label"] == "Lab"
     assert client.get("/email-intake/log?limit=201").status_code == 422
@@ -349,6 +406,7 @@ def test_local_live_mailbox_without_shared_password(client, inbox, monkeypatch):
     monkeypatch.setattr(settings, "shared_password", "")
     monkeypatch.setattr(settings, "frontend_dist_dir", "")
     monkeypatch.setattr(settings, "email_trusted_authserv_id", "mx.google.com")
+    monkeypatch.setattr(settings, "email_intake_address", "intake@example.org")
     monkeypatch.setattr(settings, "email_username", SecretStr("intake@example.invalid"))
     monkeypatch.setattr(settings, "email_app_password", SecretStr("synthetic"))
 
@@ -429,7 +487,7 @@ def test_app_refuses_imap_sender_without_provider_verification(client, inbox, al
     monkeypatch.setattr(settings, 'shared_password', auth[1])
     monkeypatch.setattr(settings, "email_mailbox", "imap")
     monkeypatch.setattr(settings, "email_trusted_authserv_id", "mx.google.com")
-    monkeypatch.setattr(email_poller, "_validate_live_settings", lambda _: None)
+    monkeypatch.setattr(email_poller, "mailbox_setup_error", lambda _: None)
     monkeypatch.setattr(email_poller, "create_mailbox", lambda _: FolderMailbox(inbox[0]))
     write_mail(inbox, "unverified.eml", message(service_pdf()))
     assert email_poller.poll_once() == 1
@@ -505,6 +563,257 @@ def test_unsubscribe_stops_receipts_but_still_loads_reports(client, inbox, allow
     assert email_poller.poll_once() == 1
     assert not replies(inbox)
     assert len(client.get("/reports").json()) == 1
+
+
+def test_receipt_unsubscribe_round_trip_through_imap_adapter(client, db_session, inbox, allow_sender, monkeypatch):
+    settings = get_settings()
+    auth = ("operator", "synthetic-demo-password")
+    monkeypatch.setattr(settings, "shared_password", auth[1])
+    monkeypatch.setattr(settings, "email_mailbox", "imap")
+    monkeypatch.setattr(settings, "email_intake_address", "intake@example.org")
+    monkeypatch.setattr(settings, "email_trusted_authserv_id", "mx.google.com")
+    monkeypatch.setattr(settings, "email_username", SecretStr("intake@example.org"))
+    monkeypatch.setattr(settings, "email_app_password", SecretStr("synthetic-app-password"))
+    imap = Mock()
+    imap.capability.return_value = ("OK", [b"IMAP4rev1 MOVE"])
+    imap.select.return_value = ("OK", [b"1"])
+    monkeypatch.setattr("app.services.mailbox.imaplib.IMAP4_SSL", Mock(return_value=imap))
+
+    def poll(uid: int, raw: bytes, *, verified: bool) -> None:
+        if verified:
+            raw = b"Authentication-Results: mx.google.com; dmarc=pass header.from=example.org\n" + raw
+        metadata = f'1 (UID {uid} RFC822.SIZE {len(raw)} INTERNALDATE "26-Nov-2026 10:00:00 +0000")'.encode()
+        imap.uid.side_effect = [
+            ("OK", [str(uid).encode()]), ("OK", [metadata]), ("OK", [(b"body", raw)]), ("OK", [b"moved"]),
+        ]
+        assert email_poller.poll_once() == 1
+        imap.uid.assert_called_with("MOVE", str(uid), '"[Gmail]/Trash"')
+
+    poll(41, message(message_id="<first-receipt@example.org>"), verified=True)
+    receipt, = replies(inbox)
+    unsubscribe_link = urlsplit(str(receipt["List-Unsubscribe"]).strip("<>"))
+    assert (unsubscribe_link.scheme, unsubscribe_link.path) == ("mailto", settings.email_intake_address)
+    subject, = parse_qs(unsubscribe_link.query)["subject"]
+    request = BytesParser(policy=policy.default).parsebytes(message(message_id="<opt-out-imap@example.org>"))
+    request.replace_header("Subject", subject)
+
+    poll(42, request.as_bytes(), verified=False)
+    assert db_session.get(models.IntakeNotificationOptOut, SENDER) is None
+    assert any(row["outcome"] == "sender_not_verified" and row["sender_address"] is None
+               for row in client.get("/email-intake/log", auth=auth).json()["items"])
+    poll(43, request.as_bytes(), verified=True)
+    assert db_session.get(models.IntakeNotificationOptOut, SENDER) is not None
+    assert client.get("/reports", auth=auth).json() == []
+
+    poll(44, message(service_pdf(), message_id="<after-opt-out@example.org>"), verified=True)
+    assert len(client.get("/reports", auth=auth).json()) == 1
+    assert len(replies(inbox)) == 1
+    rows = client.get("/email-intake/log", auth=auth).json()["items"]
+    assert any(row["reason"] == "Email notifications turned off." and row["reply_status"] == "none" for row in rows)
+    assert any(row["outcome"] == "processed" and row["reply_status"] == "none" for row in rows)
+
+
+def test_allowlisted_address_can_submit_reports_without_receipts(client, db_session, inbox):
+    url = "/email-intake/allowed-senders"
+    enabled = client.post(url, json={"value": SENDER, "label": SOURCE_LABEL, "send_receipts": False})
+    assert enabled.status_code == 201
+    row = enabled.json()
+    assert row["send_receipts"] is False
+    assert client.get(url).json() == [row]
+
+    write_mail(inbox, "silent.eml", message(service_pdf(), message_id="<silent@example.org>"))
+    assert email_poller.poll_once() == 1
+    assert not replies(inbox)
+    report, = client.get("/reports").json()
+    assert get_report(client, report)["source"]["sender_label"] == SOURCE_LABEL
+    entry = db_session.scalar(select(models.IntakeMessage))
+    assert entry is not None and entry.reply_status == models.IntakeReplyStatus.none
+    assert entry.reply_subject is None and entry.reply_to_message_id is None
+    assert all(part.receipt_filename is None for part in entry.files)
+
+    changed = client.patch(f"{url}/{row['id']}", json={"send_receipts": True})
+    assert changed.json()["send_receipts"] is True
+    assert changed.json()["label"] == SOURCE_LABEL
+    write_mail(inbox, "receipt.eml", message(message_id="<send-receipt@example.org>"))
+    assert email_poller.poll_once() == 1
+    assert len(replies(inbox)) == 1
+
+
+def test_secure_receipt_link_requires_confirmation_and_only_suppresses_receipts(client, db_session, inbox, allow_sender, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "email_unsubscribe_base_url", "https://receipts.example.org")
+    auth = ("operator", "synthetic-demo-password")
+    monkeypatch.setattr(settings, "shared_password", auth[1])
+    unrelated = "unrelated@example.org"
+    assert client.post("/email-intake/allowed-senders", auth=auth,
+                       json={"value": unrelated, "label": "Other team"}).status_code == 201
+    write_mail(inbox, "first.eml", message(message_id="<first-web-receipt@example.org>"))
+    assert email_poller.poll_once() == 1
+    note, = replies(inbox)
+    raw_url = str(note["List-Unsubscribe"]).strip("<>")
+    link = urlsplit(raw_url)
+    assert link.scheme == "https" and link.netloc == "receipts.example.org" and link.path == "/email-unsubscribe"
+    assert not link.query and SENDER not in raw_url
+    assert raw_url in note.get_body(preferencelist=("plain",)).get_content()
+    assert raw_url in note.get_body(preferencelist=("html",)).get_content()
+    capability = db_session.scalar(select(models.IntakeUnsubscribeToken))
+    assert capability is not None and capability.digest != link.fragment
+
+    assert client.get("/reports").status_code == 401
+    landing = client.get(link.path)
+    assert landing.status_code == 200 and "Turn off receipt emails?" in landing.text
+    assert landing.headers["cache-control"] == "no-store"
+    assert "frame-ancestors 'none'" in landing.headers["content-security-policy"]
+    assert client.get(link.path, params={"token": link.fragment}).status_code == 200
+    assert db_session.get(models.IntakeNotificationOptOut, SENDER) is None
+    assert client.post(link.path, json={"token": "invalid"}).status_code == 422
+    assert client.post(link.path, json={"token": "x" * 43}).status_code == 404
+    assert db_session.get(models.IntakeNotificationOptOut, SENDER) is None
+    for _ in range(2):
+        assert client.post(link.path, json={"token": link.fragment}).status_code == 204
+    senders = {row["value"]: row for row in client.get("/email-intake/allowed-senders", auth=auth).json()}
+    assert senders[SENDER]["send_receipts"] and senders[SENDER]["receipts_opted_out"]
+    assert senders[unrelated]["send_receipts"] and not senders[unrelated]["receipts_opted_out"]
+    assert client.patch(f"/email-intake/allowed-senders/{allow_sender}", auth=auth,
+                        json={"send_receipts": True}).json()["receipts_opted_out"]
+
+    capability.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db_session.commit()
+    assert client.post(link.path, json={"token": link.fragment}).status_code == 404
+    write_mail(inbox, "after-web-opt-out.eml", message(service_pdf(), message_id="<after-web-opt-out@example.org>"))
+    assert email_poller.poll_once() == 1
+    assert len(client.get("/reports", auth=auth).json()) == 1
+    assert len(replies(inbox)) == 1
+    assert db_session.scalar(select(models.IntakeUnsubscribeToken)) is None
+
+
+def test_unsubscribe_url_requires_https_except_for_loopback_preview(client, inbox, monkeypatch):
+    from app.services.receipt_unsubscribe import unsubscribe_base
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "email_unsubscribe_base_url", "http://receipts.example.org")
+    assert unsubscribe_base(settings) is None
+    assert client.get("/email-unsubscribe").status_code == 404
+    monkeypatch.setattr(settings, "email_mailbox", "imap")
+    monkeypatch.setattr(settings, "email_intake_local_no_auth", True)
+    monkeypatch.setattr(settings, "shared_password", "")
+    monkeypatch.setattr(settings, "frontend_dist_dir", "")
+    monkeypatch.setattr(settings, "email_unsubscribe_base_url", "")
+    monkeypatch.setattr(settings, "email_report_base_url", "http://127.0.0.1:5173")
+    assert unsubscribe_base(settings) == "http://127.0.0.1:5173"
+    local = TestClient(client.app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+    assert local.get("/email-unsubscribe").status_code == 200
+    assert local.get("/email-unsubscribe", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+
+
+@pytest.mark.parametrize("loopback", [False, True], ids=["desktop-https", "phone-loopback"])
+def test_receipt_confirmation_in_browser(client, db_session, inbox, allow_sender, monkeypatch, loopback):
+    """Run the real receipt and confirmation page in Chromium with a local API relay."""
+    from app.services.mailbox import FolderMailbox
+
+    settings = get_settings()
+    if loopback:
+        origin = "http://127.0.0.1:5173"
+        monkeypatch.setattr(settings, "email_unsubscribe_base_url", "")
+        monkeypatch.setattr(settings, "email_report_base_url", origin)
+        monkeypatch.setattr(settings, "email_mailbox", "imap")
+        monkeypatch.setattr(settings, "email_intake_local_no_auth", True)
+        monkeypatch.setattr(settings, "frontend_dist_dir", "")
+        monkeypatch.setattr(settings, "email_intake_address", "intake@example.org")
+        monkeypatch.setattr(settings, "email_trusted_authserv_id", "mx.google.com")
+        monkeypatch.setattr(settings, "email_username", SecretStr("intake@example.org"))
+        monkeypatch.setattr(settings, "email_app_password", SecretStr("synthetic-app-password"))
+        monkeypatch.setattr(email_poller, "create_mailbox", lambda _: FolderMailbox(inbox[0]))
+        auth_results = b"Authentication-Results: mx.google.com; dmarc=pass header.from=example.org\r\n"
+    else:
+        origin = "https://receipts.example.org"
+        monkeypatch.setattr(settings, "email_unsubscribe_base_url", origin)
+        monkeypatch.setattr(settings, "shared_password", "synthetic-demo-password")
+        auth_results = b""
+
+    write_mail(inbox, "receipt.eml", auth_results + message(message_id="<browser-receipt@example.org>"))
+    assert email_poller.poll_once() == 1
+    receipt, = replies(inbox)
+    plain = receipt.get_body(preferencelist=("plain",)).get_content()
+    marker = "Turn off receipt emails: "
+    link, = (line.removeprefix(marker) for line in plain.splitlines() if line.startswith(marker))
+    assert link.startswith(f"{origin}/email-unsubscribe#")
+    assert link in receipt.get_body(preferencelist=("html",)).get_content()
+    if loopback:
+        assert str(receipt["List-Unsubscribe"]).startswith("<mailto:")
+    else:
+        assert str(receipt["List-Unsubscribe"]) == f"<{link}>"
+
+    with TestClient(client.app, base_url=origin, client=("127.0.0.1", 50000)) as relay, sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(executable_path=settings.html_pdf_chromium_path or None)
+        except Error as exc:
+            if "Executable doesn't exist" in str(exc) and os.getenv("CI", "").lower() not in {"true", "1"}:
+                pytest.skip("Install the Playwright Chromium browser to exercise the unsubscribe page.")
+            raise
+        try:
+            viewport = {"width": 390, "height": 844} if loopback else {"width": 1280, "height": 900}
+            page = browser.new_page(viewport=viewport, is_mobile=loopback, has_touch=loopback)
+            post_count = 0
+
+            def handle(route):
+                nonlocal post_count
+                request = route.request
+                if request.url != f"{origin}/email-unsubscribe":
+                    route.abort()
+                    return
+                if request.method == "POST":
+                    post_count += 1
+                    if post_count == 1:
+                        route.fulfill(status=503)
+                        return
+                headers = {"Content-Type": request.headers["content-type"]} if request.method == "POST" else {}
+                response = relay.request(request.method, "/email-unsubscribe", content=request.post_data, headers=headers)
+                route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)
+
+            page.route("**/*", handle)
+            page.goto(link)
+            button = page.get_by_role("button", name="Turn off receipts")
+            expect(button).to_be_visible()
+            assert page.url == f"{origin}/email-unsubscribe"
+            assert post_count == 0 and db_session.get(models.IntakeNotificationOptOut, SENDER) is None
+
+            button.click()
+            expect(page.get_by_role("status")).to_have_text("Could not save your preference. Try again.")
+            assert db_session.get(models.IntakeNotificationOptOut, SENDER) is None
+            button.click()
+            expect(page.get_by_role("heading", name="Receipts turned off")).to_be_visible()
+            expect(page.get_by_role("status")).to_be_focused()
+            assert post_count == 2 and db_session.get(models.IntakeNotificationOptOut, SENDER) is not None
+        finally:
+            browser.close()
+
+    write_mail(inbox, "silent-report.eml", auth_results + message(service_pdf(), message_id="<after-browser-opt-out@example.org>"))
+    assert email_poller.poll_once() == 1
+    report, = db_session.scalars(select(models.Report))
+    assert report.source.sender_address == SENDER
+    assert report.status == models.ReportStatus.draft and len(replies(inbox)) == 1
+
+
+def test_disabling_receipts_cancels_pending_retries(client, db_session, inbox, allow_sender, monkeypatch):
+    class OfflineSender:
+        def send(self, *args, **kwargs):
+            raise OSError("synthetic SMTP outage")
+
+    write_mail(inbox, "retry.eml", message(service_pdf()))
+    with monkeypatch.context() as outage:
+        outage.setattr(email_poller, "create_sender", lambda _: OfflineSender())
+        assert email_poller.poll_once() == 1
+    entry = db_session.scalar(select(models.IntakeMessage))
+    assert entry is not None and entry.reply_status == models.IntakeReplyStatus.pending
+    assert entry.reply_attempts == 1
+    assert client.patch(f"/email-intake/allowed-senders/{allow_sender}", json={"send_receipts": False}).status_code == 200
+    assert email_poller.poll_once() == 0
+    db_session.expire_all()
+    assert entry.reply_status == models.IntakeReplyStatus.none and entry.reply_attempts == 1
+    assert entry.reply_subject is None and entry.reply_to_message_id is None
+    assert all(part.receipt_filename is None for part in entry.files)
+    assert not replies(inbox)
 
 
 def test_receipt_names_damaged_pdf_and_explains_why(client, inbox, allow_sender):

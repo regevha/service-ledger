@@ -30,6 +30,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
     text,
+    true,
 )
 from sqlalchemy.dialects.postgresql import ENUM, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -51,7 +52,7 @@ _SHA256_HEX = "^[0-9a-f]{64}$"
 
 
 class IntakeAllowKind(str, enum.Enum):
-    """An allow-list entry is either one address or a whole domain (AC-20)."""
+    """Domain entries are retained for legacy data and grant no access."""
 
     address = "address"
     domain = "domain"
@@ -107,8 +108,32 @@ class ReportSourceChannel(str, enum.Enum):
     web = "web"
 
 
+class IntakeConnectionHealth(Base):
+    """Latest attempt and success for each poll trigger and receipt delivery."""
+
+    __tablename__ = "intake_connection_health"
+
+    activity: Mapped[str] = mapped_column(String(12), primary_key=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    succeeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_code: Mapped[str | None] = mapped_column(String(24))
+
+
+class IntakePollingSettings(Base):
+    """The shared automatic polling settings for the mailbox."""
+
+    __tablename__ = "intake_polling_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_intake_polling_settings_singleton"),
+        CheckConstraint("interval_minutes BETWEEN 1 AND 60", name="ck_intake_polling_settings_interval"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    enabled: Mapped[bool]
+    interval_minutes: Mapped[int]
+
+
 class IntakeAllowEntry(Base):
-    """One allowed sender: a single address or a whole domain, with a team or role label (AC-20, R-11,
+    """One allowed address with a team or role label and an optional receipt (AC-20, R-11,
     R-18). Admins manage the list (AC-21, AC-32); no address is ever seeded. `value` is stored
     lower-case and is unique, so the same address or domain cannot be listed twice. An address has an
     `@`, a domain has none (CHECK). The label is copied into `report_sources` at intake time, so editing
@@ -128,6 +153,7 @@ class IntakeAllowEntry(Base):
     kind: Mapped[IntakeAllowKind] = mapped_column(Enum(IntakeAllowKind, name="intake_allow_kind"), nullable=False)
     value: Mapped[str] = mapped_column(String(ADDRESS_MAX_LENGTH), nullable=False)
     label: Mapped[str] = mapped_column(String(LABEL_MAX_LENGTH), nullable=False)
+    send_receipts: Mapped[bool] = mapped_column(server_default=true(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -208,11 +234,21 @@ class IntakeMessage(Base):
 
 
 class IntakeNotificationOptOut(Base):
-    """Suppress receipts for one address, including addresses allowed by domain."""
+    """Suppress receipts for one address."""
 
     __tablename__ = "intake_notification_opt_outs"
 
     address: Mapped[str] = mapped_column(String(ADDRESS_MAX_LENGTH), primary_key=True)
+
+
+class IntakeUnsubscribeToken(Base):
+    """A receipt-only capability. Store the digest instead of the link secret."""
+
+    __tablename__ = "intake_unsubscribe_tokens"
+
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    address: Mapped[str] = mapped_column(String(ADDRESS_MAX_LENGTH))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class IntakeFile(Base):
@@ -262,6 +298,9 @@ class IntakeFile(Base):
     reason_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     receipt_type_hint: Mapped[str | None] = mapped_column(String(40), nullable=True)
     receipt_filename: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    # A retained PDF keeps its name while held, then in the report's source metadata.
+    original_filename: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    preview_key: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -311,6 +350,7 @@ class ReportSource(Base):
     sender_address: Mapped[str | None] = mapped_column(String(ADDRESS_MAX_LENGTH), nullable=True)
     sender_label: Mapped[str | None] = mapped_column(String(LABEL_MAX_LENGTH), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    original_filename: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # The intake row this report came from; NULL once the log is pruned. Indexed so that pruning (which
     # deletes intake_files) can set it to NULL without reading the whole table.
     intake_file_id: Mapped[uuid.UUID | None] = mapped_column(

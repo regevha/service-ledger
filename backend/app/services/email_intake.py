@@ -11,11 +11,12 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from sqlalchemy import delete, exists, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import models
 from app.config import Settings, get_settings
+from app.services import receipt_unsubscribe
+from app.services.attachment_names import clean_original_filename
 from app.services.attachment_storage import store_attachment
 from app.services.attachment_types import classify_attachment
 from app.services.classification_reading import report_type_from_task_code
@@ -42,7 +43,7 @@ _INSTRUMENT = re.compile(r"\b(?:instrument|cytometer|serial number|equipment|ins
 _OTHER = re.compile(r"\b(?:invoice|quotation|purchase order|curriculum vitae|resume|résumé)\b", re.I)
 _REPLY_REASONS = {
     "not_pdf": "Attach a PDF file.",
-    "unsupported_type": "This file type is not supported. ServiceLedger reads PDF files only; send the report as a PDF.",
+    "unsupported_type": "File type not supported. Send the report as a PDF.",
     "type_mismatch": "The file type does not match the file's content, so it was not accepted. Send a fresh PDF export.",
     "too_large": "The PDF exceeds the file size limit.",
     "unsafe_pdf": "The PDF did not pass the safety checks. Send a fresh PDF export.",
@@ -54,7 +55,7 @@ _REPLY_REASONS = {
     "already_on_file": "This PDF is already in ServiceLedger.",
     "already_in_message": "This PDF was already listed in this email.",
     "no_text": "This PDF has no readable text layer and is held for review. If available, send a PDF with selectable text.",
-    "unsure": "The file needs a check to confirm it is a service report.",
+    "unsure": "Held for review. An administrator will check whether this is a service report.",
 }
 _PDF_REFUSAL_CODES = {
     "truncated": "pdf_unreadable",
@@ -68,16 +69,14 @@ _PDF_REFUSAL_CODES = {
 
 
 def find_sender(db: Session, address: str) -> models.IntakeAllowEntry | None:
-    allowed = db.scalar(select(models.IntakeAllowEntry).where(models.IntakeAllowEntry.value == address))
-    if allowed is not None:
-        return allowed
-    domain = address.rsplit("@", 1)[-1]
+    entry = models.IntakeAllowEntry
     return db.scalar(
-        select(models.IntakeAllowEntry).where(
-            models.IntakeAllowEntry.value == domain,
-            models.IntakeAllowEntry.kind == models.IntakeAllowKind.domain,
-        )
+        select(entry).where(entry.value == address, entry.kind == models.IntakeAllowKind.address)
     )
+
+
+def sender_receives_receipts(db: Session, sender: models.IntakeAllowEntry | None) -> bool:
+    return sender is not None and sender.send_receipts and db.get(models.IntakeNotificationOptOut, sender.value) is None
 
 
 def queue_read(
@@ -133,8 +132,10 @@ def create_draft(
         sender_address=message.sender_address,
         sender_label=message.sender_label,
         received_at=message.received_at,
+        original_filename=intake_file.original_filename,
         intake_file=intake_file,
     )
+    intake_file.original_filename = None
     db.flush()
     if intake_file.outcome == FileOutcome.needs_report_type:
         intake_file.read_state = ReadState.needs_person
@@ -235,10 +236,8 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
     address = parsed.from_address
     unsubscribe = reason == _OPTED_OUT
     if unsubscribe and address is not None:
-        db.execute(insert(models.IntakeNotificationOptOut).values(address=address).on_conflict_do_nothing())
-    send_reply = allowed is not None and address is not None and not unsubscribe and (
-        db.get(models.IntakeNotificationOptOut, address) is None
-    )
+        receipt_unsubscribe.suppress_receipts(db, address)
+    send_reply = not unsubscribe and sender_receives_receipts(db, allowed)
     message = models.IntakeMessage(
         message_key=key,
         received_at=incoming.received_at,
@@ -309,7 +308,10 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
 
         document_text = extract_text(part.data)
         intake_file.outcome, intake_file.reason_code = _relevance(document_text, model_names)
+        if part.receipt_name and intake_file.outcome != FileOutcome.refused:
+            intake_file.original_filename = clean_original_filename(part.receipt_name, PDF)
         if intake_file.outcome == FileOutcome.held:
+            intake_file.preview_key = uuid.uuid4()
             intake_file.held_path = f"email-held/{uuid.uuid4().hex}.pdf"
             path = held_path(intake_file)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -367,7 +369,7 @@ _REPORT_TYPE_LABELS = {
 }
 
 
-def _receipt_report_base(settings: Settings) -> str | None:
+def receipt_report_base(settings: Settings) -> str | None:
     base = settings.email_report_base_url.strip().rstrip("/")
     if not base or "\\" in base or any(char.isspace() for char in base):
         return None
@@ -385,16 +387,16 @@ def _receipt_report_base(settings: Settings) -> str | None:
     return None
 
 
-def compose_receipt(message: models.IntakeMessage, settings: Settings) -> tuple[str, str, str]:
-    base = _receipt_report_base(settings)
-    unsubscribe = f"mailto:{quote(settings.email_intake_address, safe='@')}?subject={quote(UNSUBSCRIBE_SUBJECT)}"
+def compose_receipt(message: models.IntakeMessage, settings: Settings, unsubscribe_url: str | None = None) -> tuple[str, str, str]:
+    base = receipt_report_base(settings)
+    email_fallback = f"mailto:{quote(settings.email_intake_address, safe='@')}?subject={quote(UNSUBSCRIBE_SUBJECT)}"
+    unsubscribe = unsubscribe_url or email_fallback
+    unsubscribe_label = "Turn off receipt emails" if unsubscribe_url else "Turn off receipts by sending an email"
     plain = ["ServiceLedger | Email receipt", ""]
     cards = []
     for title, status, entry in _receipt_items(message, settings.max_pdf_upload_bytes):
-        plain.append(f"{title}: {status}")
         filename = entry.receipt_filename if entry else None
-        if filename:
-            plain.append(f"File: {filename}")
+        plain.extend((f"File: {filename}" if filename else title, status))
         details = []
         link = None
         if entry is not None:
@@ -417,28 +419,29 @@ def compose_receipt(message: models.IntakeMessage, settings: Settings) -> tuple[
                     link = f"{base}/#/reports/{report.id}"
         plain.extend(details)
         if link:
-            plain.append(f"Open report to review, edit or approve: {link}")
+            plain.append(f"Open report: {link}")
         plain.append("")
         metadata = f'<p style="margin:6px 0;color:#566074">{escape(" · ".join(details))}</p>' if details else ""
-        file_label = f'<p style="margin:6px 0;overflow-wrap:anywhere"><strong>{escape(filename)}</strong></p>' if filename else ""
         button = (f'<p style="margin:12px 0 0"><a href="{escape(link, quote=True)}" '
                   'style="display:inline-block;background:#3b4fb8;color:#fff;padding:10px 14px;border-radius:8px;'
                   'text-decoration:none;font-weight:bold">Open report</a></p>') if link else ""
         cards.append(f'<div style="margin:0 0 12px;padding:16px;background:#fff;border:1px solid #dde2ec;'
-                     f'border-radius:10px"><strong>{escape(title)}</strong>{file_label}<p style="margin:6px 0">'
+                     f'border-radius:10px"><strong style="overflow-wrap:anywhere">{escape(filename or title)}</strong><p style="margin:6px 0">'
                      f'{escape(status)}</p>{metadata}{button}</div>')
-    plain.append(f"Unsubscribe from email notifications (send the prepared email): {unsubscribe}")
+    plain.append(f"{unsubscribe_label}: {unsubscribe}")
     html = (
-        '<html lang="en"><body style="margin:0;background:#f4f6fa;color:#1b2230;font:15px Arial,sans-serif">'
+        '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>'
+        '<body style="margin:0;background:#f4f6fa;color:#1b2230;font:15px Arial,sans-serif">'
         '<div style="max-width:580px;margin:0 auto;padding:24px">'
         '<p style="margin:0 0 8px;color:#2c3b8f;font-weight:bold">ServiceLedger</p>'
         '<h1 style="margin:0 0 20px;font-size:25px">Email receipt</h1>'
         + "".join(cards)
         + '<p style="margin:20px 0 0;color:#566074;font-size:13px">'
-        + f'<a style="color:#2c3b8f" href="{escape(unsubscribe, quote=True)}">Unsubscribe from email notifications</a>'
-        + ' by sending the prepared email.</p></div></body></html>'
+        + f'<a style="color:#2c3b8f" href="{escape(unsubscribe, quote=True)}">{unsubscribe_label}</a>'
+        + '</p></div></body></html>'
     )
-    return "\n".join(plain) + "\n", html, unsubscribe
+    header_target = unsubscribe if unsubscribe.startswith("https:") else email_fallback
+    return "\n".join(plain) + "\n", html, header_target
 
 
 def retry_waiting(db: Session) -> bool:
@@ -466,6 +469,7 @@ def retry_waiting(db: Session) -> bool:
 
 
 def prune_log(db: Session, retention_days: int) -> None:
+    receipt_unsubscribe.prune_expired(db)
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
     active = exists().where(
         models.IntakeFile.message_id == models.IntakeMessage.id,

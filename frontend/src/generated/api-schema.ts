@@ -1115,6 +1115,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/email-intake/automatic-polling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Automatic Polling */
+        put: operations["change_automatic_polling_email_intake_automatic_polling_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/email-intake/poll": {
         parameters: {
             query?: never;
@@ -1211,6 +1228,23 @@ export interface paths {
         };
         /** Download Held File */
         get: operations["download_held_file_email_intake_held__file_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/held/{file_id}/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Held Page */
+        get: operations["preview_held_page_email_intake_held__file_id__pages__page__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1566,15 +1600,27 @@ export interface components {
         /** AllowedSenderChange */
         AllowedSenderChange: {
             /** Label */
-            label: string;
+            label?: string | null;
+            /** Send Receipts */
+            send_receipts?: boolean | null;
         };
         /** AllowedSenderCreate */
         AllowedSenderCreate: {
-            /** Label */
-            label: string;
-            kind: components["schemas"]["IntakeAllowKind"];
+            /**
+             * Kind
+             * @default address
+             * @constant
+             */
+            kind: "address";
             /** Value */
             value: string;
+            /** Label */
+            label: string;
+            /**
+             * Send Receipts
+             * @default true
+             */
+            send_receipts: boolean;
         };
         /** AllowedSenderOut */
         AllowedSenderOut: {
@@ -1583,11 +1629,22 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            kind: components["schemas"]["IntakeAllowKind"];
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "address";
             /** Value */
             value: string;
             /** Label */
             label: string;
+            /** Send Receipts */
+            send_receipts: boolean;
+            /**
+             * Receipts Opted Out
+             * @default false
+             */
+            receipts_opted_out: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1641,6 +1698,13 @@ export interface components {
              */
             duplicate_report_ids: string[];
         };
+        /** AutomaticPollingChange */
+        AutomaticPollingChange: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Minutes */
+            interval_minutes: number;
+        };
         /** Body_upload_attachment_reports__report_id__attachments_post */
         Body_upload_attachment_reports__report_id__attachments_post: {
             /** File */
@@ -1693,10 +1757,27 @@ export interface components {
             /** Work Order Number */
             work_order_number?: string | null;
         };
+        /** EmailCheckOut */
+        EmailCheckOut: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Succeeded At */
+            succeeded_at: string | null;
+            /** Error Code */
+            error_code: string | null;
+        };
         /** EmailIntakeStatusOut */
         EmailIntakeStatusOut: {
             /** Enabled */
             enabled: boolean;
+            /**
+             * Mailbox Setup
+             * @enum {string}
+             */
+            mailbox_setup: "off" | "required" | "configured";
             /**
              * Mailbox
              * @enum {string}
@@ -1715,6 +1796,18 @@ export interface components {
             max_pdf_megabytes: number;
             /** Poll Interval Seconds */
             poll_interval_seconds: number;
+            /** Automatic Enabled */
+            automatic_enabled: boolean;
+            /**
+             * Automatic Status
+             * @enum {string}
+             */
+            automatic_status: "off" | "never_run" | "healthy" | "failing" | "stale";
+            automatic_check: components["schemas"]["EmailCheckOut"] | null;
+            manual_check: components["schemas"]["EmailCheckOut"] | null;
+            receipt_check: components["schemas"]["EmailCheckOut"] | null;
+            /** Receipt Links Enabled */
+            receipt_links_enabled: boolean;
         };
         /** EmailLogPage */
         EmailLogPage: {
@@ -1963,14 +2056,28 @@ export interface components {
              * Format: date-time
              */
             received_at: string;
+            /** Sender Address */
+            sender_address: string | null;
             /** Sender Label */
             sender_label: string | null;
+            /** Original Filename */
+            original_filename: string | null;
+            /** Position */
+            position: number;
             /** Reason */
             reason: string;
             /** Page Count */
             page_count: number | null;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** HeldReleaseRequest */
+        HeldReleaseRequest: {
+            /**
+             * Preview Key
+             * Format: uuid
+             */
+            preview_key: string;
         };
         /** HomeEmailDraftOut */
         HomeEmailDraftOut: {
@@ -2321,12 +2428,6 @@ export interface components {
             location?: string | null;
             status?: components["schemas"]["InstrumentStatus"] | null;
         };
-        /**
-         * IntakeAllowKind
-         * @description An allow-list entry is either one address or a whole domain (AC-20).
-         * @enum {string}
-         */
-        IntakeAllowKind: "address" | "domain";
         /**
          * IntakeMessageOutcome
          * @description What happened to one email as a whole. Per-file results are in `IntakeFileOutcome`.
@@ -3107,6 +3208,8 @@ export interface components {
              * Format: date-time
              */
             received_at: string;
+            /** Original Filename */
+            original_filename?: string | null;
             read_state?: components["schemas"]["IntakeReadState"] | null;
             /**
              * Needs Report Type
@@ -5735,6 +5838,39 @@ export interface operations {
             };
         };
     };
+    change_automatic_polling_email_intake_automatic_polling_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomaticPollingChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailIntakeStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     poll_email_email_intake_poll_post: {
         parameters: {
             query?: never;
@@ -5957,6 +6093,38 @@ export interface operations {
             };
         };
     };
+    preview_held_page_email_intake_held__file_id__pages__page__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     release_held_file_email_intake_held__file_id__release_post: {
         parameters: {
             query?: never;
@@ -5966,7 +6134,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["HeldReleaseRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -15,6 +15,7 @@ The session is the **lead/orchestrator**: it delegates, keeps the plan current, 
 - Never weaken or skip a CI check. Migrations are versioned and reversible; destructive changes need the user's approval; never migrate anything but a local database.
 - Stub mode only (`USE_LIVE_CLAUDE=false`) unless the user says otherwise; never write a key anywhere.
 - "Tests pass" is not proof a screen is right: UI work needs a look at the running app.
+- Before approving a change to email intake, complete and record the [live Gmail acceptance check](docs/features/email-intake/DEMO.md#live-gmail-acceptance-check) outside CI.
 - Stopped mid-task means unfinished: redo, never partial credit. Max 3 fix loops per task, then the lead asks the user.
 - Stack: Python 3.11, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16 in `backend/`; React, TypeScript, Vite in `frontend/`. CI (`.github/workflows/test.yml`) is the authority on commands.
 

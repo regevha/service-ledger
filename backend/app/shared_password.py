@@ -8,7 +8,9 @@ separate, parked piece of work (docs: proposal-role-based-auth.md).
 HTTP Basic, so the browser's own prompt does the work and every request, including
 the PDF and file downloads, carries the credentials. Any user name is accepted;
 only the password is checked, in constant time. `/health` stays open so the hosting
-platform can probe it; it returns nothing but "ok". Wrong attempts are logged
+platform can probe it; it returns nothing but "ok". When configured, the receipt
+confirmation route uses a capability specific to a single receipt preference.
+Wrong attempts are logged
 (never the password) so a guessing run is visible. There is no lockout or rate
 limit: the 12-character minimum in the settings is the protection against
 guessing, which is why a short password is refused at startup.
@@ -25,6 +27,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
 from app.config import get_settings
+from app.services.receipt_unsubscribe import UNSUBSCRIBE_PATH, unsubscribe_base
 
 logger = logging.getLogger("app.shared_password")
 
@@ -75,6 +78,11 @@ class SharedPasswordMiddleware:
             await self.app(scope, receive, send)
             return
         expected = settings.shared_password
+        if (scope["path"] == UNSUBSCRIBE_PATH and scope["method"] in {"GET", "POST"}
+                and unsubscribe_base(settings) is not None):
+            if not settings.local_imap_without_password or _local_request(scope):
+                await self.app(scope, receive, send)
+                return
         if not expected:
             if settings.local_imap_without_password and not _local_request(scope):
                 await JSONResponse({"detail": "Local Gmail intake requires a loopback request."}, status_code=403)(

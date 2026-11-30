@@ -22,6 +22,7 @@ files_touched:
   - backend/app/services/duplicates.py
   - backend/app/routers/attachments.py
   - backend/app/routers/email_intake.py
+  - backend/app/routers/email_unsubscribe.py
   - backend/app/schemas/reports.py
   - backend/tests/test_email_intake.py
   - backend/tests/test_email_ci_coverage.py
@@ -37,10 +38,17 @@ files_touched:
   - frontend/src/components/intake/intakeResume.ts
   - frontend/src/components/intake/intakeResume.test.ts
   # PR #393 delivers the combined SL-120 through SL-123 implementation and its receipt, Home, and attachment checks.
+  - CLAUDE.md # Points reviewers to the manual Gmail acceptance check.
   - .github/workflows/test.yml # Opt-in tagged CI for publishing the protected PR branch.
   - backend/alembic/versions/0017_email_intake.py
   - backend/alembic/versions/0018_intake_receipts.py
   - backend/alembic/versions/0019_receipt_filenames.py
+  - backend/alembic/versions/0020_intake_health.py
+  - backend/alembic/versions/0021_intake_polling_settings.py
+  - backend/alembic/versions/0022_intake_sender_receipts.py
+  - backend/alembic/versions/0023_intake_unsubscribe_tokens.py
+  - backend/alembic/versions/0024_intake_held_review.py
+  - backend/alembic/versions/0025_email_source_filename.py
   - backend/app/models/__init__.py
   - backend/app/models/intake.py
   - backend/app/models/reports.py
@@ -49,6 +57,9 @@ files_touched:
   - backend/app/services/attachment_types.py
   - backend/app/services/email_message.py
   - backend/app/services/home_summary.py
+  - backend/app/services/intake_health.py
+  - backend/app/services/page_text.py
+  - backend/app/services/receipt_unsubscribe.py
   - backend/app/services/pdf_safety.py
   - backend/app/shared_password.py
   - backend/tests/conftest.py
@@ -67,6 +78,7 @@ files_touched:
   - docs/tasks/SL-123.yml
   - frontend/src/App.tsx
   - frontend/src/api/home.ts
+  - frontend/src/api/http.ts
   - frontend/src/api/types.ts
   - frontend/src/components/AdminScreen.tsx
   - frontend/src/components/HomeScreen.tsx
@@ -76,6 +88,7 @@ files_touched:
   - frontend/src/components/email/EmailIntakeScreen.tsx
   - frontend/src/components/email/EmailLog.tsx
   - frontend/src/components/email/HeldFiles.tsx
+  - frontend/src/components/email/HeldPdfReview.tsx
   - frontend/src/components/email/SourceLine.test.ts
   - frontend/src/components/email/SourceLine.tsx
   - frontend/src/components/email/allowedSenderRules.ts
@@ -91,4 +104,8 @@ acceptance:
   - "A verified allowlisted email creates drafts and one reply. Delivery replay and concurrent polling are safe."
   - "All four relevance outcomes, job-limit retry, admin review and report provenance are observable."
   - "Email starts an on-demand worker after commit. Human review remains the final approval step."
+  - "Admins can pause automatic polling and change its interval without disabling manual checks."
+  - "Only explicit email addresses grant intake access. Each allowed address can receive reports without sending receipts."
   - "Receipts list attachment outcomes. An unsupported attachment is rejected before parsing or storage."
+  - "A held PDF must be previewed before draft creation. The verified sender and filename are visible, and the filename follows the draft's source metadata independently of receipts."
+  - "Complete the manual live Gmail acceptance check in docs/features/email-intake/DEMO.md before approval and record the result on the PR."

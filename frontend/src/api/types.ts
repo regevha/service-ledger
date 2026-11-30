@@ -142,6 +142,7 @@ export interface ReportTemplate {
 export type ReportStatus = components['schemas']['ReportStatus'];
 
 export interface ReportSource {
+  original_filename?: string | null;
   channel: 'email' | 'web';
   sender_address: string | null;
   sender_label: string | null;

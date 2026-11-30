@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     email_fake_outbox_dir: str = "./storage/email/outbox"
     email_intake_address: str = "intake@example.invalid"
     email_report_base_url: str = ""
+    email_unsubscribe_base_url: str = ""
     email_trusted_authserv_id: str = ""
     email_max_message_bytes: int = 50 * 1024 * 1024
     email_max_pdfs_per_message: int = 10

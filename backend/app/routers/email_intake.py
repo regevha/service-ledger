@@ -4,13 +4,13 @@ from __future__ import annotations
 import logging
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -22,6 +22,8 @@ from app.job_trigger import notify_job_queued
 from app.schemas.reports import ReportSourceOut
 from app.services import email_intake as intake
 from app.services.duplicates import find_read_copy
+from app.services.intake_health import get_polling_settings, save_polling_settings
+from app.services.page_text import PdfRenderError, render_pdf_page
 from app.services.text_reader import extract_text
 from app.services.translation import translation_gate
 
@@ -46,41 +48,68 @@ def _require_enabled() -> None:
         raise HTTPException(404, "Email intake is off.")
 
 
+def _clean_sender_label(value: str) -> str:
+    value = value.strip()
+    if not 1 <= len(value) <= 60 or "@" in value or not value.isprintable():
+        raise ValueError("Use a team or role label of 1 to 60 characters.")
+    return value
+
+
+SenderLabel = Annotated[str, AfterValidator(_clean_sender_label)]
+
+
 class AllowedSenderChange(BaseModel):
-    label: str
-
-    @field_validator("label")
-    @classmethod
-    def clean_label(cls, value: str) -> str:
-        value = value.strip()
-        if not 1 <= len(value) <= 60 or "@" in value or not value.isprintable():
-            raise ValueError("Use a team or role label of 1 to 60 characters.")
-        return value
+    label: SenderLabel | None = None
+    send_receipts: StrictBool | None = None
 
 
-class AllowedSenderCreate(AllowedSenderChange):
-    kind: models.IntakeAllowKind
+class AllowedSenderCreate(BaseModel):
+    kind: Literal["address"] = "address"
     value: str
+    label: SenderLabel
+    send_receipts: StrictBool = True
 
 
 class AllowedSenderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    kind: models.IntakeAllowKind
+    kind: Literal["address"]
     value: str
     label: str
+    send_receipts: bool
+    receipts_opted_out: bool = False
     created_at: datetime
+
+
+class EmailCheckOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    checked_at: datetime
+    succeeded_at: datetime | None
+    error_code: str | None
 
 
 class EmailIntakeStatusOut(BaseModel):
     enabled: bool
+    mailbox_setup: Literal["off", "required", "configured"]
     mailbox: Literal["folder", "imap"]
     sender: Literal["folder", "smtp"]
     intake_address: str | None
     max_pdfs_per_message: int
     max_pdf_megabytes: int
     poll_interval_seconds: float
+    automatic_enabled: bool
+    automatic_status: Literal["off", "never_run", "healthy", "failing", "stale"]
+    automatic_check: EmailCheckOut | None
+    manual_check: EmailCheckOut | None
+    receipt_check: EmailCheckOut | None
+    receipt_links_enabled: bool
+
+
+class AutomaticPollingChange(BaseModel):
+    enabled: StrictBool
+    interval_minutes: int = Field(strict=True, ge=1, le=60)
 
 
 class EmailLogRow(BaseModel):
@@ -106,7 +135,10 @@ class EmailLogPage(BaseModel):
 class HeldFileOut(BaseModel):
     id: uuid.UUID
     received_at: datetime
+    sender_address: str | None
     sender_label: str | None
+    original_filename: str | None
+    position: int
     reason: str
     page_count: int | None
     size_bytes: int
@@ -115,6 +147,10 @@ class HeldFileOut(BaseModel):
 class ReleaseOut(BaseModel):
     report_id: uuid.UUID
     read_state: models.IntakeReadState
+
+
+class HeldReleaseRequest(BaseModel):
+    preview_key: uuid.UUID
 
 
 class IntakeStateOut(BaseModel):
@@ -128,17 +164,51 @@ class IntakeStateOut(BaseModel):
 
 
 @router.get("/email-intake/status", response_model=EmailIntakeStatusOut)
-def email_status():
+def email_status(db: Session = Depends(get_db)):
     settings = get_settings()
+    enabled = _enabled()
+    polling_enabled, interval = get_polling_settings(db, settings.email_poll_interval_seconds) if enabled else (
+        False, settings.email_poll_interval_seconds,
+    )
+    checks = {row.activity: row for row in db.scalars(select(models.IntakeConnectionHealth))} if enabled else {}
+    automatic = checks.get("automatic")
+    stale_before = datetime.now(timezone.utc) - timedelta(seconds=max(120, interval * 3))
+    automatic_status: Literal["off", "never_run", "healthy", "failing", "stale"]
+    if not polling_enabled:
+        automatic_status = "off"
+    elif automatic is None:
+        automatic_status = "never_run"
+    elif automatic.error_code:
+        automatic_status = "failing"
+    elif automatic.checked_at < stale_before:
+        automatic_status = "stale"
+    else:
+        automatic_status = "healthy"
+    mailbox_setup: Literal["off", "required", "configured"] = "off"
+    if settings.email_intake_enabled:
+        mailbox_setup = "required" if email_poller.mailbox_setup_error(settings) else "configured"
     return EmailIntakeStatusOut(
-        enabled=_enabled(),
+        enabled=enabled,
+        mailbox_setup=mailbox_setup,
         mailbox=settings.email_mailbox,
         sender=settings.email_sender,
-        intake_address=(settings.email_intake_address or None) if _enabled() else None,
+        intake_address=(settings.email_intake_address or None) if enabled else None,
         max_pdfs_per_message=settings.email_max_pdfs_per_message,
         max_pdf_megabytes=settings.max_pdf_upload_bytes // (1024 * 1024),
-        poll_interval_seconds=settings.email_poll_interval_seconds,
+        poll_interval_seconds=interval,
+        automatic_enabled=polling_enabled,
+        automatic_status=automatic_status,
+        automatic_check=EmailCheckOut.model_validate(automatic) if automatic else None,
+        manual_check=EmailCheckOut.model_validate(checks["manual"]) if "manual" in checks else None,
+        receipt_check=EmailCheckOut.model_validate(checks["receipt"]) if "receipt" in checks else None,
+        receipt_links_enabled=enabled and intake.receipt_report_base(settings) is not None,
     )
+
+
+@router.put("/email-intake/automatic-polling", response_model=EmailIntakeStatusOut, dependencies=[Depends(_require_enabled)])
+def change_automatic_polling(body: AutomaticPollingChange, db: Session = Depends(get_db)):
+    save_polling_settings(db, body.enabled, body.interval_minutes)
+    return email_status(db)
 
 
 class EmailPollResult(BaseModel):
@@ -165,7 +235,14 @@ def poll_email(request: Request):
 @router.get("/email-intake/allowed-senders", response_model=list[AllowedSenderOut], dependencies=[Depends(_require_enabled)])
 def list_allowed_senders(db: Session = Depends(get_db)):
     entry = models.IntakeAllowEntry
-    return list(db.scalars(select(entry).order_by(entry.kind, entry.value)))
+    opt_out = models.IntakeNotificationOptOut
+    rows = db.execute(select(entry, opt_out.address.is_not(None)).outerjoin(opt_out, opt_out.address == entry.value)
+                      .where(entry.kind == models.IntakeAllowKind.address).order_by(entry.value))
+    return [_sender_out(row, opted_out) for row, opted_out in rows]
+
+
+def _sender_out(entry: models.IntakeAllowEntry, opted_out: bool) -> AllowedSenderOut:
+    return AllowedSenderOut.model_validate(entry).model_copy(update={"receipts_opted_out": opted_out})
 
 
 @router.post(
@@ -173,24 +250,21 @@ def list_allowed_senders(db: Session = Depends(get_db)):
 )
 def add_allowed_sender(body: AllowedSenderCreate, db: Session = Depends(get_db)):
     value = body.value.strip().lower()
-    if body.kind == models.IntakeAllowKind.domain:
-        value = value.removeprefix("@")
-        if len(value) > 253 or not _DOMAIN.fullmatch(value):
-            raise HTTPException(422, "Enter a domain such as example.org.")
-    else:
-        local, _, domain = value.partition("@")
-        if len(value) > 254 or len(local) > 64 or not _LOCAL.fullmatch(local) or not _DOMAIN.fullmatch(domain):
-            raise HTTPException(422, "Enter one valid email address.")
-    entry = models.IntakeAllowEntry(kind=body.kind, value=value, label=body.label)
+    local, _, domain = value.partition("@")
+    if len(value) > 254 or len(local) > 64 or not _LOCAL.fullmatch(local) or not _DOMAIN.fullmatch(domain):
+        raise HTTPException(422, "Enter one valid email address.")
+    entry = models.IntakeAllowEntry(
+        kind=models.IntakeAllowKind.address, value=value, label=body.label, send_receipts=body.send_receipts,
+    )
     db.add(entry)
     try:
         db.commit()
     except IntegrityError as exc:
         if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) != "uq_intake_allow_entries_value":
             raise
-        raise HTTPException(409, f"This {body.kind.value} is already on the list.") from None
+        raise HTTPException(409, "This address is already on the list.") from None
     db.refresh(entry)
-    return entry
+    return _sender_out(entry, db.get(models.IntakeNotificationOptOut, entry.value) is not None)
 
 
 @router.patch(
@@ -198,12 +272,17 @@ def add_allowed_sender(body: AllowedSenderCreate, db: Session = Depends(get_db))
 )
 def change_allowed_sender(entry_id: uuid.UUID, body: AllowedSenderChange, db: Session = Depends(get_db)):
     entry = db.get(models.IntakeAllowEntry, entry_id)
-    if entry is None:
+    if entry is None or entry.kind != models.IntakeAllowKind.address:
         raise HTTPException(404, "Allowed sender not found.")
-    entry.label = body.label
+    if body.label is None and body.send_receipts is None:
+        raise HTTPException(422, "Provide a team or role or a receipt preference.")
+    if body.label is not None:
+        entry.label = body.label
+    if body.send_receipts is not None:
+        entry.send_receipts = body.send_receipts
     db.commit()
     db.refresh(entry)
-    return entry
+    return _sender_out(entry, db.get(models.IntakeNotificationOptOut, entry.value) is not None)
 
 
 @router.delete("/email-intake/allowed-senders/{entry_id}", status_code=204, dependencies=[Depends(_require_enabled)])
@@ -244,10 +323,12 @@ def list_held_files(db: Session = Depends(get_db)):
     table = models.IntakeFile
     files = db.scalars(
         select(table).where(table.outcome == intake.FileOutcome.held)
-        .options(selectinload(table.message)).order_by(table.created_at, table.id)
+        .options(selectinload(table.message)).order_by(table.created_at, table.message_id, table.position)
     ).all()
     return [
         HeldFileOut(id=item.id, received_at=item.message.received_at, sender_label=item.message.sender_label,
+                    sender_address=item.message.sender_address, original_filename=item.original_filename,
+                    position=item.position,
                     reason=_FILE_REASON.get(item.reason_code or "", _FILE_REASON["unsure"]),
                     page_count=item.page_count, size_bytes=item.size_bytes)
         for item in files
@@ -273,17 +354,37 @@ def _get_held(db: Session, file_id: uuid.UUID, *, lock: bool = False) -> tuple[m
 
 @router.get("/email-intake/held/{file_id}/file", dependencies=[Depends(_require_enabled)])
 def download_held_file(file_id: uuid.UUID, inline: bool = False, db: Session = Depends(get_db)):
-    _, path = _get_held(db, file_id)
+    item, path = _get_held(db, file_id)
     return FileResponse(
-        path, media_type="application/pdf", filename="held-file.pdf",
+        path, media_type="application/pdf", filename=item.original_filename or f"attachment-{item.position}.pdf",
         content_disposition_type="inline" if inline else "attachment",
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
     )
 
 
+@router.get(
+    "/email-intake/held/{file_id}/pages/{page}", dependencies=[Depends(_require_enabled)],
+    response_class=Response, responses={200: {"content": {"image/png": {}}}},
+)
+def preview_held_page(file_id: uuid.UUID, page: int, db: Session = Depends(get_db)):
+    item, path = _get_held(db, file_id)
+    try:
+        image = render_pdf_page(path, page, width=1200)
+    except IndexError:
+        raise HTTPException(404, "Page not found.") from None
+    except PdfRenderError:
+        raise HTTPException(422, "Could not preview this PDF.") from None
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
+    if item.preview_key is not None:
+        headers["X-Held-Preview-Key"] = str(item.preview_key)
+    return Response(image, media_type="image/png", headers=headers)
+
+
 @router.post("/email-intake/held/{file_id}/release", response_model=ReleaseOut, dependencies=[Depends(_require_enabled)])
-def release_held_file(file_id: uuid.UUID, db: Session = Depends(get_db)):
+def release_held_file(file_id: uuid.UUID, body: HeldReleaseRequest | None = None, db: Session = Depends(get_db)):
     item, path = _get_held(db, file_id, lock=True)
+    if body is None or body.preview_key != item.preview_key:
+        raise HTTPException(409, "Preview this PDF before creating a draft.")
     if item.content_sha256 and find_read_copy(db, item.content_sha256):
         raise HTTPException(409, "This PDF is already in ServiceLedger.")
     contents = path.read_bytes()
@@ -292,6 +393,7 @@ def release_held_file(file_id: uuid.UUID, db: Session = Depends(get_db)):
         item.outcome = intake.FileOutcome.released
         item.decided_at = datetime.now(timezone.utc)
         item.held_path = None
+        item.preview_key = None
         queued = intake.create_draft(db, item, contents, extract_text(contents), paths)
         assert item.report is not None and item.read_state is not None
         result = ReleaseOut(report_id=item.report.id, read_state=item.read_state)
@@ -311,6 +413,8 @@ def delete_held_file(file_id: uuid.UUID, db: Session = Depends(get_db)):
     item.outcome = intake.FileOutcome.held_deleted
     item.decided_at = datetime.now(timezone.utc)
     item.held_path = None
+    item.preview_key = None
+    item.original_filename = None
     db.commit()
     intake.clean_paths([path])
     return Response(status_code=204)

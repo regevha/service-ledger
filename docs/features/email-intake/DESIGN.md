@@ -10,9 +10,9 @@ This brief was written from the code and the documents. I did not run the app fo
 
 | What | Where | Task |
 |---|---|---|
-| Allowed senders (addresses and whole domains, each with a team or role) | Admin > Email intake > Allowed senders, `#/admin/email` | SL-76 |
-| Files held for a check ("Check: maybe not a service report") | Admin > Email intake > Held for a check, `#/admin/email/held` | SL-84 |
-| Email log and the intake status line | Admin > Email intake > Email log, `#/admin/email/log`; the status line sits above all three | SL-84 |
+| Allowed addresses with a team or role and receipt preference | Admin > Email intake > Allowed senders, `#/admin/email` | SL-76 |
+| PDFs held for review | Admin > Email intake > Held PDFs, `#/admin/email/held` | SL-84 |
+| Email log and mailbox health | Admin > Email intake > Email log, `#/admin/email/log`; the Mailbox panel sits above all three views | SL-84 |
 | Source line ("Received by email" or "Uploaded in the app") | Report page (drafts and read reports) and the top of the Continue flow | SL-81 |
 | "By email" marker | Reports list rows, phone cards and the "Not read yet" group | SL-81 |
 | Read states: "Needs a report type", "Waiting for the daily limit", "Being read", "Not read yet" | Report page of a draft that is not read yet | SL-81 (banners), SL-85 (Continue) |
@@ -30,45 +30,37 @@ No new design tokens. One new CSS file, `frontend/src/styles/NN-email-intake.css
 
 ### 1.2 Inside Email intake
 
-Under the section heading, a row of three links that switch the part shown (`ei-subnav`, a `<nav aria-label="Email intake">` of `btn small` buttons; the current one has `aria-current="page"` and the `active` look of `view-switch .btn.active`):
+Below the Mailbox panel, three links switch the view. The current link is underlined and has `aria-current="page"`.
 
 | Label | Route | Shows |
 |---|---|---|
 | Allowed senders | `#/admin/email` | 4 |
-| Held for a check (2) | `#/admin/email/held` | 5. The number is shown only when it is above 0 |
+| Held PDFs | `#/admin/email/held` | 5. A badge appears when files are waiting |
 | Email log | `#/admin/email/log` | 6 |
 
 - These are links between pages (they change the address, the Back button works, each can be bookmarked), not tabs. Do not use `role="tab"`.
 - `AdminScreen` today matches the section by exact name (`SECTIONS.find(s => s === section)`). It must treat `email`, `email/held` and `email/log` as the Email intake section. An unknown `email/...` route shows Allowed senders.
-- Page title (`h1.admin-title`, the same as the other Admin sections): **Email intake**. Each part has its own `h2`: "Allowed senders", "Check: maybe not a service report", "Email log".
+- The page title is **Email intake**. Each view has its own heading: **Allowed senders**, **PDFs to review**, and **Email log**.
 
-### 1.3 Status line (all three parts)
+### 1.3 Mailbox (all three views)
 
-Directly under the `h1`, from `GET /email-intake/status`. A short paragraph (`ei-status`) with a state pill first.
+The Mailbox panel uses `GET /email-intake/status`. It groups the intake address, PDF limits, **Copy address** and **Check for new mail** above three independent status summaries.
 
-| State | Pill | Text |
-|---|---|---|
-| `enabled`, `intake_address` set | **On** (`ei-state-on`) | "Reports sent to **intake@example.org** are loaded as drafts. Up to 10 PDFs per email, each up to 20 MB. The mailbox is checked every minute." |
-| `enabled`, no `intake_address` | **On** | "Reports sent to the intake address are loaded as drafts. Up to 10 PDFs per email, each up to 20 MB. The mailbox is checked every minute." |
-| `enabled`, `mailbox = "folder"` | **On** | Add a second sentence: "This is the test mailbox: emails are read from a folder on the server, and replies are saved there instead of being sent." |
-| not `enabled` | **Off** (`ei-state-off`) | "Email intake is off. Nothing is read from the mailbox. Ask whoever runs the server to switch it on. You can still prepare the list of allowed senders." |
-| loading | none | Nothing is shown (no spinner; the line appears when it arrives) |
-| request failed | none | Nothing is shown. This line is information only; the rest of the page still works |
-
-- The numbers come from the response (`max_pdfs_per_message`, `max_pdf_megabytes`, `poll_interval_seconds`). Interval wording: 60 gives "every minute"; under 60 gives "every N seconds"; above 60 gives "every N minutes" (rounded).
-- The intake address is in `font-family: var(--font-mono)` and can be selected and copied. Add a `btn small` **Copy address** after it; on success, toast "Address copied". If the browser blocks copying, toast "Could not copy. Select the address and copy it yourself."
-- The intake address is the app's own address, not a person's. It may be shown.
+- **Automatic polling** shows Working, No recent check, Failed, No checks yet, or Off. **Edit schedule** opens the on/off switch and the 1–60 minute interval inside the automatic polling card. Pausing keeps the saved interval, and manual checks stay available when the mailbox is configured.
+- **Manual check** and **Receipts** show their own results. Each summary displays the last success and a separate attempt only when their timestamps differ.
+- Folder mode shows **Test mailbox**. When the receipt sender uses folder mode, it explains that replies are saved to a folder and marks successful receipts as **Saved**.
+- The mailbox shows **Mailbox setup required** when deployment configuration is incomplete and **Email intake is off** when intake is disabled. Receipts indicate whether the configured report URL can be included. A failed status request shows a warning and keeps the management links available.
 
 ## 2. User flows
 
 ### 2.1 Admin sets up who may send (AC-20, AC-21)
 
 1. Admin > Email intake. Allowed senders is shown.
-2. "Add a sender". Choose "One address" or "A whole domain", type it, type the team or role, "Add sender".
+2. Choose **Add a sender**, enter the address and team or role, set **Send automatic receipts**, and save.
 3. Toast "Sender added". The new row is in the list.
-4. Later: "Change team or role" in a row, or "Remove" in a row, then "Confirm remove".
+4. Use **Edit** to change the label or receipt preference. To remove the address, choose **Remove** and confirm.
 
-Failure paths: a typo or a person's name in the label is caught in the form (4.3); the address is already listed (409, the API's sentence); the network fails (form keeps what was typed, banner says try again); a public mail domain such as gmail.com is typed as a whole domain (warning, 4.4).
+Failure paths: a typo or a person's name in the label is caught in the form (4.1); the address is already listed (409, the API's sentence); the network fails (form keeps what was typed, banner says try again).
 
 ### 2.2 A sender emails a report; someone checks it (AC-01, AC-03, AC-10, AC-28)
 
@@ -81,17 +73,15 @@ Branches:
 - **Needs a report type** (outcome 2): the report stays in "Not read yet". Its page says so and offers **Continue** (9.2). Continue opens the Classify step, where they pick the instrument and report type, or make a new form from this report with the existing template suggestion. Then it is read and reviewed as usual (10).
 - **Not read on its own** (the reading was unsure, the report is in Hebrew, or reading failed): same as above, with the "Not read yet" text (9.2), Continue lands on the step that needs a person.
 - **Waiting for the daily limit**: the page says it will be read after the limit resets. Nothing to do (9.2).
-- **Held** (outcome 4): nothing appears on Reports. It is in Admin > Email intake > Held for a check (2.3).
+- **Held** (outcome 4): nothing appears on Reports. It is in Admin > Email intake > Held PDFs (2.3).
 - **Refused, unknown sender, duplicate**: nothing appears on Reports. One line in the Email log (2.4).
 
 ### 2.3 Admin checks a held file (AC-26)
 
-1. Admin > Email intake shows "Email intake 1" in the side menu. Open "Held for a check (1)".
-2. Each row: when it arrived, the team or role, why it was held, pages and size. "Open PDF" opens it in a new tab.
-3. If it is a service report: **Load as draft**. A success banner says it is now a draft, with a link "Open the draft". The row leaves the list.
-4. If it is not: **Delete**, then "Confirm delete". Toast "PDF deleted". The row leaves the list.
-
-Failure paths: someone else already loaded or deleted it (409 or 404: own sentence, the list reloads); network failure (banner, row stays, try again); the PDF file is missing on the server ("Open PDF" gives a 404 page in the new tab; acceptable, see Open questions).
+1. Open **Admin → Email intake → Held PDFs** to see what is waiting.
+2. Choose **Review PDF** on a file. The in-app preview opens with the filename, verified sender, and hold reason. Page and zoom controls stay available during review.
+3. After the page loads, select **Create draft** to open the new draft. Use the browser's Back action to return to the queue.
+4. Choose **Close** to return to the same queue item, or **Delete PDF** and **Confirm delete** to remove it.
 
 ### 2.4 Admin finds out why an email did nothing (AC-11, AC-12)
 
@@ -127,14 +117,14 @@ Failure paths: someone else already loaded or deleted it (409 or 404: own senten
 | Class | What it does |
 |---|---|
 | `ei-section` | Column of the part, `display: flex; flex-direction: column; gap: var(--space-4); min-width: 0`. No `max-width` (the tables need the room; `admin-card` stays 560px for the forms) |
-| `ei-subnav` | `display: flex; flex-wrap: wrap; gap: var(--space-2)`. Current link: `background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-fill)` (the `view-switch .btn.active` look) |
-| `ei-status` | `color: var(--text-muted)`, `font-size: var(--text-sm)`, `max-width: 72ch`, `margin: 0` |
+| `ei-subnav` | Three links with a visible underline on the current view |
+| `ei-status` | Mailbox panel with controls first and three status cells that stack when space is limited |
 | `ei-state-on` | `status-pill` shape, `background: var(--good-soft); color: var(--good)` (green means healthy, allowed by the design system) |
 | `ei-state-off` | `status-pill` shape, `background: var(--surface-2); color: var(--text-muted)` |
 | `ei-count` | Badge in the side menu and nothing else: `status-pill` shape, `background: var(--flag-soft); color: var(--text); border: 1px solid var(--flag)` (amber means "needs a second look") |
-| `ei-table` | On `trend-table`: text cells left-aligned in `var(--font-ui)`, `white-space: normal`, `vertical-align: top`; number cells keep mono and right alignment (class `num`); addresses and domains `overflow-wrap: anywhere` |
+| `ei-table` | On `trend-table`: text cells left-aligned in `var(--font-ui)`, `white-space: normal`, `vertical-align: top`; number cells keep mono and right alignment (class `num`); email addresses `overflow-wrap: anywhere` |
 | `ei-sub` | Second line in a cell: `display: block; color: var(--text-muted); font-size: var(--text-sm)` |
-| `ei-addr` | Address or domain: `font-family: var(--font-mono); overflow-wrap: anywhere` |
+| `ei-addr` | Email address: `font-family: var(--font-mono); overflow-wrap: anywhere` |
 | `ei-actions` | Row buttons: `display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end` |
 | `ei-field-error` | Error under a field: `color: var(--crit); font-size: var(--text-sm)`, text always starts with the problem in words (never colour alone) |
 | `source-line` | The source line (8): `font-size: 0.82rem; color: var(--text-muted)`, same as `report-heading-meta`; long text wraps |
@@ -167,158 +157,45 @@ All pass 4.5:1. The light `--input-border` gap (1.9:1, SL-57) applies here as ev
 
 ## 4. Allowed senders (`#/admin/email`, SL-76)
 
-### 4.1 Layout, top to bottom
+### 4.1 Add a sender
 
-1. `h2` "Allowed senders".
-2. `admin-lead`: "Email from these addresses and domains is loaded as draft reports. Email from anyone else is dropped without a reply. A person still checks every report before it is finalized."
-3. `btn primary` **Add a sender** (aligned left, like "Add a term" in the Glossary). When the form is open, the button is replaced by the form (4.2).
-4. The confirm banner, when a remove is pending (4.5).
-5. The table (4.4), or the empty or loading state.
+- Enter one email address and a team or role. The address is trimmed and stored in lowercase. The form shows field errors for invalid and duplicate addresses.
+- **Send automatic receipts** is on by default. Turn it off to accept reports from the address without sending receipts. A sender's unsubscribe preference also suppresses receipts.
+- Add and Edit open a centered dialog on desktop and a bottom sheet on narrow screens. On desktop focus starts on the first field. On phones it starts on the dialog heading so the keyboard stays closed until the user selects a field. Cancel and Escape restore focus to the button that opened the dialog.
+- While saving, the form disables its controls. If save fails, the fields retain their values. The receipt setting explains what the selected state does.
 
-### 4.2 The add form (`admin-form`, inside a `<form>`, max width 520px)
+### 4.2 Manage an address
 
-| Order | Control | Label | Details |
-|---|---|---|---|
-| 1 | Two radio buttons in a `<fieldset>` | Legend "What to add". Options "One address" (default) and "A whole domain" | Each option is a `<label>` with the radio inside, at least 44px tall on a phone |
-| 2 | Text field, when "One address" | "Email address" | `type="email"`, `autoComplete="off"`, `autoCapitalize="none"`, `spellCheck={false}`, `inputMode="email"`, placeholder "lab-team@example.org" |
-| 2 | Text field, when "A whole domain" | "Domain" | `type="text"`, `inputMode="url"`, `autoCapitalize="none"`, `spellCheck={false}`, placeholder "example.org". `hint-text` under it: "Everyone whose address ends in @example.org may send. Addresses at sub-domains (such as @lab.example.org) are not included. If one address of this domain is also listed on its own, its own team or role is used." (Show the domain the person typed in place of example.org once there is one.) |
-| 3 | Text field | "Team or role" | `type="text"`, `maxLength={60}`, placeholder "Flow core team". `hint-text` under it: "A team or role, such as Flow core team or Imaging core. Not a person's name. It is shown on every report this sender sends." |
-| 4 | `btn primary` | "Add sender" | Becomes "Adding…" and disabled while saving |
-| 5 | `btn` | "Cancel" | Closes the form, keeps nothing, focus returns to "Add a sender" |
+The table is ordered by email address and shows the address, team or role, receipt setting, date added, and actions. At phone widths, the rows use the same labels in a stacked layout.
 
-- Switching between "One address" and "A whole domain" keeps what was typed in the field and clears any error under it.
-- A leading "@" in the domain field is removed silently on save ("@example.org" becomes "example.org").
-- The value is trimmed and shown lower-case in the list (the API stores it so).
-- Focus: when the form opens, focus goes to the first radio.
+- **Edit** opens the team or role and receipt settings. Saved labels apply to new reports. If receipts are turned off, pending receipts are suppressed at the next check.
+- **Remove** asks for confirmation. New mail from the address is dropped. Existing reports stay available.
+- Legacy whole-domain entries grant no access. Replace any intended domain-wide access with individual allowed addresses.
 
-### 4.3 Validation messages
+## 5. PDFs to review (`#/admin/email/held`, SL-84)
 
-Checked on "Add sender", in this order, in `allowedSenderRules.ts` (the same rules as API.md section 1). Each message sits under its field in `ei-field-error` with an `id`; the field gets `aria-invalid="true"` and `aria-describedby` pointing to it; focus moves to the first field with an error. Messages clear when the field changes.
+### 5.1 Queue
 
-| Problem | Message |
-|---|---|
-| Address empty | "Type the email address." |
-| Address not valid (not exactly one @, empty part before @, no dot after @, spaces) | "This does not look like an email address. Check it has one @ and a domain, for example lab-team@example.org." |
-| Address over 254 characters | "This address is too long. Check it is one address." |
-| Domain empty | "Type the domain, for example example.org." |
-| Domain contains "@" after the first character | "Type only the part after the @, for example example.org. To add one address, choose One address." |
-| Domain not valid (characters other than letters, digits, hyphens and dots; no dot) | "This does not look like a domain. Use letters, numbers, dots and hyphens, for example example.org." |
-| Domain over 253 characters | "This domain is too long." |
-| Team or role empty | "Type a team or role, for example Flow core team." |
-| Team or role over 60 characters | "Keep the team or role to 60 characters or fewer." |
-| Team or role contains "@" | "A team or role cannot contain @. Use a name such as Flow core team, not an address." |
-| API 409 | The API's own sentence under the address or domain field ("This address is already on the list." / "This domain is already on the list.") |
-| API 422 | The API's own sentence (`detail`) in a `banner banner-crit` with `role="alert"` above the buttons |
-| Network or other error | Same banner: "Could not add the sender. Check your connection and try again." The form keeps what was typed |
+The queue is ordered oldest first. Each desktop row or mobile card starts with the original filename. Legacy rows use the original attachment number. The verified sender, team or role, received time, hold reason, page count, and size help identify the file. Each item has one action, **Review PDF**.
 
-### 4.4 Public mail domains (a warning, not a block)
+### 5.2 Review
 
-If "A whole domain" is chosen and the domain is a public mail service, show a `banner banner-warn` above the buttons when "Add sender" is pressed, and do not save yet:
+On wide screens, the centered dialog sizes the preview around a fitted portrait page, with file details, page and zoom controls, and decisions in a side panel. On phones, the viewer fills the screen with controls above the PDF and decision buttons below. Multi-page PDFs support direct page selection and adjacent-page buttons. The decisions stay reachable while scrolling. A page render unlocks draft creation for that file. **Open in browser** opens the protected original. A preview failure offers **Retry preview** and keeps draft creation disabled. Closing the dialog or pressing Escape restores focus to the opener.
 
-"Anyone with an @gmail.com address could then send reports to ServiceLedger. Add single addresses instead, unless that is what you want."
+### 5.3 Decisions and recovery
 
-Buttons in the banner: `btn small` **Add the whole domain anyway** (saves) and `btn small` **Change it** (closes the banner, focus to the Domain field).
-
-List kept in `allowedSenderRules.ts`, with a comment that it is a convenience, not a security check: gmail.com, googlemail.com, outlook.com, hotmail.com, live.com, msn.com, yahoo.com, icloud.com, me.com, aol.com, proton.me, protonmail.com, gmx.com, gmx.net, mail.com, walla.co.il, walla.com. (Product rule: see Open questions; recorded as assumed.)
-
-### 4.5 The table
-
-`trend-table ei-table` in a `trend-table-wrap` with `tabIndex={0} role="region" aria-label="Allowed senders"`. A `<caption className="sr-only">Allowed senders: addresses first, then domains</caption>`. Order as the API returns it (addresses first, then domains, each A to Z).
-
-| Column header | Cell |
-|---|---|
-| "Address or domain" | The value in `ei-addr`. For a domain, write "@example.org" in `ei-addr` and the `ei-sub` line "Whole domain". For an address, `ei-sub` "One address" |
-| "Team or role" | The label (wraps) |
-| "Added" | Date only, "13 Nov 2026" |
-| (`sr-only` "Actions") | `ei-actions`: `btn small` **Change team or role**, `btn small danger` **Remove**. Each has an `aria-label` with the value, for example "Change team or role for lab-team@example.org", "Remove lab-team@example.org" |
-
-**Change team or role** replaces the row with one cell (`colSpan` all) holding a small form: field "Team or role" (prefilled, same rules and messages as 4.3), `hint-text` "Reports already loaded keep the team or role they had.", `btn primary small` **Save** ("Saving…" while busy), `btn small` **Cancel**. Focus goes to the field, with the text selected. Success: toast "Team or role changed", focus returns to the row's "Change team or role" button. Errors as in 4.3 (404: banner "This sender was removed by someone else. The list is now up to date." and the list reloads).
-
-**Remove** shows the confirm banner above the table (`banner banner-crit`, `role="alertdialog"`, `aria-label="Confirm remove sender"`):
-- Address: "Remove **lab-team@example.org** (Flow core team) from the allowed senders? New mail from this address will be dropped. Reports already loaded stay. No reply is sent to dropped mail."
-- Domain: "Remove the whole domain **@example.org** (Imaging core) from the allowed senders? New mail from this domain will be dropped, except from addresses listed on their own. Reports already loaded stay. No reply is sent to dropped mail."
-- Buttons: `btn small danger solid` **Confirm remove** ("Removing…" while busy) and `btn small` **Cancel**. Focus goes to **Cancel** when the banner opens (Enter on a stray key press then does no harm); Escape cancels. After a remove, toast "Sender removed" and focus moves to the `h2` (with `tabIndex={-1}`). After Cancel, focus returns to the row's Remove button.
-- A remove that fails: banner closes, `banner banner-crit` "Could not remove the sender. Check your connection and try again." A 404 counts as done: toast "Sender removed" and reload.
-
-Only one form or confirm banner is open at a time: opening one closes the others.
-
-### 4.6 States
-
-| State | What is shown |
-|---|---|
-| Loading | `working-panel`: spinner and "Loading allowed senders…" in place of the table. "Add a sender" is disabled |
-| Empty | `hint-text`: "No allowed senders yet. Until you add one, every email is dropped without a reply." "Add a sender" stays |
-| Error loading | `banner banner-crit` with `role="alert"`: "Could not load the allowed senders. Check your connection and try again." with `btn small` **Try again** inside it. "Add a sender" is hidden |
-| Saving (add, change, remove) | The pressed button shows its busy text; every button of that form or banner is disabled |
-| Success | Toast ("Sender added", "Team or role changed", "Sender removed"); the list reloads |
-| Read-only person (after SL-42) | See 3.5 |
-| Long content | A 254-character address wraps inside its cell; a 60-character label wraps; the table never scrolls sideways on a phone (12) |
-
-## 5. Check: maybe not a service report (`#/admin/email/held`, SL-84)
-
-### 5.1 Layout
-
-1. `h2` "Check: maybe not a service report".
-2. `admin-lead`: "These PDFs came from allowed senders, but the app could not tell whether they are service reports. They are not read and do not count toward the daily limit. Open each one, then load it as a draft or delete it."
-3. The result banner of the last action (5.3), when there is one.
-4. The confirm banner, when a delete is pending (5.4).
-5. The table, or the empty or loading state.
-
-### 5.2 The table
-
-`trend-table ei-table` in a `trend-table-wrap` with `tabIndex={0} role="region" aria-label="Held files"`, `<caption className="sr-only">Held files, oldest first</caption>`. Oldest first, as the API returns them (the one waiting longest is on top).
-
-| Column header | Cell |
-|---|---|
-| "Received" | "13 Nov 2026, 09:14" |
-| "From" | The team or role (`sender_label`). Never the address here (AC-26 asks for the label) |
-| "Why it is held" | The API's `reason` sentence, as it comes |
-| "File" | "2 pages · 179 KB" |
-| (`sr-only` "Actions") | `ei-actions`: `a.btn small` **Open PDF** (`href` = the file URL with `?inline=1`, `target="_blank"`, `rel="noopener noreferrer"`, `sr-only` " (opens in a new tab)"); `btn small primary` **Load as draft**; `btn small danger` **Delete** |
-
-Each row's buttons have an `aria-label` that tells rows apart, for example "Load the file received 13 Nov 2026, 09:14 as a draft", "Delete the file received 13 Nov 2026, 09:14".
-
-There is no file name: it is never stored (AC-24). Do not invent one beyond the download name the API gives.
-
-### 5.3 Load as draft
-
-- On press: the button reads "Loading as draft…"; all three buttons of that row are disabled; other rows stay usable.
-- Success: the row leaves the list. A `banner banner-info` appears at the top of the part, with `role="status"`, and focus moves to it (`tabIndex={-1}`). Text by `read_state`:
-  - `queued`: "Loaded as a draft. It is being read now and will be on Reports in a minute." Link-button **Open the draft** (goes to `#/reports/<report_id>`).
-  - `waiting_for_limit`: "Loaded as a draft. The app has reached its daily reading limit, so this one will be read after the limit resets. Nothing else to do." Link **Open the draft**.
-  - `needs_person` (or anything else): "Loaded as a draft. It needs you to finish it: open the draft and choose Continue." Link **Open the draft**.
-  - The banner has a `btn small` **Close**. It goes away on its own when another action starts.
-- The side-menu count and the "Held for a check (n)" number go down by one.
-- 404 or 409: `banner banner-warn` "Someone else already loaded or deleted this file. The list is now up to date." and the list reloads. (Do not show the API's "released" wording; the screen never says "release".)
-- Other errors: `banner banner-crit` "Could not load this file as a draft. Check your connection and try again." The row stays.
-
-### 5.4 Delete
-
-- **Delete** opens the confirm banner above the table (`banner banner-crit`, `role="alertdialog"`, `aria-label="Confirm delete held file"`):
-  "Delete the file received 13 Nov 2026, 09:14 from Flow core team? Deletes this PDF from ServiceLedger. Nothing else is changed: no report is made, the sender is not told, and the email log keeps a line saying it was deleted. This cannot be undone."
-- Buttons: `btn small danger solid` **Confirm delete** ("Deleting…" while busy) and `btn small` **Cancel**. Focus to **Cancel** on open; Escape cancels; after Cancel focus returns to the row's Delete button.
-- Success: toast "PDF deleted", the row leaves, counts go down, focus to the `h2`.
-- 404 or 409: as in 5.3. Other errors: `banner banner-crit` "Could not delete this file. Check your connection and try again."
-
-### 5.5 States
-
-| State | What is shown |
-|---|---|
-| Loading | `working-panel`: "Loading held files…" |
-| Empty | `hint-text`: "Nothing to check. When an allowed sender emails a PDF that might not be a service report, it waits here for you." |
-| Empty, intake off | Same text; the status line above already says intake is off |
-| Error loading | `banner banner-crit`, `role="alert"`: "Could not load the held files. Check your connection and try again." with **Try again** |
-| Busy | Per row, 5.3 and 5.4 |
-| Many rows | No paging (the list is expected to stay short); the table grows. Above 50 rows is unusual; see Open questions |
+- **Create draft** removes the item and opens the new draft with a confirmation toast. Returning to the queue shows the remaining files.
+- **Delete PDF** opens an inline confirmation inside the dialog. **Cancel** receives focus first. Confirming removes the PDF and saved filename. The intake log retains the outcome. Canceling returns focus to **Delete PDF**.
+- A failed create or delete keeps the preview open and shows the error. If another reviewer handled the file, refresh the queue and explain the result.
+- The queue has a loading state, an empty state, and a **Refresh** action on failure.
 
 ## 6. Email log (`#/admin/email/log`, SL-84)
 
 ### 6.1 Layout
 
-1. `h2` "Email log".
-2. `admin-lead`: "Every email the app received in the last 90 days, newest first. The app never keeps the subject, the text of the email or the file names. Addresses are kept only for allowed senders."
-3. A row with the count and the paging buttons: "Showing 1–50 of 132" then `btn small` **Newer** and **Older** and `btn small` **Refresh**. "Newer" is disabled on the first page and "Older" on the last.
-4. The table, or the empty or loading state.
+1. **Email log**, with the 90-day retention note and a **Refresh** action.
+2. The table, or the empty or loading state.
+3. When results span multiple pages, the count and **Newer** and **Older** controls appear below the table. **Newer** is disabled on the first page and **Older** on the last.
 
 ### 6.2 The table
 
@@ -452,9 +329,9 @@ Worked out from `intake-state` in `intakeResume.ts` (Vitest for each row):
 
 ## 11. Accessibility
 
-- **Names.** Every field has a visible `<label>`. The radio pair has a `<fieldset>` and `<legend>`. Row buttons carry `aria-label`s that name the row (4.5, 5.2). The "Actions" header cells are `sr-only`. Tables have a `caption` (`sr-only`) and `scope="col"` headers.
+- **Names.** Every field has a visible `<label>`. Row buttons carry `aria-label`s that name the row (4.5, 5.2). The "Actions" header cells are `sr-only`. Tables have a `caption` (`sr-only`) and `scope="col"` headers.
 - **Scrolling tables.** Every table wrapper is `tabIndex={0} role="region" aria-label="..."` with the label from this brief (axe).
-- **Focus order.** Side menu, then the Email intake links, then the status line's Copy address, then the part's own content top to bottom: add button or form, banners, table rows left to right. Focus moves are listed with each action (4.2, 4.5, 5.3, 5.4). Every control shows the 2px `accent` focus outline.
+- **Focus order.** Side menu, mailbox controls, management links, then the current view. Focus moves are listed with each action (4.1, 4.2, 5.3, 5.4). Every control shows the 2px `accent` focus outline.
 - **Messages.** Errors: `role="alert"`. Success banners: `role="status"`. Confirm banners: `role="alertdialog"` with an `aria-label`; Escape cancels. Toasts are the existing live region.
 - **Never colour alone.** "Not sent", "Could not be handled", the amber count and the "Off" pill all carry words.
 - **Keyboard.** Everything works with Tab, Enter and Space; there are no hover-only controls and no drag.
@@ -463,11 +340,11 @@ Worked out from `intake-state` in `intakeResume.ts` (Vitest for each row):
 
 ## 12. Phone (up to 620px) and tablet (621 to 900px)
 
-- **Navigation.** Bottom tab bar More > Admin > Email intake. The Admin side menu is the existing sideways-scrolling row; "Email intake" is one more item in it. The three Email intake links wrap onto two lines when needed (`ei-subnav` wraps), each at least 44px tall (the existing phone rule for `.btn`).
+- **Navigation.** Bottom tab bar More > Admin > Email intake. The Admin menu is a grid. The three management links share one row, with room for labels to wrap. Each link is at least 44px tall.
 - **Inputs at 16px.** The base input rule is 0.88rem (about 14px), which makes a phone browser zoom in. In this file, at `max-width: 620px`, set `font-size: 1rem` on the inputs of these screens (`.ei-section input`, including `type="email"`). Inputs and selects are already 44px tall at this width.
-- **Touch targets.** Buttons are 44px tall (existing rule). The radio labels, "Open the draft", "Back to the report" and "Copy address" are at least 44px tall too (`link-button` already is on phones).
-- **Tables become cards.** At `max-width: 620px` for Allowed senders, and at `max-width: 900px` for Held and the Email log (five columns are too tight on a tablet): each row is a block with `border-bottom: 1px solid var(--border)` and `padding: var(--space-3) 0`; the header row is hidden (keep it in the markup for screen readers: `sr-only` look, not `display: none`); each cell is on its own line with its column name before it in `text-faint` (`data-label` attribute and `::before`, the same way the Reports cards do it). No sideways scrolling.
-- **Row buttons on a card.** In a row that wraps; "Load as draft" first and full width on its own line, "Open PDF" and "Delete" side by side below it. "Change team or role" and "Remove" side by side.
+- **Touch targets.** Buttons are 44px tall (existing rule). "Open the draft", "Back to the report" and "Copy address" are at least 44px tall too (`link-button` already is on phones).
+- **Tables become cards.** At `max-width: 620px` for Allowed senders, and at `max-width: 900px` for the Email log (five columns are too tight on a tablet): each row is a block with `border-bottom: 1px solid var(--border)` and `padding: var(--space-3) 0`; the header row is hidden (keep it in the markup for screen readers: `sr-only` look, not `display: none`); each cell is on its own line with its column name before it in `text-faint` (`data-label` attribute and `::before`, the same way the Reports cards do it). No sideways scrolling.
+- **Row buttons on a card.** Held PDFs uses a full-width **Review PDF** action. In the preview, keep both decision buttons reachable while scrolling.
 - **Confirm banners.** Buttons full width, stacked, "Confirm …" first, as on the report page.
 - **Long text.** Addresses (up to 254 characters) and labels (up to 60) wrap anywhere; nothing is cut off with "…".
 - **Report page.** The source line wraps; line 2 (the address) stays on its own line. The unread panel's **Continue** is full width.
@@ -488,11 +365,10 @@ Worked out from `intake-state` in `intakeResume.ts` (Vitest for each row):
 
 ## 15. Checks for the review after the build
 
-Screenshots at 1400, 768 and 390px, light and dark, of: Allowed senders (empty, with 1 address and 1 domain with a 254-character address and a 60-character label, the add form with every error, the public-domain warning, the remove confirmation); Held (empty, 2 rows, after Load as draft for each `read_state`, the delete confirmation); Email log (one row per outcome, two pages); status line on and off; the report page of an emailed report (read and each unread state) and of a web report; a Reports list with an emailed row, on a phone card too; the Continue flow from "Needs a report type". Keyboard-only run through add, change, remove, load and delete. axe on each Admin part.
+Screenshots at 1400, 768 and 390px, light and dark, of: Allowed senders (empty, with receipts on and off, a 254-character address and a 60-character label, form errors and remove confirmation); Held (empty, 2 rows, preview, draft created, the delete confirmation, and retry); Email log (one row per outcome, two pages); status line on and off; the report page of an emailed report (read and each unread state) and of a web report; a Reports list with an emailed row, on a phone card too; the Continue flow from "Needs a report type". Keyboard-only run through add, change, remove, load and delete. axe on each Admin part.
 
 ## Open questions
 
-- Q1 (assumed): warn, not block, when a public mail domain such as gmail.com is added as a whole domain (4.4). Cheap to change.
 - Q2 (assumed): no paging on the held list. If it can grow past about 50 files, the API needs paging (an API change).
 - Q3 (later, product-manager): should Home show "N files to check" and "N reports waiting to be read"? Not in the brief, not planned.
 - Q4 (assumed): "Open PDF" for a held file whose stored file is missing shows the browser's 404 page in the new tab. Acceptable for the demo; a nicer page needs backend work.

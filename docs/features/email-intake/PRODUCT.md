@@ -55,16 +55,17 @@ As the owner, I want only safe service reports to reach the reading step.
   2. Service report with no matching template (new maker or report type): loads as a draft marked "needs a report type". A person picks or creates the type before it is read, using the existing template-suggestion step. Not read by Claude before that.
   3. Clearly not a service report (invoice, CV, random PDF, a malicious test file): refused, and the allowed sender is told why. Nothing is kept (R-9).
   4. Unsure: held in a separate "Check: maybe not a service report" list. It is not read by Claude (so it does not use the daily cap) and is not in the review list. An admin can release it for reading or delete it.
-- AC-11 (must): Mail from an address or domain that is not on the allow list creates nothing and gets no reply (R-4). The refusal is visible to admins in a log or screen.
+- AC-11 (must): Mail from an address that is not individually on the allow list creates nothing and gets no reply (R-4). The refusal is visible to admins in a log or screen.
 - AC-12 (must): Every refused or held message leaves an admin-visible entry: time, outcome, reason, number of files. It holds no body text and no attachment name. It holds the sender address only for allowed senders.
-- AC-26 (must): The "Check: maybe not a service report" list shows, for each held file, the received time, the sender label and the reason it was held. An admin can release or delete each one, and the screen says exactly what delete removes.
+- AC-26 (must): Held PDFs shows the original filename when available, the verified sender and team label, received time, and hold reason. Open **Review PDF** to see the document. **Create draft** becomes available when the preview loads. **Delete PDF** requires explicit confirmation. Closing the preview leaves the item in the queue.
 
 ### US-3 Know what happened (must)
 As an allowed sender, I want to know if my email worked. One short email per message, never one per file.
 
-- AC-13 (must): Within 5 minutes of sending (stub mode, demo-size files), an allowed sender gets exactly one reply per email. It covers every file in it and says one of: "received, waiting for approval"; "held for a check"; "refused", with the reason in plain words. A mixed email lists each file's outcome in the one reply.
+- AC-13 (must): When receipts are enabled for the sender, the sender gets one reply per processed email. With the default polling interval, stub mode and demo-size files, the target is within 5 minutes of sending. The reply lists the outcome and reason for each file. A sender's unsubscribe request suppresses subsequent receipts.
+- The unsubscribe link opens a confirmation page. Opening it leaves the preference unchanged. Confirming suppresses further receipts for that sender and preserves report intake. The email fallback accepts a verified request from the same allowed address.
 - AC-14 (must): Replies never contain extracted field values, other people's data, or a link that works without sign-in or the shared password.
-- AC-15 (must): A reply goes only to an allowed sender, to the address the message came from, never to a Reply-To or other header address. Replies carry no instruction to reply with content; the first version reads no replies (US-6).
+- AC-15 (must): A receipt goes only to the allowed From address. General replies are ignored. The verified unsubscribe email is the supported exception.
 - AC-16 (must): If the daily limit of Claude jobs (60) is reached, the email is not lost: the sender is told it is waiting and the report is read after the limit resets (R-8). Files held under outcome 4 never use the cap.
 
 ### US-4 Duplicates (must)
@@ -73,9 +74,9 @@ As an allowed sender, I want to know if my email worked. One short email per mes
 - AC-19 (must): A matching work-order number only warns on the draft, as for web upload. It never blocks.
 
 ### US-5 Whose report is it, and where it came from (must)
-- AC-20 (must): The admin allow list holds single addresses and whole domains. Each entry has a team or role label (for a domain, one label for the whole domain). A draft from a listed sender is loaded for that label and shows it on the review screen.
+- AC-20 (must): The admin allow list holds individual email addresses, each with a team or role label and a receipt preference. A draft from a listed address is loaded for that label and shows it on the review screen. An admin can turn receipts off for that address while keeping intake enabled.
 - AC-21 (must): Only an admin can add, remove and list allow-list entries. Removing one stops new mail at once and does not delete existing drafts.
-- AC-27 (must): Each email-sourced report records where it came from: the sender address (as received), the label that matched, the received time and how it arrived (email). This is stored beside the report, not in a report field.
+- AC-27 (must): Each email-sourced report records its verified sender address, the label that matched, the received time, email as the source, and the original attachment filename when available. This metadata is stored beside the report.
 - AC-28 (must): The source (sender, label, received time) is shown inside the app on the draft and on the report page, for web uploads as well as email ("Uploaded in the app" for web, with the uploader once sign-in exists).
 - AC-29 (must): The source never appears in report fields, the CSV export, or anything shared with another institute. A tester exports a report that came by email and finds no sender address or label.
 - AC-30 (must): If a sender's allow-list entry is later removed or changed, the source already recorded on past reports stays as it was.
@@ -87,6 +88,7 @@ As an allowed sender, I want to know if my email worked. One short email per mes
 
 ### US-7 Privacy (must)
 - AC-24 (must): Email body text, subject, attachment names and sender addresses never appear in any report field, prompt, fixture, log line or screenshot. Document text taken from PDFs goes through the same rules as other uploads (`services/privacy.py`).
+- The cleaned original filename is visible in Held PDFs and in the resulting draft's source details. Deleted held files drop their saved name. Refused files retain a filename only as needed to send a pending receipt.
 - AC-25 (must): The body is not stored. The sender address is stored only as provenance (AC-27) and in the allow list. Raw message copies are deleted once handled (R-9).
 - AC-32 (must): The allow list lives in the database and is managed only by admins. No address is in the repo, seed files, fixtures or tests (tests use invented addresses at a reserved example domain).
 
@@ -107,8 +109,8 @@ As an allowed sender, I want to know if my email worked. One short email per mes
 | R-8 | When the daily cap is hit, the email waits and is read after the reset; the sender is told. | assumed |
 | R-9 | A refused file is not kept. The raw message is deleted when handled. Held files are kept only until an admin releases or deletes them. | assumed |
 | R-10 | Max 10 PDFs per email. A sender may send at most 20 emails per hour; more are dropped. | assumed |
-| R-11 | Allow list of addresses and whole domains, each with a team or role label, managed by admins, stored in the database. A listed sender's mail loads as a draft for that label. The label links to a user row when sign-in arrives. | decided 2026-11-13 (Q1, Q2) |
-| R-12 | No reply-email confirmation in the first version. One notification email per message. Corrections by reply may come later if accuracy stays below 99%. | decided 2026-11-13 (Q3) |
+| R-11 | Address-only allow list with a team or role label and a receipt preference per address. A listed sender's mail loads as a draft for that label. | updated 2026-11-29 |
+| R-12 | One receipt per message when receipts are enabled. The verified unsubscribe fallback only changes receipts. Corrections by reply may come later if accuracy stays below 99%. | updated with the receipt opt-out flow |
 | R-13 | Gmail for the demo; the production mailbox is created by the owner. Credentials are secrets, never in the repo. | decided (user: Gmail for the demo) |
 | R-14 | English UI and English replies. | decided |
 | R-15 | The source (sender address and label) is stored as provenance beside the report, not as a report field. It is shown inside the app, and stays out of report fields, the CSV export and anything shared with another institute. | assumed (lead's reading of "show and document where the report came from"; user may overrule) |

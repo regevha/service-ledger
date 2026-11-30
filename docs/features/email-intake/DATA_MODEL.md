@@ -43,12 +43,17 @@ The plan's `match(db, address) -> AllowEntry | None` (SL-68) returns `IntakeAllo
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | `_uuid_pk()` |
-| kind | enum `intake_allow_kind` (`address`, `domain`) | not null |
+| kind | enum `intake_allow_kind` (`address`, legacy `domain`) | not null |
+| send_receipts | boolean | not null, default true |
 | value | varchar(254) | not null, **unique**, stored lower-case |
 | label | varchar(60) | not null; a team or role name |
 | created_at | timestamptz | server default now() |
 
-Constraints (CHECK): `value = lower(value)`; an `address` has an `@` and a `domain` has none; `label` is not blank.
+Constraints (CHECK): `value = lower(value)`; an `address` has an `@` and a legacy `domain` has none; `label` is not blank.
+
+Revision `0022_intake_sender_receipts` adds the non-null Boolean `send_receipts` with a default of true. The poller uses only `address` rows. Legacy domain rows remain stored and grant no access.
+
+Revision `0023_intake_unsubscribe_tokens` adds `intake_unsubscribe_tokens`. It stores a digest, recipient address and expiry. The original token is sent only in the receipt link. It can turn off receipts for one address and expires after 90 days. Polling prunes expired tokens.
 The service still trims and validates (API.md section 1); the database is the last line.
 
 Later (AC-31, after SL-38): a nullable `user_id` FK to `users`. Not in this migration.
@@ -99,6 +104,8 @@ One row per attachment that was looked at (non-PDFs included, so the reply can l
 | content_sha256 | varchar(64) | null, CHECK 64 lower-case hex characters (same type as `attachments.content_sha256`) |
 | report_id | uuid FK `reports.id` ON DELETE SET NULL | null, indexed |
 | held_path | varchar | null. Path relative to the storage root (`email-held/<uuid>.pdf`), set only while held |
+| original_filename | varchar(200) | null. Cleaned name for a retained PDF in the held queue. Cleared on release or deletion |
+| preview_key | uuid | null. Generated for held files and exposed only by a successfully rendered page. Cleared on release or deletion |
 | read_state | enum `intake_read_state` (`queued`, `waiting_for_limit`, `needs_person`) | null for files that made no report |
 | waiting_kind | existing enum `extraction_job_kind` (`create_type=False`) | null. Which job waits for the limit |
 | decided_at | timestamptz | null. When an admin released or deleted a held file |
@@ -111,8 +118,8 @@ first); `ix_intake_files_waiting_for_limit (created_at) WHERE read_state = 'wait
 Constraints (CHECK): `position >= 1`; `size_bytes >= 0`; `page_count` null or not negative; `held_path` only while
 `outcome = 'held'` (release and delete must clear it in the same update); `waiting_kind` only with a non-null
 `read_state = 'waiting_for_limit'` (clear it when the job is queued).
-The original name is used only for the pending receipt. The attachment row of an emailed report gets a generated
-`original_filename` (`emailed-report-<n>.pdf`).
+Receipt filenames are cleared after delivery. On acceptance or release, the cleaned filename is copied into
+`report_sources.original_filename` and follows the report's own lifetime. The reader uses the generated attachment filename.
 
 ## `report_sources`
 
@@ -123,6 +130,7 @@ The original name is used only for the pending receipt. The attachment row of an
 | sender_address | varchar(254) | null |
 | sender_label | varchar(60) | null |
 | received_at | timestamptz | not null |
+| original_filename | varchar(200) | null. Cleaned filename of the original emailed PDF, shown with source details |
 | intake_file_id | uuid FK `intake_files.id` ON DELETE SET NULL | null, indexed (pruning sets it to NULL) |
 
 Constraint (CHECK): a `channel = 'email'` row has both `sender_address` and `sender_label`.
@@ -131,9 +139,21 @@ Constraint (CHECK): a `channel = 'email'` row has both `sender_address` and `sen
 so deleting a report through the ORM (`DELETE /reports/{id}`) removes its source row and the reports list loads sources without N+1 queries.
 Deleting a report leaves its `intake_files` row and the database sets `intake_files.report_id` to NULL.
 
+## Connection health
+
+`intake_connection_health` stores the latest attempt, last successful
+attempt and sanitized error code for manual polling, automatic polling and
+receipt delivery. Rows contain timestamps and status only. Automatic poll
+health is independent of manual checks. Alembic revision `0020_intake_health`
+creates the table without altering reports, attachments or email history.
+
+`intake_polling_settings` is a singleton with the automatic on/off setting and interval in minutes (1 to 60).
+Absent a row, automatic polling uses the environment default. Revision `0021_intake_polling_settings`
+adds the setting without altering connection history.
+
 ## Notes for tests
 
-- `tests/conftest.py` explicitly truncates all four intake tables between tests, including
+- `tests/conftest.py` explicitly truncates the intake tables between tests, including
   `intake_messages` and `intake_allow_entries`, which are not emptied by `TRUNCATE reports ... CASCADE`.
 - Model tests cover replay keys, database privacy constraints, and provenance surviving allow-list edits and
   message pruning. Migration tests use a throwaway database for upgrade/downgrade/re-upgrade and `alembic check`.
