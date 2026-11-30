@@ -27,7 +27,7 @@ After SL-42, every write route below must carry `require_editor` (CCR-E01).
 ## Shared shapes
 
 ```text
-AllowKind        = "address" | "domain"
+AllowKind        = "address"
 SourceChannel    = "email" | "web"
 ReadState        = "queued" | "waiting_for_limit" | "needs_person"
 MessageOutcome   = "processed" | "unknown_sender" | "sender_not_verified" | "rate_limited"
@@ -43,27 +43,29 @@ endpoints return 404. Named admin permissions depend on the sign-in work.
 ## 1. Allow list (AC-20, AC-21, AC-30, AC-32)
 
 ### `GET /email-intake/allowed-senders`
-200: `AllowedSenderOut[]`, ordered by `kind` (addresses first), then `value`.
+200: `AllowedSenderOut[]`, ordered by address. Legacy domain entries are excluded.
 
 ```json
-{ "id": "uuid", "kind": "address", "value": "lab-team@example.org", "label": "Flow core team", "created_at": "2026-11-13T09:00:00Z" }
+{ "id": "uuid", "kind": "address", "value": "lab-team@example.org", "label": "Flow core team",
+  "send_receipts": false, "created_at": "2026-11-13T09:00:00Z" }
 ```
 
 ### `POST /email-intake/allowed-senders`
 Body `AllowedSenderCreate`:
 ```json
-{ "kind": "domain", "value": "example.org", "label": "Imaging core" }
+{ "value": "lab-team@example.org", "label": "Imaging core", "send_receipts": false }
 ```
-Rules (checked in `services/allow_list.py`, raised as `InvalidError` -> 422):
+Rules:
 - `value` is trimmed and stored lower-case.
-- `kind = "address"`: exactly one `@`, a non-empty local part, a domain with at least one dot, no spaces, at most 254 characters.
-- `kind = "domain"`: no `@`; dot-separated labels of letters, digits and hyphens; at least one dot; at most 253 characters. A leading `@` is removed before the check.
+- `kind` defaults to `"address"`. Supply exactly one email address, at most 254 characters. A domain alone is rejected.
 - `label`: trimmed, 1 to 60 characters, must not contain `@`. It names a team or a role, not a person (R-18; the screen says so, the API cannot check it).
 
-201: `AllowedSenderOut`. 422: rule broken (message says which). 409: `"This address is already on the list."` / `"This domain is already on the list."`.
+- `send_receipts` defaults to `true`. Set it to `false` to admit reports without sending or retrying receipts. The response field `receipts_opted_out` indicates a sender-initiated unsubscribe, which takes precedence.
+
+201: `AllowedSenderOut`. 422 for invalid data. 409 for a duplicate address.
 
 ### `PATCH /email-intake/allowed-senders/{id}`
-Body `{ "label": "New label" }` (same label rule). 200: `AllowedSenderOut`. 422, then 404.
+Body `{ "label": "New label" }`, `{ "send_receipts": false }`, or both. 200: `AllowedSenderOut`. 422 for invalid data, 404 for missing or legacy domain entries.
 Reports already loaded keep the old label (AC-30): the label is copied into `report_sources` at intake time.
 
 ### `DELETE /email-intake/allowed-senders/{id}`
@@ -72,12 +74,29 @@ Reports already loaded keep the old label (AC-30): the label is copied into `rep
 ## 2. Status (admin screen header)
 
 ### `GET /email-intake/status`
-200: `EmailIntakeStatusOut`, read from settings only (no secrets):
+200: `EmailIntakeStatusOut`, with configuration and the latest recorded mail checks:
 ```json
-{ "enabled": true, "mailbox": "folder", "sender": "folder", "intake_address": "intake@example.org",
-  "max_pdfs_per_message": 10, "max_pdf_megabytes": 20, "poll_interval_seconds": 60 }
+{ "enabled": true, "mailbox_setup": "configured", "mailbox": "folder", "sender": "folder", "intake_address": "intake@example.org",
+  "max_pdfs_per_message": 10, "max_pdf_megabytes": 20, "poll_interval_seconds": 60,
+  "automatic_enabled": true, "automatic_status": "never_run", "automatic_check": null,
+  "manual_check": null, "receipt_check": null, "receipt_links_enabled": false }
 ```
 `intake_address` is `null` when `EMAIL_INTAKE_ADDRESS` is empty. `mailbox` is `"folder" | "imap"`, `sender` is `"folder" | "smtp"`.
+`mailbox_setup` is `off`, `required`, or `configured`. Configuration checks require no mailbox connection.
+`receipt_links_enabled` indicates that the configured base URL and access mode permit receipt links.
+Each recorded check contains `checked_at`, `succeeded_at` and `error_code`.
+`succeeded_at` survives a failed attempt. Automatic status is
+`off`, `never_run`, `healthy`, `failing`, or `stale`. A successful automatic
+check becomes stale after three configured polling intervals, with a
+two-minute minimum. A manual poll updates only manual status, and receipt
+delivery is tracked separately when a receipt was attempted.
+
+### `PUT /email-intake/automatic-polling`
+
+Body `{ "enabled": true, "interval_minutes": 5 }`. The interval is an integer from 1 to 60. Returns updated
+`EmailIntakeStatusOut` on success, 404 when intake is off, and 422 for invalid input. The setting stored
+in PostgreSQL supersedes the deployment default. Manual checks can run when automatic polling is off.
+A poll already underway can finish.
 
 ## 3. Intake log (AC-11, AC-12)
 
@@ -100,22 +119,27 @@ Reports already loaded keep the old label (AC-30): the label is copied into `rep
 Only files whose outcome is `held`. Oldest first. 200:
 ```json
 [ { "id": "uuid", "received_at": "...", "sender_label": "Flow core team",
-    "reason": "The file has no text to check. A person must look at it.", "page_count": 2, "size_bytes": 183204 } ]
+    "sender_address": "lab@example.org", "original_filename": "pump-inspection.pdf", "position": 1,
+    "reason": "This file has no readable text layer.", "page_count": 2, "size_bytes": 183204 } ]
 ```
 
 ### `GET /email-intake/held/{id}/file`
-200 `application/pdf`, `Content-Disposition: attachment; filename="held-file.pdf"`, `X-Content-Type-Options: nosniff`.
+200 `application/pdf`, with the cleaned filename or an attachment-number fallback, and `X-Content-Type-Options: nosniff`.
 `?inline=1` serves it inline (same rule as `GET /attachments/{id}/file`). 404 when the file is not held or not on disk.
 A held file has passed the structural PDF check (AC-08) before it is kept.
 
+### `GET /email-intake/held/{id}/pages/{page}`
+Renders one 1-based page as `image/png` for the review dialog. A successful response includes `X-Held-Preview-Key`.
+404 for a missing file or page. 422 when the PDF could not be rendered.
+
 ### `POST /email-intake/held/{id}/release`
-No body. Creates a draft report with the file as its attachment, records its source, and queues reading
+Send `{ "preview_key": "<X-Held-Preview-Key for this PDF>" }`. Creates a draft report with the file as its attachment, records its source, and queues reading
 (classify, then extract automatically) or marks it `waiting_for_limit` when the daily limit is reached. Never 429.
 200:
 ```json
 { "report_id": "uuid", "read_state": "queued" }
 ```
-404 not found. 409 `"This file was already released or deleted."`.
+404 not found. 409 if the preview key is missing or belongs to another file, or if the file was already handled or is a duplicate.
 
 ### `DELETE /email-intake/held/{id}`
 204. Deletes the stored PDF. The log entry stays, with the file outcome `held_deleted`. Creates nothing.
@@ -127,7 +151,8 @@ No body. Creates a draft report with the file as its attachment, records its sou
 New optional field, `null` for a web upload (the screen then says "Uploaded in the app" with `created_at`):
 ```json
 "source": { "channel": "email", "sender_address": "lab-team@example.org", "sender_label": "Flow core team",
-            "received_at": "...", "read_state": "needs_person", "needs_report_type": true }
+            "received_at": "...", "original_filename": "pump-inspection.pdf",
+            "read_state": "needs_person", "needs_report_type": true }
 ```
 `read_state` and `needs_report_type` come from the intake file row; both are `null`/`false` once the report has no intake row.
 

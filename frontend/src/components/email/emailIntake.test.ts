@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_DOMAINS, senderLabelError, senderValueError } from './allowedSenderRules';
+import { senderLabelError, senderValueError } from './allowedSenderRules';
 import { emailFiles, emailOutcome, replyStatus } from './emailLogFormatting';
 describe('allowed sender validation', () => {
-  it.each(['team@example.org', 'team+reports@lab.example.org'])('accepts %s', (value) => expect(senderValueError('address', value)).toBeNull());
-  it.each(['', 'team', 'team@@example.org', 'team@localhost', 'team @example.org', 'team@-example.org'])('rejects %s', (value) => expect(senderValueError('address', value)).toBeTruthy());
-  it.each(['example.org', '@example.org', 'lab.example.org'])('accepts domain %s', (value) => expect(senderValueError('domain', value)).toBeNull());
-  it.each(['', 'team@example.org', 'localhost', '-example.org', 'example..org', 'example.org/path'])('rejects domain %s', (value) => expect(senderValueError('domain', value)).toBeTruthy());
-  it('limits addresses and domains', () => { expect(senderValueError('address', `${'x'.repeat(65)}@example.org`)).toBeTruthy(); expect(senderValueError('domain', 'a'.repeat(254))).toBeTruthy(); });
+  it.each(['team@example.org', 'team+reports@lab.example.org'])('accepts %s', (value) => expect(senderValueError(value)).toBeNull());
+  it.each(['', 'team', 'team@@example.org', 'team@localhost', 'team @example.org', 'team@-example.org', 'example.org', '@example.org', 'lab.example.org'])('rejects %s', (value) => expect(senderValueError(value)).toBeTruthy());
+  it('limits addresses', () => expect(senderValueError(`${'x'.repeat(65)}@example.org`)).toBeTruthy());
   it.each(['', 'team@example.org', 'a'.repeat(61), 'team\nname'])('rejects invalid label %s', (value) => expect(senderLabelError(value)).toBeTruthy());
   it('allows a team label', () => expect(senderLabelError(' Flow core team ')).toBeNull());
-  it('warns on common public domains', () => { expect(PUBLIC_DOMAINS.has('gmail.com')).toBe(true); expect(PUBLIC_DOMAINS.has('example.org')).toBe(false); });
 });
 describe('email log wording', () => {
   it.each([['processed', 'Handled'], ['unknown_sender', 'Dropped: sender not on the list'], ['sender_not_verified', 'Dropped: sender could not be confirmed'], ['rate_limited', 'Dropped: too many emails in an hour'], ['no_pdf', 'No PDF attached'], ['too_large', 'Email too large to open'], ['auto_reply_ignored', 'Ignored: automatic reply'], ['error', 'Could not be handled'], ['future_value', 'future_value']])('labels %s', (value, label) => expect(emailOutcome(value)).toBe(label));

@@ -32,10 +32,18 @@ By default the worker is an app that is always on and polls the job table. With 
 
 The rollout plan pairs a dedicated Gmail inbox with a scheduled Azure
 Container Apps Job in the same environment as ServiceLedger. The job
-runs the SL poller every minute and keeps the API on internal ingress.
-Provision the intake job separately. A live mailbox connection and a
-live end-to-end test are still pending.
-[Email intake setup and verification](../../docs/features/email-intake/DEMO.md)
+runs the SL poller every minute. The poller checks the saved Admin schedule
+before reaching the inbox. The API keeps internal ingress.
+Provision the intake job separately with `python -m app.email_poller --scheduled`.
+Use a Key Vault reference for the mailbox password and verify the schedule and
+alerts in the target environment before enabling intake.
+For receipt deep links, configure `EMAIL_REPORT_BASE_URL` for the API and
+poller and verify the HTTPS address is reachable by the intended recipients.
+For receipt opt-out, set `EMAIL_UNSUBSCRIBE_BASE_URL` in both services and
+expose only `GET /email-unsubscribe` and `POST /email-unsubscribe` at that HTTPS
+origin. The report and Admin routes stay behind the normal access controls.
+[Email intake status](../../docs/features/email-intake/PLAN.md) ·
+[Setup and verification](../../docs/features/email-intake/DEMO.md)
 
 ## What it does not do
 

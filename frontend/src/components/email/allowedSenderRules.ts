@@ -1,14 +1,8 @@
-// A convenience warning, not a security check: domains are still validated by the API.
-export const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'gmx.net', 'mail.com', 'walla.co.il', 'walla.com']);
-export function senderValueError(kind: 'address' | 'domain', raw: string): string | null {
-  const value = raw.trim().toLowerCase().replace(kind === 'domain' ? /^@/ : /$^/, '');
-  if (!value) return kind === 'address' ? 'Type the email address.' : 'Type the domain, for example example.org.';
-  if (value.length > (kind === 'address' ? 254 : 253)) return kind === 'address' ? 'This address is too long. Check it is one address.' : 'This domain is too long.';
+export function senderValueError(raw: string): string | null {
+  const value = raw.trim().toLowerCase();
+  if (!value) return 'Type the email address.';
+  if (value.length > 254) return 'This address is too long. Check it is one address.';
   const domain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
-  if (kind === 'domain') {
-    if (value.includes('@')) return 'Type only the part after the @, for example example.org. To add one address, choose One address.';
-    return domain.test(value) ? null : 'This does not look like a domain. Use letters, numbers, dots and hyphens, for example example.org.';
-  }
   const parts = value.split('@');
   return parts.length === 2 && parts[0].length <= 64 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(parts[0]) && domain.test(parts[1])
     ? null : 'This does not look like an email address. Check it has one @ and a domain, for example lab-team@example.org.';

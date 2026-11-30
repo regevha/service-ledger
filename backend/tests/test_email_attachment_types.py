@@ -115,7 +115,7 @@ def test_only_readable_types_are_processed_and_the_rest_is_recorded(client, db_s
     assert len(stored) == 1
 
     body = replies(inbox)[0].get_body(preferencelist=("plain",)).get_content()
-    assert "PDF files only" in body
+    assert "File type not supported. Send the report as a PDF." in body
     assert "does not match" in body
 
 

@@ -38,13 +38,16 @@ from .reports import Attachment, Report, ReportTemplate, report_chronological_or
 from .intake import (  # noqa: F401
     IntakeAllowEntry,
     IntakeAllowKind,
+    IntakeConnectionHealth,
     IntakeFile,
     IntakeFileOutcome,
     IntakeMessage,
     IntakeMessageOutcome,
     IntakeNotificationOptOut,
+    IntakePollingSettings,
     IntakeReadState,
     IntakeReplyStatus,
+    IntakeUnsubscribeToken,
     ReportSource,
     ReportSourceChannel,
 )

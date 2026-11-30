@@ -53,6 +53,7 @@ class ReportSourceOut(BaseModel):
     sender_address: str | None
     sender_label: str | None
     received_at: datetime
+    original_filename: str | None = None
     read_state: IntakeReadState | None = None
     needs_report_type: bool = False
 
@@ -67,6 +68,7 @@ class ReportSourceOut(BaseModel):
             "sender_address": value.sender_address,
             "sender_label": value.sender_label,
             "received_at": value.received_at,
+            "original_filename": value.original_filename,
             "read_state": intake_file.read_state if intake_file else None,
             "needs_report_type": bool(
                 intake_file and intake_file.outcome == IntakeFileOutcome.needs_report_type

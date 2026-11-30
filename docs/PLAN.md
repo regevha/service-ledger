@@ -317,13 +317,10 @@ Source: the test review of `regevha/service-ledger` at 8c8730d (handoff of 2026-
 ## Email intake
 
 The November 13 [product brief](features/email-intake/PRODUCT.md) is the
-source of the acceptance criteria. See the [refreshed plan](features/email-intake/PLAN.md)
-for the work originally held in the email intake branches.
-
-Live mailbox connection and live end-to-end verification are pending.
-The deployment plan uses a dedicated Gmail inbox and a scheduled
-Azure Container Apps Job that runs the ServiceLedger poller.
-[Setup and verification](features/email-intake/DEMO.md)
+source of the acceptance criteria. The [email intake plan](features/email-intake/PLAN.md)
+tracks PR review, verified live results, and Azure rollout. Follow the
+[live Gmail acceptance check](features/email-intake/DEMO.md#live-gmail-acceptance-check)
+before approving changes to email intake.
 
 | ID | Scope | Depends on | Status |
 |---|---|---|---|

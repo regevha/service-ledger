@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import io
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -37,14 +36,16 @@ from app.services.job_limits import (
     enforce_job_limits,
     find_unfinished_job,
 )
-from app.services.page_text import PDFIUM_LOCK, page_words
+from app.services.page_text import (
+    PDFIUM_LOCK,
+    PdfRenderError,
+    page_words,
+    render_pdf_page,
+)
 from app.services.text_reader import extract_text
 from app.services.translation import translation_gate
 
 logger = logging.getLogger(__name__)
-
-# Largest page bitmap the API will draw, in pixels (about 25 megapixels, about 75 MB as RGB).
-MAX_RENDER_PIXELS = 25_000_000
 
 router = APIRouter(tags=["attachments"])
 settings = get_settings()
@@ -254,32 +255,13 @@ def get_attachment_page_image(
             raise HTTPException(404, "Page not found")
         return FileResponse(path, media_type=attachment.file_type or "application/octet-stream", headers=headers)
 
-    import pypdfium2 as pdfium
-
-    with PDFIUM_LOCK:
-        try:
-            pdf = pdfium.PdfDocument(str(pdf_path))
-        except pdfium.PdfiumError:
-            raise HTTPException(422, "The stored PDF could not be opened") from None
-        try:
-            if page < 1 or page > len(pdf):
-                raise HTTPException(404, "Page not found")
-            # A fillable form keeps typed values in form fields, not in the page
-            # content; they are drawn only when the form environment exists
-            # before the page is loaded (found 2026-11-10: a PIR form looked blank).
-            pdf.init_forms()
-            pdf_page = pdf[page - 1]
-            # A tiny PDF can declare a page of any size (a 1 KB file once asked for a 2400 x 172800
-            # bitmap and needed 2.8 GB): the scale shrinks until the bitmap stays under MAX_RENDER_PIXELS
-            # (the 0.98 absorbs rounding up to whole pixels).
-            page_w, page_h = pdf_page.get_size()
-            scale = min(width / page_w, (0.98 * MAX_RENDER_PIXELS / (page_w * page_h)) ** 0.5)
-            image = pdf_page.render(scale=scale, may_draw_forms=True).to_pil().convert("RGB")
-        finally:
-            pdf.close()
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    return Response(buffer.getvalue(), media_type="image/png", headers=headers)
+    try:
+        image = render_pdf_page(pdf_path, page, width)
+    except IndexError:
+        raise HTTPException(404, "Page not found") from None
+    except PdfRenderError:
+        raise HTTPException(422, "The stored PDF could not be opened") from None
+    return Response(image, media_type="image/png", headers=headers)
 
 
 @router.get("/attachments/{attachment_id}/pages/{page}/words", response_model=schemas.PageWordsOut)
