@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+import unicodedata
 import uuid
 from datetime import date, datetime, timezone
 
@@ -20,6 +22,16 @@ from app.services.report_deletion import count_in_flight_jobs, remove_report_fil
 from app.services.report_views import list_item
 
 router = APIRouter(tags=["reports"])
+
+_CSV_FORMULA_PREFIX = re.compile(r"[\s\x00-\x1f\x7f\ufeff]*[=+@-]|[\t\r\n]")
+
+
+def _csv_text(value: str | None) -> str:
+    """Protect spreadsheet imports while leaving ordinary CSV text intact."""
+    text = value or ""
+    if _CSV_FORMULA_PREFIX.match(unicodedata.normalize("NFKC", text)):
+        return "'" + text
+    return text
 
 
 def _search_text_param(q: str | None) -> str | None:
@@ -255,10 +267,10 @@ def export_reports(
             [
                 report.id,
                 report.status.value,
-                report.instrument.model if report.instrument else "",
-                report.instrument.serial_number if report.instrument else "",
+                _csv_text(report.instrument.model if report.instrument else None),
+                _csv_text(report.instrument.serial_number if report.instrument else None),
                 report.template.report_type.value if report.template else "",
-                report.technician_name or "",
+                _csv_text(report.technician_name),
                 report.report_date.isoformat() if report.report_date else "",
                 report.finalized_at.isoformat() if report.finalized_at else "",
                 # json.dumps, not str() — str() on a dict produces Python

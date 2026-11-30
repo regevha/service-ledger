@@ -222,6 +222,39 @@ def test_export_csv_extracted_fields_column_is_valid_json(client, seeded):
     assert json.loads(rows[0]["extracted_fields_json"]) == fields
 
 
+def test_export_csv_protects_editable_text_cells(client, seeded):
+    technician = '=UPPER("sample")'
+    model = "  ＋12"
+    serial = "\t-123"
+    fields = {"note": "=1+1"}
+    report = _make_report(
+        seeded,
+        model="LSRFortessa",
+        report_type=ReportType.repair,
+        status=ReportStatus.draft,
+        report_date=None,
+        technician=technician,
+        extracted_fields=fields,
+    )
+    instrument = seeded.get(Instrument, report.instrument_id)
+    instrument.model = model
+    instrument.serial_number = serial
+    seeded.commit()
+
+    response = client.get("/reports/export")
+    response.raise_for_status()
+    (row,) = csv.DictReader(io.StringIO(response.text))
+    assert row["instrument_model"] == "'" + model
+    assert row["instrument_serial"] == "'" + serial
+    assert row["technician_name"] == "'" + technician
+    assert json.loads(row["extracted_fields_json"]) == fields
+    seeded.refresh(report)
+    seeded.refresh(instrument)
+    assert report.technician_name == technician
+    assert instrument.model == model
+    assert instrument.serial_number == serial
+
+
 def _seed_many(db_session, n):
     made = [
         _make_report(db_session, model="FACSAria III", report_type=ReportType.repair, status=ReportStatus.finalized,
