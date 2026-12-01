@@ -59,7 +59,7 @@ python -m app.tools.list_places                # read-only: institutes, building
 ```
 backend/
   app/
-    main.py               FastAPI app, router wiring, dev-seed on startup
+    main.py               FastAPI app, router wiring, dev-seed on startup (off when SEED_ON_STARTUP=false, as on Azure)
     config.py              Settings (DB URL, confidence thresholds, worker poll interval, live-Claude switch)
     db.py                   SQLAlchemy engine/session
     models.py               §5 data model, field-for-field (extraction_jobs now one row per stage — kind + error_message)

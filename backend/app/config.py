@@ -21,6 +21,13 @@ class Settings(BaseSettings):
 
     attachment_storage_dir: str = "./storage/attachments"
 
+    # Seed the demo fleet and the six report templates (seed_instruments, seed_templates) every time the API
+    # starts. On (the default) for development, WSL and the tests. The Azure apps set it to false: a seed
+    # re-inserts anything deleted and overwrites the field lists of the seeded templates, so edits and deletions
+    # made in the app would be undone at every update, restart or resume. deploy.sh seeds once, at the first
+    # deploy, with a separate job (docs: claude/handoff-no-seeding-on-azure-update.md).
+    seed_on_startup: bool = True
+
     # One shared password in front of the whole app (HTTP Basic: any user name,
     # this password). Empty means no gate, as in development. When it is set it
     # must be long enough not to be guessed; see app/shared_password.py.
