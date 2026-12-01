@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+import unicodedata
 import uuid
 from datetime import date, datetime, timezone
 
@@ -20,6 +22,15 @@ from app.services.report_deletion import count_in_flight_jobs, remove_report_fil
 from app.services.report_views import list_item
 
 router = APIRouter(tags=["reports"])
+
+_CSV_FORMULA_PREFIX = re.compile(r"[\s\x00-\x1f\x7f\ufeff]*[=+@-]|[\t\r\n]")
+
+
+def _csv_cell(value: object) -> object:
+    """Protect text at the cell boundary, independent of its source column."""
+    if isinstance(value, str) and _CSV_FORMULA_PREFIX.match(unicodedata.normalize("NFKC", value)):
+        return "'" + value
+    return value
 
 
 def _search_text_param(q: str | None) -> str | None:
@@ -251,28 +262,20 @@ def export_reports(
         ]
     )
     for report in reports:
-        writer.writerow(
-            [
-                report.id,
-                report.status.value,
-                report.instrument.model if report.instrument else "",
-                report.instrument.serial_number if report.instrument else "",
-                report.template.report_type.value if report.template else "",
-                report.technician_name or "",
-                report.report_date.isoformat() if report.report_date else "",
-                report.finalized_at.isoformat() if report.finalized_at else "",
-                # json.dumps, not str() — str() on a dict produces Python
-                # repr syntax (True/None/single-quoted strings), which looks
-                # like JSON but isn't: json.loads() on it throws for any
-                # report with a boolean, null, or nested field (e.g.
-                # a boolean field), even
-                # though this column is named/documented as JSON. default=str
-                # is a defensive backstop, not a real dependency — every
-                # value here already comes from JSON-schema-typed fields
-                # (services/extraction.py), so nothing should ever hit it.
-                json.dumps(report.extracted_fields or {}, default=str),
-            ]
+        row = (
+            report.id,
+            report.status.value,
+            report.instrument.model if report.instrument else "",
+            report.instrument.serial_number if report.instrument else "",
+            report.template.report_type.value if report.template else "",
+            report.technician_name or "",
+            report.report_date.isoformat() if report.report_date else "",
+            report.finalized_at.isoformat() if report.finalized_at else "",
+            # Template fields share one JSON object cell, so their values are
+            # encoded inside the object and cannot start a spreadsheet formula.
+            json.dumps(report.extracted_fields or {}, default=str),
         )
+        writer.writerow(map(_csv_cell, row))
     buffer.seek(0)
     return StreamingResponse(
         buffer,

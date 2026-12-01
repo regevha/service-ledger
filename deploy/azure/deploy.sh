@@ -3,7 +3,9 @@
 # claude/proposal-azure-deployment.md). Creates, in one resource group:
 #   Azure Database for PostgreSQL (Flexible Server), a storage account with an
 #   Azure Files share for attachments, a container registry, a Container Apps
-#   environment, a one-off migration job (run and awaited before the apps are created), the API app and the worker app.
+#   environment, a one-off migration job (run and awaited before the apps are created), a one-off seed job (the
+#   demo instruments and templates, run once, also before the apps), the API app and the worker app. The apps
+#   never seed on startup (SEED_ON_STARTUP=false), so what a person deletes or edits stays that way.
 #
 # The image (backend/Dockerfile) carries the API, the worker code and the built
 # frontend. The API asks for one shared password (HTTP Basic, SHARED_PASSWORD);
@@ -196,6 +198,7 @@ properties:
           - { name: ANTHROPIC_API_KEY, secretRef: anthropic-key }
           - { name: USE_LIVE_CLAUDE, value: "$LIVE" }
           - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+          - { name: SEED_ON_STARTUP, value: "false" }
 $5
         volumeMounts:
           - { volumeName: attachments, mountPath: /data }
@@ -277,6 +280,36 @@ if [[ "$STATUS" != "Succeeded" ]]; then
   exit 1
 fi
 echo "   migration succeeded"
+
+# Seed the demo fleet and the six report templates ONCE, here, and never again. The apps run with
+# SEED_ON_STARTUP=false, so an update, restart or resume does not bring back a template or instrument that was
+# deleted, nor overwrite an edited template. (deploy.sh refuses to run when the apps exist, so reaching this point
+# means a new environment, or one that stopped half way; the seed is idempotent, so repeating it then is safe.)
+# The job stays as a manual job: to seed again on purpose, start it by hand (see the README).
+echo "== One-off seed job (demo instruments and templates, first deploy only)"
+if exists az containerapp job show -g "$RG" -n "job-seed-$NAME"; then
+  echo "   replacing the seed job left by an earlier run"
+  az containerapp job delete -g "$RG" -n "job-seed-$NAME" --yes -o none
+fi
+az containerapp job create -g "$RG" -n "job-seed-$NAME" --environment "$ENV_NAME" \
+  --trigger-type Manual --replica-timeout 600 --replica-retry-limit 1 \
+  --image "$IMAGE" --registry-server "$ACR_SERVER" --registry-username "$ACR_USER" --registry-password "$ACR_PASS" \
+  --secrets "database-url=$DATABASE_URL" --env-vars "DATABASE_URL=secretref:database-url" \
+  --command "sh" --args "-c" "python -m app.seed_instruments && python -m app.seed_templates" --cpu 0.5 --memory 1Gi -o none
+echo "   running the seed and waiting for it..."
+az containerapp job start -g "$RG" -n "job-seed-$NAME" -o none
+STATUS=""
+for _ in $(seq 1 30); do
+  STATUS="$(az containerapp job execution list -g "$RG" -n "job-seed-$NAME" --query '[0].properties.status' -o tsv 2>/dev/null || true)"
+  [[ "$STATUS" == "Succeeded" || "$STATUS" == "Failed" ]] && break
+  sleep 10
+done
+if [[ "$STATUS" != "Succeeded" ]]; then
+  echo "The seed did not succeed (status: ${STATUS:-unknown}). Nothing else was started. See the job log:" >&2
+  echo "  az containerapp job logs show -g $RG -n job-seed-$NAME --container job-seed-$NAME" >&2
+  exit 1
+fi
+echo "   seed succeeded"
 
 echo "== API app (ingress: $INGRESS) and worker ($WORKER_MODE)"
 if [[ "$INGRESS" == "external" ]]; then INGRESS_YAML="ingress: { external: true, targetPort: 8000, allowInsecure: false }"; else INGRESS_YAML="ingress: { external: false, targetPort: 8000, allowInsecure: false }"; fi
