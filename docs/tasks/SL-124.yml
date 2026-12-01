@@ -1,7 +1,7 @@
-id: SL-120
+id: SL-124
 title: "Azure never re-seeds the demo instruments and templates after the first deploy"
 owner: lead
-branch: SL-120-no-reseed-on-azure
+branch: SL-124-no-reseed-on-azure
 wave: T0
 depends_on: []
 migration: false
@@ -14,8 +14,8 @@ files_touched:
   - deploy/azure/deploy.sh
   - deploy/azure/update.sh
   - deploy/azure/README.md
-  - docs/tasks/SL-120.yml
-acceptance: [SL-120]
+  - docs/tasks/SL-124.yml
+acceptance: [SL-124]
 # Why: handoff claude/handoff-no-seeding-on-azure-update.md (owner decision 2026-11-28). `lifespan` in
 # main.py seeded the demo fleet and the six templates at every API start, so a template deleted in the app came
 # back after update.sh, a restart or resume, and edits to a seeded template were overwritten.
