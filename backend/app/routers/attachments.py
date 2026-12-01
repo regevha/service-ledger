@@ -14,18 +14,27 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.config import get_settings
 from app.db import get_db
+from app.job_trigger import notify_job_queued
 from app.services.attachment_names import (
     clean_original_filename,
     source_name,
     stored_filename,
 )
-from app.services.documents import ACCEPTED_DESCRIPTION, PDF, detect_media_type
+from app.services.documents import (
+    ACCEPTED_DESCRIPTION,
+    HTML,
+    IMAGE_TYPES,
+    PDF,
+    detect_media_type,
+)
 from app.services.duplicates import (
     find_duplicate_report_ids,
     find_read_copy,
     normalize_work_order,
 )
 from app.services.field_locator import FieldToLocate, locate_fields
+from app.services.html_pdf import ensure_display_pdf
+from app.services.image_size import ImageSizeError, check_image_size
 from app.services.job_limits import CANCELLED_UNSENT, enforce_job_limits
 from app.services.page_text import PDFIUM_LOCK, count_pdf_pages, page_words
 from app.services.text_reader import extract_text, read_work_order
@@ -72,7 +81,11 @@ async def upload_attachment(report_id: uuid.UUID, file: UploadFile, request: Req
     media_type = detect_media_type(first)
     if media_type is None:
         raise HTTPException(415, f"Unsupported file type. Upload {ACCEPTED_DESCRIPTION}.")
-    limit = settings.max_pdf_upload_bytes if media_type == PDF else settings.max_image_upload_bytes
+    limit = {
+        PDF: settings.max_pdf_upload_bytes,
+        HTML: settings.max_html_upload_bytes,
+    }.get(media_type, settings.max_image_upload_bytes)
+    kind_name = {PDF: "PDF", HTML: "HTML file"}.get(media_type, "image")
     chunks, size = [first], len(first)
     while size <= limit:
         chunk = await file.read(_CHUNK_BYTES)
@@ -85,12 +98,17 @@ async def upload_attachment(report_id: uuid.UUID, file: UploadFile, request: Req
         shown = f"{int(declared) / 1048576:.1f} MB" if declared and declared.isdigit() else f"over {limit // 1048576} MB"
         raise HTTPException(
             413,
-            f"This {'PDF' if media_type == PDF else 'image'} is {shown}; "
+            f"This {kind_name} is {shown}; "
             f"the limit is {limit // 1048576} MB. Reduce its size or resolution and upload it again.",
         )
     contents = b"".join(chunks)
     if detect_media_type(contents) != media_type:
         raise HTTPException(415, f"Unsupported file type. Upload {ACCEPTED_DESCRIPTION}.")
+    if media_type in IMAGE_TYPES:
+        try:
+            check_image_size(contents)  # too small or too many pixels: refused before anything is stored or read
+        except ImageSizeError as e:
+            raise HTTPException(422, str(e)) from None
 
     # The exact same file already read under another report: don't store it
     # and don't let it be classified and extracted a second time (two more
@@ -132,7 +150,7 @@ async def upload_attachment(report_id: uuid.UUID, file: UploadFile, request: Req
         # Read from the PDF's own text, no model involved, so the same visit
         # scanned twice is flagged right at upload — before (or without)
         # classification. None for an image or a PDF with no text layer.
-        work_order_number=normalize_work_order(read_work_order(extract_text(contents))) if media_type == PDF else None,
+        work_order_number=normalize_work_order(read_work_order(extract_text(contents))) if media_type in (PDF, HTML) else None,
     )
     db.add(attachment)
     db.commit()
@@ -173,6 +191,19 @@ def get_attachment_file(attachment_id: uuid.UUID, inline: bool = False, db: Sess
     # The browser's save-as name is the uploader's own file name. Starlette
     # encodes a non-ASCII name (Hebrew) as filename*=utf-8''... for us.
     original_name = source_name(attachment)
+    if attachment.file_type == HTML:
+        # An HTML upload is never served back as a web page (it could run script on this origin).
+        # Shown inline it is the text the app reads; downloaded it is the original bytes, as opaque data.
+        safe = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'"}
+        if inline:
+            copy = ensure_display_pdf(path)
+            if copy is not None:
+                # The PDF copy rendered with scripts and network off, shown like any stored PDF.
+                return FileResponse(copy, media_type="application/pdf", filename=original_name + ".pdf", content_disposition_type="inline", headers=safe)
+            return Response(extract_text(path.read_bytes()), media_type="text/plain; charset=utf-8", headers=safe)
+        return FileResponse(
+            path, media_type="application/octet-stream", filename=original_name, content_disposition_type="attachment", headers=safe
+        )
     return FileResponse(
         path,
         media_type=attachment.file_type or "application/octet-stream",
@@ -194,24 +225,38 @@ def _stored_scan(db: Session, attachment_id: uuid.UUID) -> tuple[models.Attachme
     return attachment, path
 
 
+def _pdf_view(attachment: models.Attachment, path: Path) -> Path | None:
+    """The PDF to draw pages, words and field positions from: the stored PDF itself, or for an HTML report
+    its PDF copy (made on first use). None for an image, and for an HTML report whose copy cannot be made."""
+    if attachment.file_type == "application/pdf":
+        return path
+    if attachment.file_type == HTML:
+        return ensure_display_pdf(path)
+    return None
+
+
 @router.get("/attachments/{attachment_id}/pages")
 def get_attachment_pages(attachment_id: uuid.UUID, db: Session = Depends(get_db)):
     """How many viewable pages the stored scan has (an image is one page).
     The phone's Scan view lists these and fetches each as a PNG, because
     Android Chrome cannot show a PDF inside an <iframe>."""
     attachment, path = _stored_scan(db, attachment_id)
-    if attachment.file_type == "application/pdf":
+    pdf_path = _pdf_view(attachment, path)
+    if pdf_path is not None:
         import pypdfium2 as pdfium
 
         try:
             with PDFIUM_LOCK:
-                pdf = pdfium.PdfDocument(str(path))
+                pdf = pdfium.PdfDocument(str(pdf_path))
                 try:
                     return {"page_count": len(pdf)}
                 finally:
                     pdf.close()
         except pdfium.PdfiumError:
             raise HTTPException(422, "The stored PDF could not be opened") from None
+    if attachment.file_type == HTML:
+        # No PDF copy could be made: the screens show the extracted text instead of page images.
+        return {"page_count": 1, "kind": "text"}
     return {"page_count": 1}
 
 
@@ -226,7 +271,10 @@ def get_attachment_page_image(
     A raster image scan is returned as stored."""
     attachment, path = _stored_scan(db, attachment_id)
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"}
-    if attachment.file_type != "application/pdf":
+    pdf_path = _pdf_view(attachment, path)
+    if attachment.file_type == HTML and pdf_path is None:
+        raise HTTPException(404, "This HTML report has no page images")
+    if pdf_path is None:
         if page != 1:
             raise HTTPException(404, "Page not found")
         return FileResponse(path, media_type=attachment.file_type or "application/octet-stream", headers=headers)
@@ -235,7 +283,7 @@ def get_attachment_page_image(
 
     with PDFIUM_LOCK:
         try:
-            pdf = pdfium.PdfDocument(str(path))
+            pdf = pdfium.PdfDocument(str(pdf_path))
         except pdfium.PdfiumError:
             raise HTTPException(422, "The stored PDF could not be opened") from None
         try:
@@ -266,10 +314,12 @@ def get_attachment_page_words(attachment_id: uuid.UUID, page: int, db: Session =
     image so a person can click a word or drag a box to turn it into a field.
     An image scan, or a PDF with no text layer, has no words (`has_text` false)."""
     attachment, path = _stored_scan(db, attachment_id)
-    if attachment.file_type != "application/pdf":
+    pdf_path = _pdf_view(attachment, path)
+    if pdf_path is None:
         if page != 1:
             raise HTTPException(404, "Page not found")
         return schemas.PageWordsOut(page=1, has_text=False, words=[])
+    path = pdf_path
 
     import pypdfium2 as pdfium
 
@@ -295,8 +345,10 @@ def get_attachment_field_locations(attachment_id: uuid.UUID, db: Session = Depen
     attachment, path = _stored_scan(db, attachment_id)
     report = attachment.report
     model_boxes = _model_boxes(report, attachment)
-    if attachment.file_type != "application/pdf":
+    pdf_path = _pdf_view(attachment, path)
+    if pdf_path is None:
         return schemas.FieldLocationsOut(has_text=False, page_count=1, fields=_model_locations(model_boxes, 1))
+    path = pdf_path
 
     import pypdfium2 as pdfium
 
@@ -431,6 +483,7 @@ def classify_attachment(attachment_id: uuid.UUID, db: Session = Depends(get_db))
     db.commit()
     db.refresh(job)
     logger.info("Queued %s job %s for attachment %s", job.kind.value, job.id, attachment_id)
+    notify_job_queued()
     return job
 
 
@@ -480,6 +533,7 @@ def extract_attachment(attachment_id: uuid.UUID, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(job)
     logger.info("Queued %s job %s for attachment %s", job.kind.value, job.id, attachment_id)
+    notify_job_queued()
     return job
 
 
@@ -506,6 +560,7 @@ def approve_extraction_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(job)
     logger.info("Prompt approved for %s job %s", job.kind.value, job.id)
+    notify_job_queued()
     return job
 
 
