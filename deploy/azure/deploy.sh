@@ -253,17 +253,56 @@ $3
 YAML
 }
 
+# The migration job (alembic upgrade head). It needs the same storage settings as the API and the worker:
+# migration 0016 (relative attachment paths) finds the scans through ATTACHMENT_STORAGE_DIR, and without the
+# mount and the variable it counts every row as outside the storage root, changes nothing, and still reports
+# success. update.sh applies the same settings to a job that was created without them.
+write_migrate_job_yaml() {  # $1 file
+cat > "$1" <<YAML
+location: $LOCATION
+properties:
+  environmentId: $(az containerapp env show -g "$RG" -n "$ENV_NAME" --query id -o tsv)
+  configuration:
+    triggerType: Manual
+    manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+    replicaTimeout: 600
+    replicaRetryLimit: 1
+    registries:
+      - server: $ACR_SERVER
+        username: $ACR_USER
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: "$ACR_PASS"
+      - name: database-url
+        value: "$DATABASE_URL"
+  template:
+    containers:
+      - name: job-migrate-$NAME
+        image: $IMAGE
+        command: ["alembic"]
+        args: ["upgrade", "head"]
+        resources: { cpu: 0.5, memory: 1Gi }
+        env:
+          - { name: DATABASE_URL, secretRef: database-url }
+          - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+        volumeMounts:
+          - { volumeName: attachments, mountPath: /data }
+    volumes:
+      - name: attachments
+        storageType: AzureFile
+        storageName: attachments
+YAML
+}
+
 echo "== One-off migration job (alembic upgrade head)"
 if exists az containerapp job show -g "$RG" -n "job-migrate-$NAME"; then
   # It holds the old database password; recreating it is simpler than patching it, and it keeps no data.
   echo "   replacing the migration job left by an earlier run"
   az containerapp job delete -g "$RG" -n "job-migrate-$NAME" --yes -o none
 fi
-az containerapp job create -g "$RG" -n "job-migrate-$NAME" --environment "$ENV_NAME" \
-  --trigger-type Manual --replica-timeout 600 --replica-retry-limit 1 \
-  --image "$IMAGE" --registry-server "$ACR_SERVER" --registry-username "$ACR_USER" --registry-password "$ACR_PASS" \
-  --secrets "database-url=$DATABASE_URL" --env-vars "DATABASE_URL=secretref:database-url" \
-  --command "alembic" --args "upgrade" "head" --cpu 0.5 --memory 1Gi -o none
+write_migrate_job_yaml "$TMP/migrate-job.yaml"
+az containerapp job create -g "$RG" -n "job-migrate-$NAME" --yaml "$TMP/migrate-job.yaml" -o none
 # Run the migration now and wait for it, so the API never starts against an empty
 # database (it seeds the fleet on startup and would crash-loop without the tables).
 echo "   running the migration and waiting for it..."
