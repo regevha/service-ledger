@@ -11,7 +11,7 @@ describe('allowed sender validation', () => {
 describe('email log wording', () => {
   it.each([['processed', 'Handled'], ['unknown_sender', 'Dropped: sender not on the list'], ['sender_not_verified', 'Dropped: sender could not be confirmed'], ['rate_limited', 'Dropped: too many emails in an hour'], ['no_pdf', 'No PDF attached'], ['too_large', 'Email too large to open'], ['auto_reply_ignored', 'Ignored: automatic reply'], ['error', 'Could not be handled'], ['future_value', 'future_value']])('labels %s', (value, label) => expect(emailOutcome(value)).toBe(label));
   it.each([['none', 'None'], ['pending', 'Waiting to send'], ['sent', 'Sent'], ['failed', 'Not sent']])('labels reply %s', (value, label) => expect(replyStatus(value)).toBe(label));
-  it('describes mixed outcomes and omits zeros', () => expect(emailFiles({ file_count: 3, files_loaded: 1, files_held: 1, files_refused: 1, files_skipped: 0 })).toBe('3 PDFs: 1 loaded, 1 held, 1 refused'));
-  it('describes single PDF', () => expect(emailFiles({ file_count: 1, files_loaded: 1, files_held: 0, files_refused: 0, files_skipped: 0 })).toBe('1 PDF: loaded'));
-  it('describes empty email', () => expect(emailFiles({ file_count: 0, files_loaded: 0, files_held: 0, files_refused: 0, files_skipped: 0 })).toBe('No PDFs'));
+  it('describes mixed attachment outcomes and omits zeros', () => expect(emailFiles({ file_count: 3, files_loaded: 1, files_held: 1, files_refused: 1, files_skipped: 0 })).toBe('3 attachments: 1 loaded, 1 held, 1 refused'));
+  it('describes a single attachment', () => expect(emailFiles({ file_count: 1, files_loaded: 1, files_held: 0, files_refused: 0, files_skipped: 0 })).toBe('1 attachment: loaded'));
+  it('describes empty email', () => expect(emailFiles({ file_count: 0, files_loaded: 0, files_held: 0, files_refused: 0, files_skipped: 0 })).toBe('No attachments'));
 });

@@ -1,6 +1,7 @@
 """Fixed-message-ID reply adapters; folder writes are idempotent, SMTP is at least once."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import os
 import smtplib
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.config import Settings
+from app.services.gmail_api import GmailClient
 
 
 def _message(from_address: str, to: str, subject: str, body: str, message_id: str, *,
@@ -37,7 +39,8 @@ def _message(from_address: str, to: str, subject: str, body: str, message_id: st
 
 class Sender(Protocol):
     def send(self, to: str, subject: str, body: str, message_id: str, *,
-             html: str | None = None, parent_id: str | None = None, unsubscribe: str | None = None) -> None: ...
+             html: str | None = None, parent_id: str | None = None, unsubscribe: str | None = None,
+             thread_id: str | None = None) -> None: ...
 
 
 class FolderSender:
@@ -46,7 +49,8 @@ class FolderSender:
         self.from_address = from_address
 
     def send(self, to: str, subject: str, body: str, message_id: str, *,
-             html: str | None = None, parent_id: str | None = None, unsubscribe: str | None = None) -> None:
+             html: str | None = None, parent_id: str | None = None, unsubscribe: str | None = None,
+             thread_id: str | None = None) -> None:
         message = _message(self.from_address, to, subject, body, message_id, html=html,
                            parent_id=parent_id, unsubscribe=unsubscribe)
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -73,7 +77,8 @@ class SmtpSender:
         self.settings = settings
 
     def send(self, to: str, subject: str, body: str, message_id: str, *,
-             html: str | None = None, parent_id: str | None = None, unsubscribe: str | None = None) -> None:
+             html: str | None = None, parent_id: str | None = None, unsubscribe: str | None = None,
+             thread_id: str | None = None) -> None:
         settings = self.settings
         message = _message(settings.email_intake_address, to, subject, body, message_id, html=html,
                            parent_id=parent_id, unsubscribe=unsubscribe)
@@ -86,7 +91,27 @@ class SmtpSender:
             raise RuntimeError('mail delivery failed') from None
 
 
-def create_sender(settings: Settings) -> FolderSender | SmtpSender:
+class GmailSender:
+    def __init__(self, settings: Settings):
+        self.client = GmailClient(settings)
+        self.from_address = settings.email_intake_address
+
+    def send(self, to: str, subject: str, body: str, message_id: str, *,
+             html: str | None = None, parent_id: str | None = None, unsubscribe: str | None = None,
+             thread_id: str | None = None) -> None:
+        message = _message(self.from_address, to, subject, body, message_id, html=html,
+                           parent_id=parent_id, unsubscribe=unsubscribe)
+        payload = {"raw": base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")}
+        # Original mail is already in Trash when the receipt is sent. Gmail
+        # requires the provider thread ID in addition to MIME reply headers.
+        if parent_id and thread_id:
+            payload["threadId"] = thread_id
+        self.client.request("POST", "/messages/send", params={"fields": "id"}, json=payload)
+
+
+def create_sender(settings: Settings) -> Sender:
     if settings.email_sender == 'folder':
         return FolderSender(settings.email_fake_outbox_dir, settings.email_intake_address)
+    if settings.email_sender == 'gmail':
+        return GmailSender(settings)
     return SmtpSender(settings)

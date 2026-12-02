@@ -59,6 +59,21 @@ test('incomplete mailbox setup is distinct from a failed check', async ({ page }
 });
 
 for (const tag of ['', ' @phone']) {
+  test(`a disconnected Gmail mailbox shows a reconnect message${tag}`, async ({ page }) => {
+    await emailRoute(page, /\/email-intake\/status$/, (route) => json(route, {
+      ...mailbox,
+      mailbox: 'gmail',
+      sender: 'gmail',
+      automatic_status: 'failing',
+      automatic_check: { checked_at: receivedAt, succeeded_at: null, error_code: 'gmail_reconnect' },
+    }));
+    await emailRoute(page, /\/email-intake\/(allowed-senders|held)$/, (route) => json(route, []));
+    await page.goto('/#/admin/email');
+    const automatic = page.locator('.ei-check').filter({ has: page.getByRole('heading', { name: 'Automatic polling' }) });
+    await expect(automatic.getByText('The Gmail mailbox needs to be reconnected.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check for new mail' })).toBeVisible();
+  });
+
   test(`admin can pause and resume automatic polling and set its interval${tag}`, async ({ page }) => {
     let settings = { enabled: true, interval_minutes: 1 };
     let rejectSave = false;
@@ -445,7 +460,7 @@ test('admin can browse the email log', async ({ page }) => {
   });
   await page.goto('/#/admin/email/log');
   const log = page.getByRole('region', { name: 'Email log' });
-  await expect(log).toContainText('2 PDFs: 1 loaded, 1 held');
+  await expect(log).toContainText('2 attachments: 1 loaded, 1 held');
   await expect(log.getByRole('cell', { name: 'Sent', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Older' }).click();
   await expect(log).toContainText('Dropped: sender could not be confirmed');

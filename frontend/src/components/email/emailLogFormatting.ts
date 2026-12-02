@@ -7,8 +7,8 @@ const OUTCOMES: Record<string, string> = {
 export const emailOutcome = (value: string) => OUTCOMES[value] ?? value;
 export const replyStatus = (value: string) => ({ none: 'None', pending: 'Waiting to send', sent: 'Sent', failed: 'Not sent' })[value] ?? value;
 export function emailFiles(row: Pick<EmailLogRow, 'file_count' | 'files_loaded' | 'files_held' | 'files_refused' | 'files_skipped'>) {
-  if (!row.file_count) return 'No PDFs';
+  if (!row.file_count) return 'No attachments';
   const counts = [[row.files_loaded, 'loaded'], [row.files_held, 'held'], [row.files_refused, 'refused'], [row.files_skipped, 'skipped (over the per-email limit)']] as const;
   const outcomes = counts.filter(([count]) => count > 0).map(([count, word]) => row.file_count === 1 ? word : `${count} ${word}`);
-  return `${row.file_count} PDF${row.file_count === 1 ? '' : 's'}${outcomes.length ? `: ${outcomes.join(', ')}` : ''}`;
+  return `${row.file_count} attachment${row.file_count === 1 ? '' : 's'}${outcomes.length ? `: ${outcomes.join(', ')}` : ''}`;
 }

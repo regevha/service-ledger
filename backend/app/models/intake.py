@@ -226,6 +226,7 @@ class IntakeMessage(Base):
     reply_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reply_subject: Mapped[str | None] = mapped_column(String(240))
     reply_to_message_id: Mapped[str | None] = mapped_column(String(254))
+    reply_thread_id: Mapped[str | None] = mapped_column(String(64))
 
     # passive_deletes: pruning a message lets the database's ON DELETE CASCADE remove its files.
     files: Mapped[list["IntakeFile"]] = relationship(

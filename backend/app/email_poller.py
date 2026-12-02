@@ -24,6 +24,7 @@ from app.services.email_intake import (
     retry_waiting,
     sender_receives_receipts,
 )
+from app.services.gmail_api import GmailCredentials, GmailReconnectRequired
 from app.services.intake_health import PollTrigger, automatic_poll_due, record_check
 from app.services.mail_sender import create_sender
 from app.services.mailbox import create_mailbox
@@ -51,6 +52,7 @@ class PollInProgress(RuntimeError):
 
 def _clear_receipt_metadata(message: models.IntakeMessage) -> None:
     message.reply_subject = message.reply_to_message_id = None
+    message.reply_thread_id = None
     for entry in message.files:
         entry.receipt_filename = None
 
@@ -100,8 +102,8 @@ def _send_replies(settings: Settings) -> None:
                 _clear_receipt_metadata(message)
                 db.commit()
                 continue
-            # A deterministic Message-ID makes a retry recognizable. SMTP itself
-            # cannot guarantee exactly-once delivery after an ambiguous disconnect.
+            # A deterministic Message-ID makes a retry recognizable. An ambiguous
+            # provider disconnect can still cause a duplicate receipt.
             message_id = f"<sl-intake-{message.message_key}@{domain}>"
             message.reply_attempts += 1
             attempted = True
@@ -112,7 +114,12 @@ def _send_replies(settings: Settings) -> None:
                 unsubscribe_url = issue_link(db, message.sender_address, settings)
                 plain, html, unsubscribe = compose_receipt(message, settings, unsubscribe_url)
                 sender.send(message.sender_address, subject, plain, message_id, html=html,
-                            parent_id=message.reply_to_message_id, unsubscribe=unsubscribe)
+                            parent_id=message.reply_to_message_id, unsubscribe=unsubscribe,
+                            thread_id=message.reply_thread_id)
+            except GmailReconnectRequired:
+                db.rollback()
+                record_check("receipt", "gmail_reconnect")
+                return
             except Exception:
                 failed = True
                 logger.warning("Email intake notification failed for message %s.", message.id)
@@ -129,7 +136,7 @@ def _send_replies(settings: Settings) -> None:
 
 
 def mailbox_setup_error(settings: Settings) -> str | None:
-    if settings.email_mailbox == "imap":
+    if settings.email_mailbox != "folder":
         if not settings.imap_intake_allowed:
             return "Configure SHARED_PASSWORD before enabling a live inbox."
         if not settings.email_trusted_authserv_id.strip():
@@ -137,6 +144,13 @@ def mailbox_setup_error(settings: Settings) -> str | None:
         address = settings.email_intake_address.strip().lower()
         if "@" not in address or address == "intake@example.invalid":
             return "Configure EMAIL_INTAKE_ADDRESS for the dedicated mailbox."
+    if (settings.email_mailbox == "gmail") != (settings.email_sender == "gmail"):
+        return "Use Gmail API for both the inbox and receipt delivery."
+    if settings.email_mailbox == "gmail":
+        try:
+            GmailCredentials.from_settings(settings)
+        except ValueError:
+            return "Configure EMAIL_GMAIL_OAUTH for the dedicated Gmail mailbox."
     if settings.email_mailbox == "imap" or settings.email_sender == "smtp":
         if not settings.email_username.get_secret_value() or not settings.email_app_password.get_secret_value():
             return "Configure EMAIL_USERNAME and EMAIL_APP_PASSWORD for the dedicated mailbox."
@@ -186,6 +200,7 @@ def _poll_mailbox(settings: Settings) -> int:
     handled = 0
     incomplete = False
     mailbox_failed = False
+    needs_reconnect = False
     try:
         with create_mailbox(settings) as mailbox:
             for incoming in mailbox.fetch():
@@ -210,9 +225,13 @@ def _poll_mailbox(settings: Settings) -> int:
                 try:
                     mailbox.acknowledge(incoming.ref)
                     handled += 1
+                except GmailReconnectRequired:
+                    raise
                 except Exception:
                     incomplete = True
                     logger.warning("A committed email could not be acknowledged. It will be retried.")
+    except GmailReconnectRequired:
+        incomplete = needs_reconnect = True
     except Exception as exc:
         incomplete = True
         mailbox_failed = True
@@ -224,7 +243,10 @@ def _poll_mailbox(settings: Settings) -> int:
         db.commit()
     if queued:
         notify_job_queued()
-    _send_replies(settings)
+    if not needs_reconnect:
+        _send_replies(settings)
+    if needs_reconnect:
+        raise IncompletePoll("The Gmail mailbox needs to be reconnected.", error_code="gmail_reconnect")
     if incomplete:
         raise IncompletePoll("Email intake left one or more items for retry.",
                              error_code="mailbox_unavailable" if mailbox_failed else "incomplete")
