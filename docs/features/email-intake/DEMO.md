@@ -133,7 +133,8 @@ so both enforce the new allowlist and receipt settings.
 Before approving a PR that changes email intake, run this check on the PR
 revision in an isolated preview. GitHub CI runs the existing synthetic
 `.eml` and browser checks. The live check uses a dedicated Gmail test inbox,
-the real IMAP and SMTP adapters, and the preview's live report worker.
+the configured Gmail transport, and the live report worker. For the OAuth
+rollout, confirm that both `mailbox` and `sender` report `gmail` before testing.
 
 1. Record the PR SHA and any local provider integration revision. Start the
    API, worker and frontend with a fresh test database seeded with the demo
@@ -194,35 +195,29 @@ sending or polling if they have not already approved them. If the session
 lacks a mail connection, ask the owner to send the messages and verify the
 receipts. Record which checks the owner completed.
 
+## Local Gmail API preview
+
+Select only the Gmail OAuth scope `https://www.googleapis.com/auth/gmail.modify` and grant offline access from the dedicated mailbox. Configure both `EMAIL_MAILBOX=gmail` and `EMAIL_SENDER=gmail`, keep `EMAIL_TRUSTED_AUTHSERV_ID=mx.google.com`, and inject `EMAIL_GMAIL_OAUTH` as secret JSON containing `client_id`, `client_secret`, `refresh_token` and `mailbox`. The authenticated profile must match `EMAIL_INTAKE_ADDRESS` before the adapter reads anything.
+
+The Windows enrollment helper can store the credential encrypted for the current user outside the checkout. Before processing any mail, verify the OAuth profile and complete the local runtime readiness checks. Repeat the live Gmail checklist on the Gmail API transport. The acceptance result must record transport, consent audience, and check outcomes without printing credentials, addresses or message contents.
+
+The Gmail API adapter moves a handled message to Trash after the intake transaction commits. The sender authentication rules still apply. If Google rejects the client, revokes access or returns insufficient scope, Admin shows that the mailbox needs reconnecting. A pending receipt keeps its Gmail thread ID so it can resume after reconnection.
+
+Gmail replies use the original thread when the source has a usable Message-ID and subject. Receipts for missing or truncated subjects may arrive separately. Delivery remains at least once if the provider accepts a receipt but the connection drops before acknowledging it.
+
 ## Schedule a deployed instance
 
-Create a scheduled Azure Container Apps Job in the same environment
-as the API. Run `python -m app.email_poller --scheduled` every minute
-(`* * * * *`). Give the job access to the same database and attachment
-storage as the API, and supply the Gmail credentials through a Key Vault
-secret reference. Run the database migration before starting the job.
-Each job run checks the settings saved through **Admin → Email intake → Edit schedule** before opening
-the mailbox. Start the local watcher for automatic checks in a local preview.
-Both runners use the saved on/off state and 1–60 minute interval. Manual checks
-remain available when automatic polling is off.
-Keep the API on internal ingress. For the on-demand worker, configure
-the poller with the existing worker trigger and a managed identity
-authorized to start that worker job. The default always-on worker
-picks up committed jobs on its own.
-[Azure Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
+Follow the [Azure email intake guide](../../../deploy/azure/README.md#email-intake)
+for OAuth enrollment, Key Vault, the scheduled job, receipt URLs, and rollback.
+The local watcher and the Azure job both read the saved on/off state and the
+1–60 minute interval from **Admin → Email intake → Edit schedule**. Manual
+checks remain available while automatic polling is off.
 
-Set `EMAIL_UNSUBSCRIBE_BASE_URL` in the API and poller to a recipient-reachable HTTPS
-origin. Route only `GET /email-unsubscribe` and `POST /email-unsubscribe` to the API from
-that origin. The report portal can remain on internal ingress. Verify that the link
-opens from an actual recipient's device and that confirming suppresses the next receipt.
-
-Check **Admin → Email intake** for the last automatic and manual checks and
-receipt delivery separately. The poller writes credential-free
-`email_intake_check activity=automatic result=success` or failure events, and
-uses activity `receipt` for SMTP. Configure Azure Monitor to notify the
-operator on repeated automatic failures, missing recent automatic successes while polling is enabled,
-and persistent receipt failures. Test each rule against the dedicated test job,
-including recovery. A successful poll with no receipts due does not test SMTP.
+Check the automatic, manual, and receipt statuses independently in Admin. The
+poller logs `email_intake_check activity=automatic result=success` or a failure
+code, and uses `activity=receipt` for receipt delivery. Verify an actual
+receipt to exercise sending. Test Azure alert failures and recovery on the
+dedicated test job.
 
 Keep `EMAIL_INTAKE_ENABLED=false` on deployments that have not been
 configured and tested. The current shared-password demo is for trusted

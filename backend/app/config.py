@@ -41,11 +41,11 @@ class Settings(BaseSettings):
     # is none. Without FRONTEND_DIST_DIR (development) every origin is allowed.
     cors_allowed_origins: str = ""
 
-    # Email intake is opt-in. Gmail uses a dedicated mailbox and an app password.
+    # Email intake is opt-in. Gmail uses a dedicated mailbox.
     email_intake_enabled: bool = False
     email_intake_local_no_auth: bool = False
-    email_mailbox: Literal["folder", "imap"] = "folder"
-    email_sender: Literal["folder", "smtp"] = "folder"
+    email_mailbox: Literal["folder", "imap", "gmail"] = "folder"
+    email_sender: Literal["folder", "smtp", "gmail"] = "folder"
     email_fake_inbox_dir: str = "./storage/email/inbox"
     email_fake_outbox_dir: str = "./storage/email/outbox"
     email_intake_address: str = "intake@example.invalid"
@@ -67,12 +67,13 @@ class Settings(BaseSettings):
     email_smtp_port: int = 465
     email_username: SecretStr = SecretStr("")
     email_app_password: SecretStr = SecretStr("")
+    email_gmail_oauth: SecretStr = SecretStr("")
 
     @property
     def local_imap_without_password(self) -> bool:
         return (
             self.email_intake_enabled
-            and self.email_mailbox == "imap"
+            and self.email_mailbox in {"imap", "gmail"}
             and self.email_intake_local_no_auth
             and not self.shared_password
             and not self.frontend_dist_dir

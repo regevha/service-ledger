@@ -18,6 +18,7 @@ const AUTOMATIC_STATUS = {
 const CHECK_ERRORS: Record<string, string> = {
   configuration: 'The mailbox settings are incomplete.',
   mailbox_unavailable: 'The inbox could not be reached or read.',
+  gmail_reconnect: 'The Gmail mailbox needs to be reconnected.',
   incomplete: 'Some messages could not be processed or acknowledged.',
   poll_failed: 'The mailbox check failed.',
   receipt_failed: 'One or more receipts could not be sent.',

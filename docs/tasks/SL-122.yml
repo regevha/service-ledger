@@ -18,6 +18,7 @@ files_touched:
   - backend/app/services/job_limits.py
   - backend/app/services/mailbox.py
   - backend/app/services/mail_sender.py
+  - backend/app/services/gmail_api.py
   - backend/app/services/report_views.py
   - backend/app/services/duplicates.py
   - backend/app/routers/attachments.py
@@ -29,6 +30,7 @@ files_touched:
   - backend/tests/test_email_ci_coverage.py
   - backend/tests/test_email_intake_models.py
   - backend/tests/test_email_mailbox.py
+  - backend/tests/test_email_gmail_api.py
   - docs/features/email-intake/API.md
   - docs/features/email-intake/DEMO.md
   - docs/features/email-intake/PLAN.md
@@ -50,6 +52,7 @@ files_touched:
   - backend/alembic/versions/0023_intake_unsubscribe_tokens.py
   - backend/alembic/versions/0024_intake_held_review.py
   - backend/alembic/versions/0025_email_source_filename.py
+  - backend/alembic/versions/0026_gmail_receipt_thread.py
   - backend/app/models/__init__.py
   - backend/app/models/intake.py
   - backend/app/models/reports.py
@@ -69,6 +72,8 @@ files_touched:
   - backend/tests/test_migration_email_intake.py
   - backend/tests/test_pdf_safety.py
   - deploy/azure/README.md
+  - deploy/azure/enroll_gmail_oauth.py
+  - deploy/azure/test_enroll_gmail_oauth.py
   - docs/features/email-intake/ATTACHMENT_SECURITY.md
   - docs/features/email-intake/DATA_MODEL.md
   - docs/features/email-intake/DESIGN.md

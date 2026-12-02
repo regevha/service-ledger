@@ -187,7 +187,7 @@ def _message_result(
 ) -> tuple[models.IntakeMessageOutcome, models.IntakeAllowEntry | None, str | None]:
     if _is_self_reply(parsed, settings):
         return MessageOutcome.auto_reply_ignored, None, "Automated email ignored."
-    if settings.email_mailbox == "imap" and parsed.sender_verified is not True:
+    if settings.email_mailbox != "folder" and parsed.sender_verified is not True:
         return MessageOutcome.sender_not_verified, None, "Sender could not be verified."
     allowed = find_sender(db, parsed.from_address) if parsed.from_address else None
     if not allowed:
@@ -220,7 +220,7 @@ def _message_result(
 def process_message(db: Session, incoming: RawMessage, settings: Settings, written_paths: list[Path]) -> bool:
     """Write the outcomes for one message. The poller commits before acknowledging it."""
     raw = incoming.raw if incoming.raw is not None else incoming.headers
-    trusted_auth = settings.email_trusted_authserv_id if settings.email_mailbox == "imap" else None
+    trusted_auth = settings.email_trusted_authserv_id if settings.email_mailbox != "folder" else None
     parsed = parse_message(raw or b"", trusted_authserv_id=trusted_auth, max_message_bytes=settings.email_max_message_bytes)
     outcome, allowed, reason = _message_result(db, parsed, incoming, settings)
     if incoming.raw is None or not parsed.message_key:
@@ -249,6 +249,10 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
         reply_status=ReplyStatus.pending if send_reply else ReplyStatus.none,
         reply_subject=parsed.reply_subject if send_reply else None,
         reply_to_message_id=parsed.reply_to_message_id if send_reply else None,
+        # Gmail threads require a matching subject and a valid reply Message-ID.
+        reply_thread_id=incoming.thread_id if (
+            send_reply and parsed.reply_to_message_id and parsed.reply_subject and len(parsed.reply_subject) < 240
+        ) else None,
     )
     db.add(message)
     db.flush()

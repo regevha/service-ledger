@@ -13,9 +13,12 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable, Protocol
+from typing import TYPE_CHECKING, Iterable, Protocol
 
 from app.config import Settings
+
+if TYPE_CHECKING:
+    from app.services.gmail_api import GmailMailbox
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,7 @@ class RawMessage:
     raw: bytes | None
     received_at: datetime
     headers: bytes | None = None  # bounded header-only snapshot for oversized refusal replies
+    thread_id: str | None = None
 
 
 class Mailbox(Protocol):
@@ -166,9 +170,13 @@ class ImapMailbox:
         self._handled.remove(ref)
 
 
-def create_mailbox(settings: Settings) -> FolderMailbox | ImapMailbox:
+def create_mailbox(settings: Settings) -> FolderMailbox | ImapMailbox | GmailMailbox:
     if settings.email_mailbox == 'folder':
         return FolderMailbox(settings.email_fake_inbox_dir, settings.email_max_message_bytes)
+    if settings.email_mailbox == 'gmail':
+        from app.services.gmail_api import GmailMailbox
+
+        return GmailMailbox(settings)
     return ImapMailbox(settings)
 
 

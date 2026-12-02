@@ -1782,12 +1782,12 @@ export interface components {
              * Mailbox
              * @enum {string}
              */
-            mailbox: "folder" | "imap";
+            mailbox: "folder" | "imap" | "gmail";
             /**
              * Sender
              * @enum {string}
              */
-            sender: "folder" | "smtp";
+            sender: "folder" | "smtp" | "gmail";
             /** Intake Address */
             intake_address: string | null;
             /** Max Pdfs Per Message */

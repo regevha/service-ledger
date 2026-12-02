@@ -93,8 +93,8 @@ class EmailCheckOut(BaseModel):
 class EmailIntakeStatusOut(BaseModel):
     enabled: bool
     mailbox_setup: Literal["off", "required", "configured"]
-    mailbox: Literal["folder", "imap"]
-    sender: Literal["folder", "smtp"]
+    mailbox: Literal["folder", "imap", "gmail"]
+    sender: Literal["folder", "smtp", "gmail"]
     intake_address: str | None
     max_pdfs_per_message: int
     max_pdf_megabytes: int
