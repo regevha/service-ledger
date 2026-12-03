@@ -8,7 +8,7 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import Any
 
-from anthropic import APIError, Anthropic
+from anthropic import Anthropic, APIError
 
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 
