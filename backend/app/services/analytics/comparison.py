@@ -99,6 +99,8 @@ def compute_model_trend(
     if not units:
         return None
     by_instrument = _finalized_reports_by_instrument(db, filters)
+    all_reports = [report for unit in units for report in by_instrument.get(unit.id, [])]
+    compatible = any(candidate.name == field for candidate in trendable_fields(all_reports))
     return schemas.ModelTrendOut(
         model=model,
         field=field,
@@ -107,7 +109,7 @@ def compute_model_trend(
                 instrument_id=u.id,
                 name=u.name,
                 serial_number=u.serial_number,
-                points=trend_points(by_instrument.get(u.id, []), field),
+                points=trend_points(by_instrument.get(u.id, []), field) if compatible else [],
             )
             for u in units
         ],

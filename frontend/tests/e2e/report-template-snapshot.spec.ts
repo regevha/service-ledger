@@ -9,7 +9,7 @@ test('an existing report keeps its pinned fields after an ordinary template edit
       instrument_type: instrument.instrument_type,
       report_type: 'repair',
       model: `Revision demo ${Date.now()}`,
-      fields: [{ name: 'historic_snapshot_value', type: 'text' }],
+      fields: [{ name: 'historic_snapshot_value', type: 'text' }, { name: 'reading_value', type: 'text' }],
     },
   });
   expect(create.ok()).toBeTruthy();
@@ -27,11 +27,11 @@ test('an existing report keeps its pinned fields after an ordinary template edit
 
   const oldId = await makeReport();
   const saved = await request.patch(`/reports/${oldId}/fields`, {
-    data: { extracted_fields: { historic_snapshot_value: 'Original confirmed value' } },
+    data: { extracted_fields: { historic_snapshot_value: 'Original confirmed value', reading_value: 'Not measured' } },
   });
   expect(saved.ok()).toBeTruthy();
   const edited = await request.patch(`/report-templates/${templateId}`, {
-    data: { fields: [{ name: 'future_snapshot_value', type: 'text' }] },
+    data: { fields: [{ name: 'future_snapshot_value', type: 'text' }, { name: 'reading_value', type: 'number', unit: 'kPa' }] },
   });
   expect(edited.ok()).toBeTruthy();
   const newId = await makeReport();
@@ -39,7 +39,9 @@ test('an existing report keeps its pinned fields after an ordinary template edit
   await page.goto(`/#/reports/${oldId}`);
   await expect(page.getByRole('textbox', { name: 'Historic snapshot value', exact: true })).toHaveValue('Original confirmed value');
   await expect(page.getByRole('textbox', { name: 'Future snapshot value', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Reading value', exact: true })).toHaveValue('Not measured');
   await page.goto(`/#/reports/${newId}`);
+  await expect(page.getByRole('spinbutton', { name: 'Reading value', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Future snapshot value', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Historic snapshot value', exact: true })).toHaveCount(0);
 });
