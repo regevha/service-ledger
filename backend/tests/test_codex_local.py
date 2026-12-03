@@ -3,8 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services import codex_local
-from app.services import claude_client
+from app.services import claude_client, codex_local
 
 
 def request():
