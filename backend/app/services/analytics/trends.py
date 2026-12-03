@@ -14,9 +14,10 @@ def trendable_fields(reports: list[models.Report]) -> list[schemas.TrendFieldOut
     """The numeric fields these reports' own templates define, sorted by name."""
     fields: dict[str, schemas.TrendFieldOut] = {}
     for report in reports:
-        if not report.template:
+        template = report.applied_template
+        if not template:
             continue
-        for f in report.template.field_schema.get("fields", []):
+        for f in template.field_schema.get("fields", []):
             if f["type"] in TRENDABLE_TYPES and f["name"] not in fields:
                 fields[f["name"]] = schemas.TrendFieldOut(name=f["name"], type=f["type"], unit=f.get("unit"))
     return sorted(fields.values(), key=lambda f: f.name)

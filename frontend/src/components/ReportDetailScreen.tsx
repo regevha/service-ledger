@@ -7,7 +7,6 @@ import {
   finalizeReport,
   getReport,
   getReportDuplicates,
-  getReportTemplate,
   reportPdfUrl,
   updateReportFields,
   type Instrument,
@@ -113,24 +112,7 @@ export function ReportDetailScreen({
       setFields(r.extracted_fields ?? {});
       setReportDate(r.report_date);
       setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date));
-      // Fetch the report's own template_id directly (GET /report-templates/
-      // {id}), not re-resolve "the" template for its instrument model +
-      // report type (findTemplate) the way this used to. resolve_template's
-      // model/report_type match can point at a *different* template than
-      // the one this report was actually confirmed against — a new
-      // model-specific template added after this report was finalized, or
-      // the instrument being renamed to a different model, would both
-      // change what findTemplate(model, reportType) returns without ever
-      // changing this report's own template_id. Rendering that
-      // newly-resolved template's field_schema against this report's
-      // already-saved extracted_fields silently showed the wrong fields —
-      // and since PATCH /reports/{id}/fields is a merge-overlay allowed even
-      // on a finalized report, saving corrections from here could
-      // permanently write the wrong template's field keys into it.
-      if (r.template_id) {
-        const tpl = await getReportTemplate(r.template_id);
-        if (!isCancelled()) setTemplate(tpl);
-      }
+      setTemplate(r.applied_template ?? null);
     },
     [item],
     'Could not load report.'

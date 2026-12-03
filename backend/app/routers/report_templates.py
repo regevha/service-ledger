@@ -94,7 +94,7 @@ def list_sample_scans(
     ranked: list[tuple[int, int, schemas.SampleScanOut]] = []
     for position, attachment in enumerate(attachments):
         report = attachment.report
-        this_type = report.template.report_type if report.template else None
+        this_type = report.applied_template.report_type if report.applied_template else None
         this_model = report.instrument.model if report.instrument else None
         same_type = report_type is not None and this_type == report_type
         same_model = bool(wanted_model) and (this_model or "").strip().casefold() == wanted_model

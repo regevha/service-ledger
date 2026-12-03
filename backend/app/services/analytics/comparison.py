@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.models import report_chronological_order
@@ -19,7 +19,6 @@ def _finalized_reports_by_instrument(
     reports = (
         _apply_filters(
             db.query(models.Report)
-            .options(joinedload(models.Report.template))
             .filter(models.Report.instrument_id.isnot(None)),
             filters or AnalyticsFilters(),
         )
@@ -43,7 +42,7 @@ def _unit_comparison(instrument: models.Instrument, reports: list[models.Report]
                 qty = _as_number(entry.get("qty"))
                 if qty is not None:
                     parts_qty += qty
-        if report.template is None:
+        if report.applied_template is None:
             continue
         hours = _labor_hours_of(fields)
         if hours is not None:

@@ -14,9 +14,10 @@ returns finalized reports; a partial GIN index covers exactly that set.
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 from dataclasses import dataclass
 
-from sqlalchemy import event, func, literal_column
+from sqlalchemy import event, func, inspect, literal_column
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Session
 
@@ -178,7 +179,7 @@ def build_excerpt(segments: list[Segment], q: str) -> tuple[list[dict], str] | N
 
 
 def report_segments(report: models.Report) -> list[Segment]:
-    template = report.template
+    template = report.applied_template
     instrument = report.instrument
     return searchable_segments(
         template.field_schema if template else None,
@@ -193,9 +194,9 @@ def report_segments(report: models.Report) -> list[Segment]:
 
 def _compute(session: Session, report: models.Report) -> str | None:
     instrument = session.get(models.Instrument, report.instrument_id) if report.instrument_id else None
-    template = session.get(models.ReportTemplate, report.template_id) if report.template_id else None
+    saved = report.template_snapshot
     return build_search_text(
-        template.field_schema if template else None,
+        saved["field_schema"] if saved else None,
         report.extracted_fields,
         instrument.model if instrument else None,
         instrument.serial_number if instrument else None,
@@ -203,18 +204,29 @@ def _compute(session: Session, report: models.Report) -> str | None:
 
 
 def _refresh_search_text(session: Session, flush_context, instances) -> None:
-    """Recompute search_text for every new or changed report, and for the
-    reports of an instrument whose model/serial changed or a template whose
-    fields changed."""
+    """Pin the selected definition and refresh affected report search text."""
     reports: dict[int, models.Report] = {}
     for obj in list(session.new) + list(session.dirty):
         if isinstance(obj, models.Report):
+            state = inspect(obj)
+            if state.pending or state.attrs.template_id.history.has_changes() or state.attrs.template.history.has_changes():
+                if state.attrs.template.history.has_changes():
+                    template = obj.template
+                else:
+                    template = session.get(models.ReportTemplate, obj.template_id, populate_existing=True) if obj.template_id else None
+                obj.template_snapshot = (
+                    {
+                        "instrument_type": template.instrument_type,
+                        "report_type": models.ReportType(template.report_type).value,
+                        "model": template.model,
+                        "field_schema": deepcopy(template.field_schema),
+                    }
+                    if template
+                    else None
+                )
             reports[id(obj)] = obj
         elif isinstance(obj, models.Instrument) and obj in session.dirty and obj.id is not None:
             for r in session.query(models.Report).filter(models.Report.instrument_id == obj.id):
-                reports[id(r)] = r
-        elif isinstance(obj, models.ReportTemplate) and obj in session.dirty and obj.id is not None:
-            for r in session.query(models.Report).filter(models.Report.template_id == obj.id):
                 reports[id(r)] = r
     for report in reports.values():
         value = _compute(session, report)
