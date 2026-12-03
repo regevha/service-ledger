@@ -18,8 +18,8 @@ Only new tables: no existing table or row changes. Downgrade drops the four tabl
 six new enum types. On a database that has used email intake, that deletes the allow list,
 the email log and the record of which reports came by email (the reports themselves stay).
 
-Revision ID: 0017_email_intake
-Revises: 0016_relative_attachment_paths
+Revision ID: 0018_email_intake
+Revises: 0017_report_intake_settings
 Create Date: 2026-11-13 15:40:00.000000
 
 """
@@ -30,8 +30,8 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-revision: str = '0017_email_intake'
-down_revision: Union[str, None] = '0016_relative_attachment_paths'
+revision: str = '0018_email_intake'
+down_revision: Union[str, None] = '0017_report_intake_settings'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

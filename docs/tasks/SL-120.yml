@@ -5,7 +5,7 @@ branch: SL-120-email-intake-models
 wave: Email intake
 depends_on: []
 files_touched:
-  - backend/alembic/versions/0017_email_intake.py
+  - backend/alembic/versions/0018_email_intake.py
   - backend/app/models/__init__.py
   - backend/app/models/intake.py
   - backend/app/models/reports.py

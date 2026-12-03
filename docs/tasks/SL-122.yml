@@ -43,16 +43,16 @@ files_touched:
   # PR #393 delivers the combined SL-120 through SL-123 implementation and its receipt, Home, and attachment checks.
   - CLAUDE.md # Points reviewers to the manual Gmail acceptance check.
   - .github/workflows/test.yml # Opt-in tagged CI for publishing the protected PR branch.
-  - backend/alembic/versions/0017_email_intake.py
-  - backend/alembic/versions/0018_intake_receipts.py
-  - backend/alembic/versions/0019_receipt_filenames.py
-  - backend/alembic/versions/0020_intake_health.py
-  - backend/alembic/versions/0021_intake_polling_settings.py
-  - backend/alembic/versions/0022_intake_sender_receipts.py
-  - backend/alembic/versions/0023_intake_unsubscribe_tokens.py
-  - backend/alembic/versions/0024_intake_held_review.py
-  - backend/alembic/versions/0025_email_source_filename.py
-  - backend/alembic/versions/0026_gmail_receipt_thread.py
+  - backend/alembic/versions/0018_email_intake.py
+  - backend/alembic/versions/0019_intake_receipts.py
+  - backend/alembic/versions/0020_receipt_filenames.py
+  - backend/alembic/versions/0021_intake_health.py
+  - backend/alembic/versions/0022_intake_polling_settings.py
+  - backend/alembic/versions/0023_intake_sender_receipts.py
+  - backend/alembic/versions/0024_intake_unsubscribe_tokens.py
+  - backend/alembic/versions/0025_intake_held_review.py
+  - backend/alembic/versions/0026_email_source_filename.py
+  - backend/alembic/versions/0027_gmail_receipt_thread.py
   - backend/app/models/__init__.py
   - backend/app/models/intake.py
   - backend/app/models/reports.py

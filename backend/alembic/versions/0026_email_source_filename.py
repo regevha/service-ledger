@@ -2,8 +2,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0025_email_source_filename"
-down_revision = "0024_intake_held_review"
+revision = "0026_email_source_filename"
+down_revision = "0025_intake_held_review"
 branch_labels = None
 depends_on = None
 

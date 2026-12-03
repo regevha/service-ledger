@@ -27,7 +27,7 @@ def alembic(url, *args):
 def test_email_intake_migration_round_trip():
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0026_gmail_receipt_thread"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0027_gmail_receipt_thread"]
     base = make_url(os.environ["DATABASE_URL"])
     name = f"sl_email_{uuid.uuid4().hex[:8]}"
     admin = create_engine(base.set(database="postgres"), isolation_level="AUTOCOMMIT")
@@ -40,15 +40,17 @@ def test_email_intake_migration_round_trip():
     if base.query:
         url += "?" + urlencode(base.query, doseq=True, safe="/")
     try:
-        alembic(url, "upgrade", "0016_relative_attachment_paths")
+        alembic(url, "upgrade", "0017_report_intake_settings")
         engine = create_engine(url)
         # A pre-existing web report must survive both directions unchanged.
         report_id = uuid.uuid4()
         with engine.begin() as conn:
             conn.execute(text("INSERT INTO reports (id, status, extracted_fields) VALUES (:id, 'draft', '{}')"),
                          {"id": report_id})
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO report_intake_settings (id, show_translation_review) VALUES (1, false)"))
         for _ in range(2):
-            alembic(url, "upgrade", "0021_intake_polling_settings")
+            alembic(url, "upgrade", "0022_intake_polling_settings")
             message_id, held_id = uuid.uuid4(), uuid.uuid4()
             with engine.begin() as conn:
                 conn.execute(text("INSERT INTO intake_allow_entries (id, kind, value, label) "
@@ -62,14 +64,16 @@ def test_email_intake_migration_round_trip():
             assert ENUMS <= {item["name"] for item in inspect(engine).get_enums()}
             alembic(url, "check")
             with engine.connect() as conn:
-                assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0026_gmail_receipt_thread"
+                assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0027_gmail_receipt_thread"
                 assert conn.execute(text("SELECT reply_thread_id FROM intake_messages")).scalar_one() is None
                 assert conn.execute(text("SELECT send_receipts FROM intake_allow_entries")).scalar_one() is True
                 old = conn.execute(text("SELECT original_filename, preview_key FROM intake_files WHERE id = :id"),
                                    {"id": held_id}).one()
                 assert old.original_filename is None and old.preview_key is not None
                 assert conn.execute(text("SELECT id FROM reports WHERE id = :id"), {"id": report_id}).scalar_one() == report_id
-            alembic(url, "downgrade", "0016_relative_attachment_paths")
+            alembic(url, "downgrade", "0017_report_intake_settings")
+            with engine.connect() as conn:
+                assert conn.execute(text("SELECT show_translation_review FROM report_intake_settings")).scalar_one() is False
             assert TABLES.isdisjoint(inspect(engine).get_table_names())
             names = {item["name"] for item in inspect(engine).get_enums()}
             assert ENUMS.isdisjoint(names)
