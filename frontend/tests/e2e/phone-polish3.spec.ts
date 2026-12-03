@@ -39,7 +39,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.banner-warn, [role="alertdialog"]').first()).toBeVisible();
   });
 
-  test('Templates: the title has its own line and Compare / Field aliases are in a menu', async ({ page }) => {
+  test('Templates: the title has its own line and Compare, field aliases, export and import are in the menu', async ({ page }) => {
     await page.goto('/#/templates');
     const title = page.locator('.templates-head .section-title');
     await expect(title).toBeVisible({ timeout: TIMEOUT.ui });
@@ -48,7 +48,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     expect(n!.y).toBeGreaterThan(t!.y + t!.height - 1); // under the title, not beside it
     await expect(page.locator('#compare-templates')).toHaveCount(0);
     await page.getByRole('button', { name: 'More template actions' }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Compare templates', 'Field aliases']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Compare templates', 'Field aliases', 'Export templates', 'Import templates']);
   });
 
   test('Analytics bars: the number is on the name line, the bar under it, and an empty bar is just "none"', async ({ page }) => {

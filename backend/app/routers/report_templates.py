@@ -9,6 +9,7 @@ from app import models, schemas
 from app.db import get_db
 from app.models import DEFAULT_INSTRUMENT_TYPE_KEY, ReportType
 from app.services import template_records as svc
+from app.services import template_transfer as transfer
 from app.services.attachment_names import source_name
 
 router = APIRouter(tags=["report-templates"])
@@ -124,6 +125,22 @@ def list_sample_scans(
         )
     ranked.sort(key=lambda item: (item[0], item[1]))
     return [item[2] for item in ranked[:limit]]
+
+
+
+@router.post("/report-templates/transfer/export", response_model=transfer.TemplateBundle)
+def export_template_bundle(payload: transfer.ExportRequest, db: Session = Depends(get_db)):
+    return transfer.export_bundle(db, payload)
+
+
+@router.post("/report-templates/transfer/preview", response_model=transfer.ImportPreview)
+def preview_template_bundle(payload: transfer.TemplateBundle, db: Session = Depends(get_db)):
+    return transfer.preview_import(db, payload)
+
+
+@router.post("/report-templates/transfer/import", response_model=transfer.ImportResult)
+def import_template_bundle(payload: transfer.ImportRequest, db: Session = Depends(get_db)):
+    return transfer.apply_import(db, payload)
 
 
 @router.get("/report-templates/{template_id}", response_model=schemas.ReportTemplateOut)

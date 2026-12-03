@@ -86,9 +86,7 @@ test.describe('scan beside the fields', () => {
     await page.click('button:has-text("Hide scan")');
     await expect(scan).toHaveCount(0);
     await page.reload();
-    await page.getByTestId('tab-reports').click();
-    await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
-    await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
+    await openReviewFromList(page, marker);
     await expect(page.locator('.review-scan')).toHaveCount(0);
     await page.click('button:has-text("Show scan")');
     await expect(page.locator('.review-scan')).toBeVisible();
