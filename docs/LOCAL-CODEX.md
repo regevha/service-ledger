@@ -81,3 +81,19 @@ $env:DATABASE_URL='postgresql+psycopg2://service_ledger:service_ledger_dev@127.0
 
 The test fixture creates and drops tables in the test database. Create that
 database only once; subsequent test runs can reuse it.
+
+## Admin provider picker (single-user, loopback-only)
+
+For the local demo, set `LOCAL_MODEL_PROVIDER_FILE` to the same absolute path
+outside the checkout in both the API and the report worker. Use a new path for a
+fresh demo. Run both processes on the host that has the signed-in Codex CLI; only
+PostgreSQL needs a container. The file stores one provider ID, never a token.
+Until you choose a provider, document model calls fail rather than falling back.
+
+Open **Admin → Model provider**, select one available provider, and save.
+Availability checks run when the screen opens and can be repeated with
+**Refresh status**. The Codex check verifies CLI sign-in, not remaining quota.
+Claude API checks access to the configured model without sending a report or
+prompt. Continue configuring the Claude key outside the application. A Claude
+CLI installation is listed for information only. The picker does not enable
+remote changes or alter deployed settings when the opt-in variable is absent.

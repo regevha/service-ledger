@@ -24,6 +24,7 @@ from app.routers import (
     instrument_types,
     instruments,
     manufacturers,
+    model_provider,
     places,
     report_templates,
     reports,
@@ -156,6 +157,7 @@ app.include_router(field_aliases.router)
 app.include_router(attachments.router)
 app.include_router(translations.router)
 app.include_router(translations.settings_router)
+app.include_router(model_provider.router)
 app.include_router(analytics.router)
 app.include_router(home.router)
 app.include_router(accuracy.router)

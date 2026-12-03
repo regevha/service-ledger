@@ -369,7 +369,7 @@ def translate(attachment: Attachment, include_pages: list[int] | None = None) ->
     """Translate one attachment. See the module docstring for the three outcomes."""
     include = sorted({int(p) for p in (include_pages or [])})
     layer_share = text_layer_hebrew_share(attachment)
-    if not settings.use_live_claude:
+    if not settings.model_calls_enabled:
         if layer_share is not None and layer_share > settings.hebrew_letter_threshold:
             raise TranslationError(
                 "This document is in Hebrew and cannot be translated without a Claude API key. "

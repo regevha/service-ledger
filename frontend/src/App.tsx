@@ -3,6 +3,7 @@ import { TopbarTabs } from './components/TopbarTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getAppConfig, listInstruments, type AppConfig, type Instrument, type ReportTemplate } from './api';
 import { AdminScreen } from './components/AdminScreen';
+import { ModelProviderPrompt } from './components/ModelProviderSettings';
 import { AnalyticsScreen } from './components/AnalyticsScreen';
 import { InstrumentManagerScreen } from './components/InstrumentManager';
 import { IntakeFlow } from './components/IntakeFlow';
@@ -255,6 +256,7 @@ export default function App() {
         {askAvailable && <AskSheetButton onOpen={() => setAskOpen(true)} />}
         <ThemeToggle />
       </header>
+      {!(view === 'admin' && route.sub === 'model-provider') && <ModelProviderPrompt onOpen={() => navigate('admin', 'model-provider')} />}
 
       <ActiveSearchLine view={view} />
       {askAvailable && askOpen && (

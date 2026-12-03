@@ -3,7 +3,7 @@
 `classify()` is the one function a real Claude vision call replaces later.
 Its signature and return shape (a guess + confidence for instrument, a guess
 + confidence for report type) are the actual contract the rest of the app is
-built against — the live path added below (behind `settings.use_live_claude`)
+built against — the live path added below (behind `settings.model_calls_enabled`)
 changes only this file's insides, exactly as the spec's swap-out plan says.
 
 The stub is deterministic (seeded from the attachment's id/path) rather than
@@ -552,7 +552,7 @@ def classify(db: Session, attachment: Attachment) -> ClassificationResult:
 
     # DocumentRead(*...) so a plain (instrument, type, serial) triple — what
     # these two functions returned before — is still accepted.
-    if settings.use_live_claude:
+    if settings.model_calls_enabled:
         document = _confident_text_read(attachment, instruments)
         if document is None:
             document = DocumentRead(*_live_classify(db, attachment, instruments))

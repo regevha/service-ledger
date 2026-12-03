@@ -1219,6 +1219,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/model-provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_admin_model_provider_get"];
+        /** Choose */
+        put: operations["choose_admin_model_provider_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/fleet": {
         parameters: {
             query?: never;
@@ -1460,6 +1478,14 @@ export interface components {
         Body_upload_attachment_reports__report_id__attachments_post: {
             /** File */
             file: string;
+        };
+        /** Choice */
+        Choice: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "codex" | "claude";
         };
         /**
          * DuplicateReportOut
@@ -5537,6 +5563,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranslationReviewSetting"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_admin_model_provider_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    choose_admin_model_provider_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -63,7 +63,9 @@ _client: Anthropic | None = None
 
 def get_client() -> Anthropic:
     global _client
-    if settings.use_local_codex:
+    if settings.model_provider is None:
+        raise LiveClaudeError("Choose a provider in Admin > Model provider before reading reports.")
+    if settings.model_provider == "codex":
         return None  # type: ignore[return-value]  # handled by call_claude_tool
     if _client is None:
         _client = Anthropic(
@@ -122,7 +124,7 @@ def call_claude_tool(
         # Debug aid (VIEW_PROMPTS): stop here; the worker parks the job and the
         # person reads the prompt and presses Send or Cancel.
         raise prompt_gate.PromptApprovalNeeded(prompt_gate.build_preview(request_kwargs, verb))
-    if settings.use_local_codex:
+    if client is None or (settings.local_model_provider_file is None and settings.use_local_codex):
         from app.services.codex_local import call_codex
 
         try:

@@ -5,7 +5,7 @@ first is `classify()` in classification.py). Its contract — given an
 attachment and its resolved template, return an `ExtractionResult`: the
 template's field values, a confidence per field, and the date the service
 visit took place — is what the rest of the app is built against; the live
-path below (behind `settings.use_live_claude`) sends the attachment's PDF
+path below (behind `settings.model_calls_enabled`) sends the attachment's PDF
 plus the template's field list to Claude and parses back a value + confidence
 per field via a forced tool call, same as classification.py.
 
@@ -248,7 +248,7 @@ def prompt_fingerprint(template: ReportTemplate) -> dict:
     """What a job records in `params` so accuracy can be compared per prompt: the hash of the text prompt
     (without the optional box-location block) and the model name."""
     tool, prompt = _extract_prompt(template.field_schema.get("fields", []), False)
-    model = settings.codex_document_model if settings.use_local_codex and settings.use_live_claude else settings.anthropic_model
+    model = settings.codex_document_model if settings.model_provider == "codex" and settings.model_calls_enabled else settings.anthropic_model
     return {"prompt_hash": hash_prompt([prompt], [tool]), "model": model}
 
 
@@ -396,7 +396,7 @@ def _text_layer_extract(attachment: Attachment, template: ReportTemplate) -> Ext
 
 
 def extract(attachment: Attachment, template: ReportTemplate) -> ExtractionResult:
-    if settings.use_live_claude:
+    if settings.model_calls_enabled:
         result = _live_extract(attachment, template)
     elif settings.stub_extract_from_text:
         result = _text_layer_extract(attachment, template)
