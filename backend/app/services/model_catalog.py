@@ -1,5 +1,6 @@
 """Discover provider metadata without starting inference or sending documents."""
 import json
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -10,6 +11,12 @@ from typing import Any
 from anthropic import APIError, Anthropic
 
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
+
+def eligible_model(model_id: str) -> bool:
+    """Keep premium reasoning families out of the picker and its execution path."""
+    families = set(re.split(r"[^a-z0-9]+", model_id.casefold()))
+    return not families.intersection({"astra", "fable", "mythos", "opus"})
 
 
 @dataclass(frozen=True)

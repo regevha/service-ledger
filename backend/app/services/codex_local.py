@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -115,4 +117,16 @@ def call_codex(
                 raise ValueError("missing required fields")
         except (KeyError, TypeError, ValueError) as exc:
             raise RuntimeError("Codex returned an invalid or incomplete result") from exc
+        # Only extract the model ID from CLI metadata; never log raw output.
+        reported = re.search(
+            r"(?m)^model: ([a-zA-Z0-9._-]{1,128})\s*$",
+            getattr(completed, "stderr", "") + "\n" + getattr(completed, "stdout", ""),
+        )
+        model_reported = reported[1] if reported else None
+        if model and model_reported and model != model_reported:
+            raise RuntimeError("Codex reported a different model than requested.")
+        logging.getLogger(__name__).info(
+            "Codex report request completed (requested=%s, CLI-reported=%s, effort=%s)",
+            model, model_reported or "not reported", effort,
+        )
         return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input=result)], stop_reason="tool_use")

@@ -28,7 +28,7 @@ from anthropic import Anthropic
 
 from app.config import get_settings
 from app.debug_claude_log import record_call
-from app.services import model_provider, prompt_gate
+from app.services import model_catalog, model_provider, prompt_gate
 from app.services.errors import LiveClaudeError
 
 settings = get_settings()
@@ -127,6 +127,8 @@ def call_claude_tool(
         )
     except (ValueError, OSError):
         raise error_cls("Saved model settings could not be read. Check Admin > Model provider.") from None
+    if rule and not model_catalog.eligible_model(rule["model"]):
+        raise error_cls("The selected model is not eligible. Choose another in Admin > Model provider.")
     if rule:
         request_kwargs = {**request_kwargs, "model": rule["model"]}
         if not use_codex and rule.get("effort"):

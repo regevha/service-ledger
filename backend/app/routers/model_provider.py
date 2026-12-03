@@ -98,6 +98,8 @@ def _model_catalog(provider: model_provider.Provider, request: Request) -> Catal
         rules = ModelRules.model_validate(model_provider.read_model_rules(path, provider))
     except (OSError, ValueError):
         raise HTTPException(409, "Saved model settings could not be read.") from None
+    if models is not None:
+        models = [model for model in models if model_catalog.eligible_model(model.id)]
     return Catalog(models=models, rules=rules, defaults=defaults)
 
 

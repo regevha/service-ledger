@@ -97,3 +97,12 @@ Claude API checks access to the configured model without sending a report or
 prompt. Continue configuring the Claude key outside the application. A Claude
 CLI installation is listed for information only. The picker does not enable
 remote changes or alter deployed settings when the opt-in variable is absent.
+
+## Local model picker release checks
+
+Do not merge the combined provider-picker and model-picker feature into main until both Claude paths have been verified separately:
+
+- [ ] Claude API: select a supported non-premium model, run a synthetic report, and confirm the actual response model ID matches the selection. Switch settings and verify there is no silent fallback on a rejected model or invalid credentials.
+- [ ] Claude Code CLI: implement an authorized report-processing path first. Detection alone is not support. Then repeat the live synthetic report and selected-model checks against the CLI, with no credential copying, premium model use, or automatic fallback.
+
+For Codex CLI, use an image-capable low-cost model at Standard speed and compare the actual CLI model metadata with the selection. Never use production reports as merge-test fixtures.
