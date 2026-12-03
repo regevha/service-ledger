@@ -102,7 +102,7 @@ export function TemplateImportDialog({
       {name && <p>{name}</p>}
       {plan && (
         <>
-          <p>Existing templates match by instrument type, report type and model. Updates keep the existing template and its report links, but replace its field definitions.</p>
+          <p>Existing templates match by instrument type, report type and model. Existing reports keep their original fields. New reports use the updated template.</p>
           <fieldset disabled={busy}>
             <legend>Review changes</legend>
             {!plan.preview.rows.length && <p>The file contains no templates.</p>}

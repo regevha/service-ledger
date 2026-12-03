@@ -70,3 +70,56 @@ def test_import_can_skip_existing_updates_and_rejects_invalid_selection(client):
         "created": 1, "updated": 0,
     }
     assert client.get(f"{url}/{existing['id']}").json() == existing
+
+
+def test_import_update_keeps_existing_report_snapshot_and_new_reports_get_new_fields(client):
+    url = "/report-templates"
+
+    def import_bundle(payload):
+        preview = client.post(f"{url}/transfer/preview", json=payload)
+        assert preview.status_code == 200, preview.text
+        data = preview.json()
+        result = client.post(
+            f"{url}/transfer/import",
+            json={"bundle": payload, "revision": data["revision"], "selected": [0]},
+        )
+        assert result.status_code == 200, result.text
+        return data["rows"][0]["action"], result.json()
+
+    instruments = client.get("/instruments").json()
+    instrument = next(i for i in instruments if i["instrument_type"] == DEFAULT_INSTRUMENT_TYPE_KEY)
+    brand = "Synthetic transfer history"
+    initial = definition(brand)
+    assert import_bundle(bundle(initial)) == ("create", {"created": 1, "updated": 0})
+    template = next(t for t in client.get(f"{url}/all").json() if t["model"] == brand)
+
+    def create_report():
+        created = client.post("/reports", json={})
+        assert created.status_code == 201, created.text
+        report_id = created.json()["id"]
+        applied = client.patch(
+            f"/reports/{report_id}/template",
+            json={"instrument_id": instrument["id"], "template_id": template["id"]},
+        )
+        assert applied.status_code == 200, applied.text
+        return report_id
+
+    old_id = create_report()
+    fields = client.patch(f"/reports/{old_id}/fields", json={"extracted_fields": {"Voltage": 12.5}})
+    assert fields.status_code == 200, fields.text
+
+    changed = {**initial, "fields": [{"name": "Voltage", "type": "text"}, {"name": "Notes", "type": "text"}]}
+    assert import_bundle(bundle(changed)) == ("update", {"created": 0, "updated": 1})
+    new_id = create_report()
+
+    old = client.get(f"/reports/{old_id}").json()
+    new = client.get(f"/reports/{new_id}").json()
+    assert old["template_id"] == new["template_id"] == template["id"]
+    assert old["applied_template"]["field_schema"]["fields"][0]["type"] == "number"
+    assert old["applied_template"]["field_schema"]["fields"][0]["unit"] == "V"
+    assert old["extracted_fields"] == {"Voltage": 12.5}
+    assert [f["name"] for f in new["applied_template"]["field_schema"]["fields"]] == ["Voltage", "Notes"]
+    assert new["applied_template"]["field_schema"]["fields"][0]["type"] == "text"
+    exported = client.post(f"{url}/transfer/export", json={"ids": [template["id"]]}).json()
+    assert exported["templates"][0]["fields"][0]["type"] == "text"
+    assert "applied_template" not in exported["templates"][0]
