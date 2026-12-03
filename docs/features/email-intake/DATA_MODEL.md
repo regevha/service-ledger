@@ -3,8 +3,8 @@
 Built by `db-engineer` in SL-120 (2026-11-26), selectively ported from SL-61.
 No change below affects `API.md`.
 
-One migration for the whole feature: `backend/alembic/versions/0017_email_intake.py`, revision `0017_email_intake`,
-`down_revision = '0016_relative_attachment_paths'`, the current base head. Reversible: the downgrade
+One migration for the whole feature: `backend/alembic/versions/0018_email_intake.py`, revision `0018_email_intake`,
+`down_revision = '0017_report_intake_settings'`, the current base head. Reversible: the downgrade
 drops the four tables and the six new enum types, nothing else. No existing column changes. The existing type
 `extraction_job_kind` is reused, never created or dropped.
 
@@ -51,9 +51,9 @@ The plan's `match(db, address) -> AllowEntry | None` (SL-68) returns `IntakeAllo
 
 Constraints (CHECK): `value = lower(value)`; an `address` has an `@` and a legacy `domain` has none; `label` is not blank.
 
-Revision `0022_intake_sender_receipts` adds the non-null Boolean `send_receipts` with a default of true. The poller uses only `address` rows. Legacy domain rows remain stored and grant no access.
+Revision `0023_intake_sender_receipts` adds the non-null Boolean `send_receipts` with a default of true. The poller uses only `address` rows. Legacy domain rows remain stored and grant no access.
 
-Revision `0023_intake_unsubscribe_tokens` adds `intake_unsubscribe_tokens`. It stores a digest, recipient address and expiry. The original token is sent only in the receipt link. It can turn off receipts for one address and expires after 90 days. Polling prunes expired tokens.
+Revision `0024_intake_unsubscribe_tokens` adds `intake_unsubscribe_tokens`. It stores a digest, recipient address and expiry. The original token is sent only in the receipt link. It can turn off receipts for one address and expires after 90 days. Polling prunes expired tokens.
 The service still trims and validates (API.md section 1); the database is the last line.
 
 Later (AC-31, after SL-38): a nullable `user_id` FK to `users`. Not in this migration.
@@ -144,11 +144,11 @@ Deleting a report leaves its `intake_files` row and the database sets `intake_fi
 `intake_connection_health` stores the latest attempt, last successful
 attempt and sanitized error code for manual polling, automatic polling and
 receipt delivery. Rows contain timestamps and status only. Automatic poll
-health is independent of manual checks. Alembic revision `0020_intake_health`
+health is independent of manual checks. Alembic revision `0021_intake_health`
 creates the table without altering reports, attachments or email history.
 
 `intake_polling_settings` is a singleton with the automatic on/off setting and interval in minutes (1 to 60).
-Absent a row, automatic polling uses the environment default. Revision `0021_intake_polling_settings`
+Absent a row, automatic polling uses the environment default. Revision `0022_intake_polling_settings`
 adds the setting without altering connection history.
 
 ## Notes for tests

@@ -8,9 +8,10 @@ import { getEmailIntakeStatus, listHeldFiles } from '../api/emailIntake';
 import { useAsyncEffect } from '../hooks/useAsyncEffect';
 import { EmailIntakeScreen } from './email/EmailIntakeScreen';
 import { FieldAliasManagerScreen } from './FieldAliasManager';
+import { TranslationReviewSettings } from './TranslationReviewSettings';
 
-type Section = 'export' | 'aliases' | 'appearance' | 'accuracy' | 'email';
-const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy', 'email'];
+type Section = 'export' | 'aliases' | 'appearance' | 'accuracy' | 'email' | 'translation-review';
+const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy', 'translation-review', 'email'];
 
 /**
  * Admin: housekeeping that is not part of the daily flow. Data export (the CSV that used to sit on the
@@ -44,6 +45,9 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
         <button type="button" className={`admin-nav-item ${current === 'appearance' ? 'active' : ''}`} aria-current={current === 'appearance' ? 'page' : undefined} onClick={() => onSection('appearance')}>
           Appearance
         </button>
+        <button type="button" className={`admin-nav-item ${current === 'translation-review' ? 'active' : ''}`} aria-current={current === 'translation-review' ? 'page' : undefined} onClick={() => onSection('translation-review')}>
+          Translation review
+        </button>
       </nav>
       <div className="admin-body">
         {current === 'email' ? (
@@ -52,6 +56,8 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
           <FieldAliasManagerScreen onBack={() => onSection('')} />
         ) : current === 'appearance' ? (
           <Appearance />
+        ) : current === 'translation-review' ? (
+          <TranslationReviewSettings />
         ) : current === 'accuracy' ? (
           <AccuracyScreen />
         ) : (

@@ -2,8 +2,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0024_intake_held_review"
-down_revision = "0023_intake_unsubscribe_tokens"
+revision = "0025_intake_held_review"
+down_revision = "0024_intake_unsubscribe_tokens"
 branch_labels = None
 depends_on = None
 

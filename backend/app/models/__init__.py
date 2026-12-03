@@ -52,6 +52,7 @@ from .intake import (  # noqa: F401
     ReportSourceChannel,
 )
 from .jobs import ExtractionJob, SearchModelCall, Translation  # noqa: F401
+from .intake_settings import ReportIntakeSettings  # noqa: F401
 from .saved_filters import SavedReportFilter  # noqa: F401
 from .field_aliases import FieldAliasGroup, FieldAliasName  # noqa: F401
 

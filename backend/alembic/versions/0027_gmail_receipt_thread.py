@@ -3,8 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0026_gmail_receipt_thread"
-down_revision = "0025_email_source_filename"
+revision = "0027_gmail_receipt_thread"
+down_revision = "0026_email_source_filename"
 branch_labels = None
 depends_on = None
 
