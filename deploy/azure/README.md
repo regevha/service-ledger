@@ -29,6 +29,95 @@ By default the worker is an app that is always on and polls the job table. With 
 - `update.sh`, `set-secrets.sh`, `pause.sh`, `resume.sh` and `restore.sh` detect the mode by themselves. While paused, the scheduled job still fires every 15 minutes and fails against the stopped database; that is harmless. Look at runs with `az containerapp job execution list -g rg-<name> -n job-worker-<name> -o table`.
 - Switching an existing deployment between the two modes is not supported: `destroy.sh` and deploy again.
 
+## Email intake
+
+The Gmail API deployment uses a dedicated mailbox, an Azure Key Vault secret,
+and a scheduled Container Apps Job. Provision the intake job and its secret
+references separately from `deploy.sh` and maintain its image alongside the
+API image on each release.
+
+### Authorize the mailbox for Azure
+
+1. In the approved Google Cloud project, enable Gmail API and create a **Web
+   application** OAuth client with the authorized redirect URI
+   `http://localhost:8765/oauth2/callback`. Use an OAuth audience eligible for
+   the intended deployment. Personal mode is for the sole use of the account
+   that created the project. The External Testing audience expires its Gmail
+   grant after seven days. [Google OAuth audience options](https://support.google.com/cloud/answer/15549945)
+2. Download the OAuth client JSON to a trusted, browser-capable workstation and
+   keep it outside the checkout. Sign the Azure CLI into the intended tenant
+   and subscription. The operator needs permission to set secrets in the
+   target vault, and the workstation must be able to reach its data endpoint.
+3. From the repo root on that workstation, run the enrollment helper. In the
+   browser, grant access as the dedicated mailbox. The callback is local to
+   the workstation. Azure only uses the resulting refresh credential.
+
+   ```text
+   az login
+   az account set --subscription <subscription>
+   python deploy/azure/enroll_gmail_oauth.py --client-json <path-to-client-json> --mailbox <dedicated-address> --vault <vault-name>
+   ```
+
+   The [enrollment helper](enroll_gmail_oauth.py) requests offline access with
+   `gmail.modify`, checks the authorized mailbox, and writes a new version of
+   `serviceledger-gmail-oauth` directly to Key Vault. The value contains
+   `client_id`, `client_secret`, `refresh_token`, and `mailbox`. Use fresh
+   enrollment for a cutover or credential renewal.
+
+### Configure the API and polling job
+
+1. Pause polling in any other environment that uses this mailbox. For an
+   existing Azure intake environment, turn off automatic polling in **Admin →
+   Email intake → Edit schedule** and allow any in-flight check to finish.
+2. Deploy the Gmail API release and wait for `alembic upgrade head` to succeed.
+   The repository's `update.sh` runs the migration before updating the API and
+   report worker.
+3. Give the API and intake job managed identities with access to read the
+   Key Vault secret. Use the **Key Vault Secrets User** role for RBAC vaults.
+   Add a Key Vault-backed secret on each resource and inject its reference as
+   `EMAIL_GMAIL_OAUTH`. Record the secret version and app/job configuration for
+   rotation and rollback. [Container Apps Key Vault references](https://learn.microsoft.com/en-us/azure/container-apps/manage-secrets)
+4. Set the same values on the API and the intake job. Use the dedicated mailbox
+   address from enrollment.
+
+   ```text
+   EMAIL_INTAKE_ENABLED=true
+   EMAIL_MAILBOX=gmail
+   EMAIL_SENDER=gmail
+   EMAIL_INTAKE_ADDRESS=<dedicated-address>
+   EMAIL_TRUSTED_AUTHSERV_ID=mx.google.com
+   EMAIL_GMAIL_OAUTH=<Container Apps secret reference>
+   ```
+
+   For report links, set `EMAIL_REPORT_BASE_URL` to a protected HTTPS URL the
+   recipients can reach. For receipt opt-out, set `EMAIL_UNSUBSCRIBE_BASE_URL`
+   to the recipient-reachable HTTPS origin that routes `GET /email-unsubscribe`
+   and `POST /email-unsubscribe` to the API. Set both values on the API and job
+   and keep the report and Admin routes behind the usual access controls.
+5. Create or update a scheduled job in the same Container Apps environment,
+   using the API release image and `python -m app.email_poller --scheduled`
+   with the UTC cron expression `* * * * *`. The job uses the API's database
+   and attachment mount (`ATTACHMENT_STORAGE_DIR=/data/attachments` in the
+   standard deployment). If reports use an on-demand worker, give the poller
+   the worker trigger settings and an identity authorized to start that job.
+   Each execution consults the interval and on/off setting in Admin.
+   [Azure Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
+
+### Verify and roll back
+
+Run the [live Gmail acceptance](../../docs/features/email-intake/DEMO.md#live-gmail-acceptance-check)
+with a dedicated test inbox. First verify **Check for new mail** in Admin, then
+enable automatic polling and check a separate scheduled execution. Verify a
+receipt in the sender's original thread, its report link, and opt-out from a
+recipient's device. Configure Azure Monitor for repeated `activity=automatic`
+failures, missing automatic successes while polling is enabled, and persistent
+`activity=receipt` failures. Record the tested revision and job execution.
+
+For rollback, turn automatic polling off and let any in-flight check finish.
+Restore the previous API revision and intake-job configuration and their secret
+references, then verify the restored mailbox with a manual check before
+re-enabling polling. The OAuth rollout still needs live acceptance on Azure.
+
 ## What it does not do
 
 1. **Build or test the image on the official base.** `backend/Dockerfile` was tested on a stand-in base only. Run the script with `BUILD_IMAGE=1` (it builds the frontend with `npm`, then the image in the registry), or build and push it yourself. Still unchecked: that the container user (id 10001) can write to the mounted Azure Files share.
@@ -62,7 +151,7 @@ Optional: `LOCATION` (default `westeurope`, a decision for the project owner), `
 
 **If a first run stops half way** (a build error, a timeout), fix the cause and run the same command again. It keeps what already exists (environment, storage and share, Postgres server and database, registry), sets a new database admin password (the earlier one was never stored), replaces the migration job and carries on. It refuses once `api-<name>` or `worker-<name>` exists: a running environment is changed only through `update.sh`, `set-secrets.sh` or `restore.sh`. If the API app was created but the worker was not, run `destroy.sh` and start again.
 
-Not covered: custom domain, automatic backups of the file share (use `backup.sh` below), Key Vault (secrets are Container Apps secrets for now).
+Not covered by the base deployment script: custom domain, automatic backups of the file share (use `backup.sh` below), and provisioning the email intake job and its Key Vault references.
 
 ## Changing the API key or the shared password
 
