@@ -1,6 +1,15 @@
 import { test, expect } from './coverage';
 
 test('exports selected templates and explicitly opts in to updating an existing template', async ({ page }) => {
+  async function transferAction(name: string) {
+    const more = page.getByRole('button', { name: 'More template actions' });
+    if (await more.isVisible()) {
+      await more.click();
+      await page.getByRole('menuitem', { name, exact: true }).click();
+    } else {
+      await page.getByRole('button', { name, exact: true }).click();
+    }
+  }
   const model = `Template transfer ${Date.now()}`;
   const second = `${model} second`;
   const definition = (name: string, field: string) => ({
@@ -18,13 +27,15 @@ test('exports selected templates and explicitly opts in to updating an existing 
 
   await page.goto('/#/templates');
   await expect(page.getByText('Report templates', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Import templates', exact: true }).click();
+  await transferAction('Import templates');
   await load(bundle([definition(model, 'old_field')]));
   await expect(page.getByRole('checkbox', { name: /Add:/ })).toBeChecked();
   await page.getByRole('button', { name: 'Import selected (1)' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText('Added 1 and updated 0 template(s).');
-  await page.getByRole('button', { name: 'Export templates', exact: true }).click();
-  await page.getByRole('checkbox', { name: new RegExp(model) }).check();
+  await transferAction('Export templates');
+  const existingRow = page.getByTestId('template-row').filter({ hasText: model });
+  await expect(existingRow).toBeVisible();
+  await existingRow.getByRole('checkbox', { name: new RegExp(model) }).check();
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export selected (1)' }).click();
   const file = await downloading;
@@ -38,9 +49,9 @@ test('exports selected templates and explicitly opts in to updating an existing 
   expect(decoded.templates[0]).not.toHaveProperty('id');
   expect(decoded.templates[0].fields[0].name).toBe('old_field');
 
-  await page.getByRole('button', { name: /Back to templates/ }).click();
-  await page.getByRole('button', { name: 'Import templates', exact: true }).click();
+  await transferAction('Import templates');
   await load(bundle([definition(model, 'new_field'), definition(second, 'fresh_field')]));
+  await expect(page.getByRole('dialog', { name: 'Import templates' })).toBeVisible();
   const update = page.getByRole('checkbox', { name: /Update:/ });
   await expect(update).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Import selected (1)' })).toBeEnabled();

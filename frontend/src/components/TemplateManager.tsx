@@ -8,7 +8,7 @@ import { TemplateCompareScreen } from './TemplateCompare';
 import { REPORT_TYPE_LABEL } from '../labels';
 import type { TemplateRequest } from '../templateRequest';
 import { TemplateFormScreen } from './template/TemplateFormScreen';
-import { TemplateTransfer } from './TemplateTransfer';
+import { exportTemplateFile, TemplateImportDialog } from './TemplateTransfer';
 
 /**
  * The Templates tab: CRUD for report_templates rows, replacing "edit
@@ -27,8 +27,6 @@ type ManagerMode =
   | { kind: 'create' }
   | { kind: 'compare'; left: ReportTemplate | null }
   | { kind: 'aliases' }
-  | { kind: 'export' }
-  | { kind: 'import' }
   | { kind: 'copy'; template: ReportTemplate }
   | { kind: 'edit'; template: ReportTemplate };
 
@@ -44,6 +42,10 @@ export function TemplateManagerScreen({
   onRequestClose?: (saved?: ReportTemplate) => void;
 }) {
   const [transferResult, setTransferResult] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [templates, setTemplates] = useState<ReportTemplate[]>([]);
   const [usage, setUsage] = useState<Record<string, TemplateUsage>>({});
   const [loading, setLoading] = useState(true);
@@ -93,6 +95,31 @@ export function TemplateManagerScreen({
     }
   }
 
+  function startExport() {
+    setConfirmDeleteId(null);
+    setTransferResult('');
+    setExporting(true);
+  }
+
+  function finishExport() {
+    setPicked([]);
+    setExporting(false);
+  }
+
+  async function handleExport(ids: string[] | null) {
+    setExportBusy(true);
+    setError(null);
+    try {
+      await exportTemplateFile(ids);
+      setTransferResult('Template file downloaded.');
+      finishExport();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not export templates.');
+    } finally {
+      setExportBusy(false);
+    }
+  }
+
   const backToList = () => {
     setMode({ kind: 'list' });
     if (request) onRequestClose?.();
@@ -113,20 +140,6 @@ export function TemplateManagerScreen({
     );
   }
 
-  if (mode.kind === 'import' || mode.kind === 'export') {
-    return (
-      <TemplateTransfer
-        mode={mode.kind}
-        templates={templates}
-        typeNames={typeNames}
-        onClose={backToList}
-        onImported={({ created, updated }) => {
-          setTransferResult(`Added ${created} and updated ${updated} template(s).`);
-          savedAndBack();
-        }}
-      />
-    );
-  }
   if (mode.kind === 'compare') {
     return (
       <TemplateCompareScreen
@@ -167,13 +180,13 @@ export function TemplateManagerScreen({
               items={[
                 {
                   label: 'Compare templates',
-                  disabled: templates.length < 2,
+                  disabled: templates.length < 2 || exporting,
                   title: templates.length < 2 ? 'There need to be two templates to compare.' : undefined,
                   onSelect: () => setMode({ kind: 'compare', left: null }),
                 },
-                { label: 'Field aliases', onSelect: () => setMode({ kind: 'aliases' }) },
-                { label: 'Export templates', disabled: loading || loadFailed, onSelect: () => setMode({ kind: 'export' }) },
-                { label: 'Import templates', onSelect: () => setMode({ kind: 'import' }) },
+                { label: 'Field aliases', disabled: exporting, onSelect: () => setMode({ kind: 'aliases' }) },
+                { label: 'Export templates', disabled: loading || loadFailed || !templates.length || exporting, onSelect: startExport },
+                { label: 'Import templates', disabled: exporting, onSelect: () => setImportOpen(true) },
               ]}
             />
           ) : (
@@ -182,25 +195,48 @@ export function TemplateManagerScreen({
                 type="button"
                 className="btn small"
                 id="compare-templates"
-                disabled={templates.length < 2}
+                disabled={templates.length < 2 || exporting}
                 title={templates.length < 2 ? 'There need to be two templates to compare.' : undefined}
                 onClick={() => setMode({ kind: 'compare', left: null })}
               >
                 Compare templates
               </button>
-              <button type="button" className="btn small" id="field-aliases" onClick={() => setMode({ kind: 'aliases' })}>
+              <button type="button" className="btn small" id="field-aliases" disabled={exporting} onClick={() => setMode({ kind: 'aliases' })}>
                 Field aliases
               </button>
-              <button type="button" className="btn small" disabled={loading || loadFailed} onClick={() => setMode({ kind: 'export' })}>Export templates</button>
-              <button type="button" className="btn small" onClick={() => setMode({ kind: 'import' })}>Import templates</button>
+              <button type="button" className="btn small" disabled={loading || loadFailed || !templates.length || exporting} onClick={startExport}>Export templates</button>
+              <button type="button" className="btn small" disabled={exporting} onClick={() => setImportOpen(true)}>Import templates</button>
             </>
           )}
-          <button type="button" className="btn small primary" onClick={() => setMode({ kind: 'create' })}>
+          <button type="button" className="btn small primary" disabled={exporting} onClick={() => setMode({ kind: 'create' })}>
             + New template
           </button>
         </div>
       </div>
 
+      {importOpen && (
+        <TemplateImportDialog
+          typeNames={typeNames}
+          onClose={() => setImportOpen(false)}
+          onImported={({ created, updated }) => {
+            setImportOpen(false);
+            setTransferResult(`Added ${created} and updated ${updated} template(s).`);
+            reload();
+          }}
+        />
+      )}
+      {exporting && (
+        <div className="template-export-toolbar" aria-label="Template export selection">
+          <p>Choose templates below to download as JSON. Reports and PDFs are not included.</p>
+          <div className="section-title-actions">
+            <button type="button" className="btn small primary" disabled={exportBusy || !picked.length}
+              onClick={() => void handleExport(picked)}>Export selected ({picked.length})</button>
+            <button type="button" className="btn small" disabled={exportBusy}
+              onClick={() => void handleExport(null)}>Export all ({templates.length})</button>
+            <button type="button" className="btn small" disabled={exportBusy} onClick={finishExport}>Cancel</button>
+          </div>
+        </div>
+      )}
       {transferResult && <p role="status">{transferResult}</p>}
       {error && <LoadError message={error} onRetry={loadFailed ? reload : undefined} />}
 
@@ -223,7 +259,22 @@ export function TemplateManagerScreen({
           </div>
           {templates.map((tpl) => (
             <div className="template-row template-row-body" data-testid="template-row" key={tpl.id}>
-              <span data-label="Report type">{REPORT_TYPE_LABEL[tpl.report_type]}</span>
+              <span data-label="Report type">
+                {exporting ? (
+                  <label className="template-export-choice">
+                    <input type="checkbox"
+                      aria-label={`Select ${REPORT_TYPE_LABEL[tpl.report_type]} · ${tpl.model ?? '(any model)'} · ${typeNames[tpl.instrument_type] ?? tpl.instrument_type}`}
+                      disabled={exportBusy}
+                      checked={picked.includes(tpl.id)}
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setPicked((ids) => checked ? [...ids, tpl.id] : ids.filter((id) => id !== tpl.id));
+                      }}
+                    />
+                    {REPORT_TYPE_LABEL[tpl.report_type]}
+                  </label>
+                ) : REPORT_TYPE_LABEL[tpl.report_type]}
+              </span>
               <span data-label="Model">
                 {tpl.model ?? '(any model)'}
                 <small className="muted"> · {typeNames[tpl.instrument_type] ?? tpl.instrument_type}</small>
@@ -232,7 +283,7 @@ export function TemplateManagerScreen({
               <span className="template-usage" data-label="Reports">
                 {usage[tpl.id] ? `${usage[tpl.id].report_count} (${usage[tpl.id].finalized_count} finalized)` : '0'}
               </span>
-              <span className="template-row-actions">
+              <span className="template-row-actions" inert={exporting || undefined}>
                 <button type="button" className="btn small" onClick={() => setMode({ kind: 'edit', template: tpl })}>
                   Edit
                 </button>

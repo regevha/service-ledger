@@ -26,23 +26,24 @@ function download(bundle: Bundle) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function TemplateTransfer({
-  templates, mode, typeNames, onClose, onImported,
+export async function exportTemplateFile(ids: string[] | null) {
+  download(await transfer<Bundle>('export', { ids }));
+}
+
+export function TemplateImportDialog({
+  typeNames, onClose, onImported,
 }: {
-  templates: ReportTemplate[];
-  mode: 'export' | 'import';
   typeNames: Record<string, string>;
   onClose: () => void;
   onImported: (result: ImportResult) => void;
 }) {
-  const [picked, setPicked] = useState<string[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
   const [plan, setPlan] = useState<{ bundle: Bundle; preview: Preview } | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
 
   const label = (t: Definition | ReportTemplate) =>
     `${typeNames[t.instrument_type] ?? t.instrument_type} · ${REPORT_TYPE_LABEL[t.report_type]} · ${t.model ?? '(any model)'}`;
@@ -53,10 +54,6 @@ export function TemplateTransfer({
     try { await action(); } catch (e) {
       setError(e instanceof Error ? e.message : 'Template transfer failed.');
     } finally { setBusy(false); }
-  }
-
-  async function exportFile(ids: string[] | null) {
-    await run(async () => download(await transfer<Bundle>('export', { ids })));
   }
 
   async function readFile(file: File) {
@@ -82,85 +79,62 @@ export function TemplateTransfer({
   }
 
   return (
-    <section className="section">
-      <button type="button" className="btn small" disabled={busy} onClick={onClose}>← Back to templates</button>
-      <h2 ref={heading} tabIndex={-1}>{mode === 'export' ? 'Export templates' : 'Import templates'}</h2>
+    <dialog
+      className="template-import-dialog"
+      aria-labelledby="template-import-title"
+      ref={dialog}
+      onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
+    >
+      <div className="section-title-row">
+        <h2 className="section-title" id="template-import-title">Import templates</h2>
+        <button type="button" className="btn small" disabled={busy} onClick={onClose}>Close</button>
+      </div>
       {error && <p role="alert">{error}</p>}
-      {busy && <p role="status">Working…</p>}
-      {mode === 'export' ? (
+      {busy && <p role="status">Working.</p>}
+      <p>Choose a ServiceLedger JSON export to preview what will change. Nothing is saved until you confirm.</p>
+      <label>Template JSON file{' '}
+        <input type="file" accept=".json,application/json" disabled={busy} onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void readFile(file);
+        }} />
+      </label>
+      {name && <p>{name}</p>}
+      {plan && (
         <>
-          <p>Download a JSON file with template definitions only. Reports and PDFs are not included.</p>
+          <p>Existing templates match by instrument type, report type and model. Updates keep the existing template and its report links, but replace its field definitions.</p>
           <fieldset disabled={busy}>
-            <legend>Choose templates</legend>
-            {!templates.length && <p>No templates to export.</p>}
+            <legend>Review changes</legend>
+            {!plan.preview.rows.length && <p>The file contains no templates.</p>}
             <ul>
-              {templates.map((template) => (
-                <li key={template.id}>
-                  <label>
-                    <input type="checkbox" checked={picked.includes(template.id)}
-                      onChange={(event) => setPicked(event.target.checked
-                        ? [...picked, template.id] : picked.filter((id) => id !== template.id))} />
-                    {' '}{label(template)}
-                  </label>
-                </li>
-              ))}
+              {plan.preview.rows.map((row) => {
+                const template = plan.bundle.templates[row.index];
+                const kind = row.action === 'create' ? 'Add' : row.action === 'update' ? 'Update' : 'Unchanged';
+                return (
+                  <li key={row.index}>
+                    <label>
+                      <input type="checkbox" disabled={row.action === 'unchanged'}
+                        checked={selected.includes(row.index)}
+                        onChange={(event) => setSelected(event.target.checked
+                          ? [...selected, row.index] : selected.filter((i) => i !== row.index))} />
+                      {' '}{kind}: {label(template)}
+                    </label>
+                    {row.action === 'update' && (
+                      <details>
+                        <summary>Review field definitions ({row.before_fields?.length ?? 0} → {template.fields.length})</summary>
+                        <p>Current: {row.before_fields?.map((field) => field.name).join(', ')}</p>
+                        <p>Incoming: {template.fields.map((field) => field.name).join(', ')}</p>
+                      </details>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </fieldset>
-          <p>
-            <button type="button" className="btn primary" disabled={busy || !picked.length}
-              onClick={() => void exportFile(picked)}>Export selected ({picked.length})</button>{' '}
-            <button type="button" className="btn" disabled={busy || !templates.length}
-              onClick={() => void exportFile(null)}>Export all ({templates.length})</button>
-          </p>
-        </>
-      ) : (
-        <>
-          <p>Choose a ServiceLedger JSON export to preview what will change. Nothing is saved until you confirm.</p>
-          <label>Template JSON file{' '}
-            <input type="file" accept=".json,application/json" disabled={busy} onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (file) void readFile(file);
-            }} />
-          </label>
-          {name && <p>{name}</p>}
-          {plan && (
-            <>
-              <p>Existing templates match by instrument type, report type and model. Updates keep the existing template and its report links, but replace its field definitions.</p>
-              <fieldset disabled={busy}>
-                <legend>Review changes</legend>
-                {!plan.preview.rows.length && <p>The file contains no templates.</p>}
-                <ul>
-                  {plan.preview.rows.map((row) => {
-                    const template = plan.bundle.templates[row.index];
-                    const kind = row.action === 'create' ? 'Add' : row.action === 'update' ? 'Update' : 'Unchanged';
-                    return (
-                      <li key={row.index}>
-                        <label>
-                          <input type="checkbox" disabled={row.action === 'unchanged'}
-                            checked={selected.includes(row.index)}
-                            onChange={(event) => setSelected(event.target.checked
-                              ? [...selected, row.index] : selected.filter((i) => i !== row.index))} />
-                          {' '}{kind}: {label(template)}
-                        </label>
-                        {row.action === 'update' && (
-                          <details>
-                            <summary>Review field definitions ({row.before_fields?.length ?? 0} → {template.fields.length})</summary>
-                            <p>Current: {row.before_fields?.map((field) => field.name).join(', ')}</p>
-                            <p>Incoming: {template.fields.map((field) => field.name).join(', ')}</p>
-                          </details>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </fieldset>
-              <p><button type="button" className="btn primary" disabled={busy || !selected.length}
-                onClick={() => void apply()}>Import selected ({selected.length})</button></p>
-            </>
-          )}
+          <p><button type="button" className="btn primary" disabled={busy || !selected.length}
+            onClick={() => void apply()}>Import selected ({selected.length})</button></p>
         </>
       )}
-    </section>
+    </dialog>
   );
 }
