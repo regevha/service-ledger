@@ -1,0 +1,33 @@
+id: SL-125
+title: "Azure migration job runs without the attachment storage settings, so migration 0016 silently does nothing"
+owner: lead
+branch: SL-125-migrate-job-storage
+wave: T0
+depends_on: []
+migration: false
+files_touched:
+  - deploy/azure/deploy.sh
+  - deploy/azure/update.sh
+  - deploy/azure/RUNBOOK-0016.md
+  - docs/tasks/SL-125.yml
+acceptance: [SL-125]
+# Why: migration 0016 (relative_attachment_paths) reads ATTACHMENT_STORAGE_DIR and needs the /data mount.
+# deploy.sh created job-migrate-<name> with only DATABASE_URL, so 0016 used the container default, treated
+# every row as outside the storage root, changed nothing, and alembic stamped it done.
+#
+# Change:
+#   - deploy.sh: job-migrate-<name> is created from YAML with ATTACHMENT_STORAGE_DIR=/data/attachments and the
+#     Azure Files volume mounted at /data (volumes can only be set through YAML).
+#   - update.sh: before starting the migration it sends the whole migration container (image, command, args,
+#     env, mount, volume) to the existing job with `az containerapp job update --yaml`, so environments created
+#     earlier get the fix on their next release. Args are reset to "upgrade head".
+#   - RUNBOOK-0016.md: section 0 no longer a pending blocker; says to release only from a checkout with SL-125.
+#
+# Acceptance (testable):
+#   1. `bash -n` and shellcheck on deploy.sh and update.sh show no new finding.
+#   2. Dry run with a fake `az`: the generated YAML parses and contains the env var, mount and volume.
+#   3. NOT RUN (needs an Azure environment and the owner's approval of the spend): deploy.sh on a scratch name,
+#      then `az containerapp job show` shows ATTACHMENT_STORAGE_DIR and the /data mount; update.sh on an
+#      environment created before this change adds them; and `az containerapp job update --yaml` accepts the
+#      partial YAML as written.
+#   4. NOT COVERED: environments already migrated past 0016 with the old job (check attachments.file_path).
