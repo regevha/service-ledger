@@ -486,6 +486,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report-templates/transfer/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Template Bundle */
+        post: operations["export_template_bundle_report_templates_transfer_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-templates/transfer/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Template Bundle */
+        post: operations["preview_template_bundle_report_templates_transfer_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-templates/transfer/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Template Bundle */
+        post: operations["import_template_bundle_report_templates_transfer_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/report-templates/{template_id}": {
         parameters: {
             query?: never;
@@ -1506,6 +1557,11 @@ export interface components {
             /** Work Order Number */
             work_order_number?: string | null;
         };
+        /** ExportRequest */
+        ExportRequest: {
+            /** Ids */
+            ids?: string[] | null;
+        };
         /**
          * ExtractionJobKind
          * @description Which half of §4's pipeline this job runs. Not a spec-named column —
@@ -1738,6 +1794,40 @@ export interface components {
             count: number;
             /** Oldest Created At */
             oldest_created_at: string | null;
+        };
+        /** ImportPreview */
+        ImportPreview: {
+            /** Revision */
+            revision: string;
+            /** Rows */
+            rows: components["schemas"]["ImportRow"][];
+        };
+        /** ImportRequest */
+        ImportRequest: {
+            bundle: components["schemas"]["TemplateBundle"];
+            /** Revision */
+            revision: string;
+            /** Selected */
+            selected: number[];
+        };
+        /** ImportResult */
+        ImportResult: {
+            /** Created */
+            created: number;
+            /** Updated */
+            updated: number;
+        };
+        /** ImportRow */
+        ImportRow: {
+            /** Index */
+            index: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "update" | "unchanged";
+            /** Before Fields */
+            before_fields?: components["schemas"]["TemplateFieldIn"][] | null;
         };
         /** InstrumentCreate */
         InstrumentCreate: {
@@ -2868,6 +2958,21 @@ export interface components {
             /** Matched */
             matched: boolean;
         };
+        /** TemplateBundle */
+        TemplateBundle: {
+            /**
+             * Format
+             * @constant
+             */
+            format: "service-ledger-report-templates";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /** Templates */
+            templates: components["schemas"]["TemplateDefinition"][];
+        };
         /**
          * TemplateCompareOut
          * @description Two templates of one instrument type, their fields lined up. Read-only
@@ -2959,6 +3064,16 @@ export interface components {
              * Instrument Type
              * @default flow_cytometer
              */
+            instrument_type: string;
+            report_type: components["schemas"]["ReportType"];
+            /** Model */
+            model?: string | null;
+            /** Fields */
+            fields: components["schemas"]["TemplateFieldIn"][];
+        };
+        /** TemplateDefinition */
+        TemplateDefinition: {
+            /** Instrument Type */
             instrument_type: string;
             report_type: components["schemas"]["ReportType"];
             /** Model */
@@ -4254,6 +4369,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SampleScanOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_template_bundle_report_templates_transfer_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateBundle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_template_bundle_report_templates_transfer_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateBundle"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_template_bundle_report_templates_transfer_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
                 };
             };
             /** @description Validation Error */

@@ -8,6 +8,7 @@ import { TemplateCompareScreen } from './TemplateCompare';
 import { REPORT_TYPE_LABEL } from '../labels';
 import type { TemplateRequest } from '../templateRequest';
 import { TemplateFormScreen } from './template/TemplateFormScreen';
+import { TemplateTransfer } from './TemplateTransfer';
 
 /**
  * The Templates tab: CRUD for report_templates rows, replacing "edit
@@ -26,6 +27,8 @@ type ManagerMode =
   | { kind: 'create' }
   | { kind: 'compare'; left: ReportTemplate | null }
   | { kind: 'aliases' }
+  | { kind: 'export' }
+  | { kind: 'import' }
   | { kind: 'copy'; template: ReportTemplate }
   | { kind: 'edit'; template: ReportTemplate };
 
@@ -40,6 +43,7 @@ export function TemplateManagerScreen({
   /** The request is over: `saved` is the template that was created for it, absent when the form was cancelled. */
   onRequestClose?: (saved?: ReportTemplate) => void;
 }) {
+  const [transferResult, setTransferResult] = useState('');
   const [templates, setTemplates] = useState<ReportTemplate[]>([]);
   const [usage, setUsage] = useState<Record<string, TemplateUsage>>({});
   const [loading, setLoading] = useState(true);
@@ -108,6 +112,21 @@ export function TemplateManagerScreen({
       />
     );
   }
+
+  if (mode.kind === 'import' || mode.kind === 'export') {
+    return (
+      <TemplateTransfer
+        mode={mode.kind}
+        templates={templates}
+        typeNames={typeNames}
+        onClose={backToList}
+        onImported={({ created, updated }) => {
+          setTransferResult(`Added ${created} and updated ${updated} template(s).`);
+          savedAndBack();
+        }}
+      />
+    );
+  }
   if (mode.kind === 'compare') {
     return (
       <TemplateCompareScreen
@@ -153,6 +172,8 @@ export function TemplateManagerScreen({
                   onSelect: () => setMode({ kind: 'compare', left: null }),
                 },
                 { label: 'Field aliases', onSelect: () => setMode({ kind: 'aliases' }) },
+                { label: 'Export templates', disabled: loading || loadFailed, onSelect: () => setMode({ kind: 'export' }) },
+                { label: 'Import templates', onSelect: () => setMode({ kind: 'import' }) },
               ]}
             />
           ) : (
@@ -170,6 +191,8 @@ export function TemplateManagerScreen({
               <button type="button" className="btn small" id="field-aliases" onClick={() => setMode({ kind: 'aliases' })}>
                 Field aliases
               </button>
+              <button type="button" className="btn small" disabled={loading || loadFailed} onClick={() => setMode({ kind: 'export' })}>Export templates</button>
+              <button type="button" className="btn small" onClick={() => setMode({ kind: 'import' })}>Import templates</button>
             </>
           )}
           <button type="button" className="btn small primary" onClick={() => setMode({ kind: 'create' })}>
@@ -178,6 +201,7 @@ export function TemplateManagerScreen({
         </div>
       </div>
 
+      {transferResult && <p role="status">{transferResult}</p>}
       {error && <LoadError message={error} onRetry={loadFailed ? reload : undefined} />}
 
       {loading ? (
