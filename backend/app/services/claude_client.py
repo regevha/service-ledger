@@ -28,7 +28,7 @@ from anthropic import Anthropic
 
 from app.config import get_settings
 from app.debug_claude_log import record_call
-from app.services import prompt_gate
+from app.services import model_catalog, model_provider, prompt_gate
 from app.services.errors import LiveClaudeError
 
 settings = get_settings()
@@ -63,6 +63,10 @@ _client: Anthropic | None = None
 
 def get_client() -> Anthropic:
     global _client
+    if settings.model_provider is None:
+        raise LiveClaudeError("Choose a provider in Admin > Model provider before reading reports.")
+    if settings.model_provider == "codex":
+        return None  # type: ignore[return-value]  # handled by call_claude_tool
     if _client is None:
         _client = Anthropic(
             api_key=settings.anthropic_api_key,
@@ -116,10 +120,39 @@ def call_claude_tool(
     messages need — see classification.py/extraction.py for exactly which
     wording each call site uses.
     """
+    use_codex = client is None or (settings.local_model_provider_file is None and settings.use_local_codex)
+    try:
+        rule = model_provider.model_rule(
+            settings.local_model_provider_file, "codex" if use_codex else "claude", verb,
+        )
+    except (ValueError, OSError):
+        raise error_cls("Saved model settings could not be read. Check Admin > Model provider.") from None
+    if rule and not model_catalog.eligible_model(rule["model"]):
+        raise error_cls("The selected model is not eligible. Choose another in Admin > Model provider.")
+    if rule:
+        request_kwargs = {**request_kwargs, "model": rule["model"]}
+        if not use_codex and rule.get("effort"):
+            request_kwargs["output_config"] = {
+                **request_kwargs.get("output_config", {}), "effort": rule["effort"],
+            }
     if settings.view_prompts and not prompt_gate.approved_var.get():
         # Debug aid (VIEW_PROMPTS): stop here; the worker parks the job and the
         # person reads the prompt and presses Send or Cancel.
         raise prompt_gate.PromptApprovalNeeded(prompt_gate.build_preview(request_kwargs, verb))
+    if use_codex:
+        from app.services.codex_local import call_codex
+
+        try:
+            model = settings.codex_search_model if verb == "search" else settings.codex_document_model
+            if rule:
+                return call_codex(
+                    request_kwargs, timeout=settings.codex_timeout_seconds, model=rule["model"],
+                    effort=rule.get("effort"),
+                )
+            return call_codex(request_kwargs, timeout=settings.codex_timeout_seconds, model=model)
+        except Exception as e:
+            logger.warning("Local Codex failed during %s: %s", noun, type(e).__name__)
+            raise error_cls(f"Local Codex failed during {noun}: {e}") from e
     call_started = time.perf_counter()
     try:
         response = client.messages.create(**request_kwargs)

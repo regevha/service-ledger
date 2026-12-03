@@ -6,9 +6,10 @@ import { DateInput } from './DateInput';
 import { AccuracyScreen } from './AccuracyScreen';
 import { FieldAliasManagerScreen } from './FieldAliasManager';
 import { TranslationReviewSettings } from './TranslationReviewSettings';
+import { ModelProviderSettings } from './ModelProviderSettings';
 
-type Section = 'export' | 'aliases' | 'appearance' | 'accuracy' | 'translation-review';
-const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy', 'translation-review'];
+type Section = 'export' | 'aliases' | 'appearance' | 'accuracy' | 'translation-review' | 'model-provider';
+const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy', 'translation-review', 'model-provider'];
 
 /**
  * Admin: housekeeping that is not part of the daily flow. Data export (the CSV that used to sit on the
@@ -35,6 +36,9 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
         <button type="button" className={`admin-nav-item ${current === 'translation-review' ? 'active' : ''}`} aria-current={current === 'translation-review' ? 'page' : undefined} onClick={() => onSection('translation-review')}>
           Translation review
         </button>
+        <button type="button" className={current === 'model-provider' ? 'admin-nav-item active' : 'admin-nav-item'} aria-current={current === 'model-provider' ? 'page' : undefined} onClick={() => onSection('model-provider')}>
+          Model provider
+        </button>
       </nav>
       <div className="admin-body">
         {current === 'aliases' ? (
@@ -43,6 +47,8 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
           <Appearance />
         ) : current === 'translation-review' ? (
           <TranslationReviewSettings />
+        ) : current === 'model-provider' ? (
+          <ModelProviderSettings />
         ) : current === 'accuracy' ? (
           <AccuracyScreen />
         ) : (

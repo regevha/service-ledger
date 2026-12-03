@@ -156,7 +156,7 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
     # job must not use up the daily cap, which counts model jobs.
     layer_share = text_layer_hebrew_share(attachment)
     no_model = (
-        settings.use_live_claude
+        settings.model_calls_enabled
         and not include_pages
         and layer_share is not None
         and layer_share <= settings.hebrew_letter_threshold
@@ -191,7 +191,7 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
             included_pages=[],
             identifier_check={},
             notes=[],
-            reader="model" if settings.use_live_claude else "stub",
+            reader="model" if settings.model_calls_enabled else "stub",
         )
     else:
         original_text = ""
@@ -214,7 +214,8 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
             identifier_check=identifier_check(result.identifiers, result.translated_text, original_text),
             notes=result.notes,
             reader=result.reader,
-            model=settings.anthropic_model if result.reader == "model" else None,
+            model=(settings.codex_document_model if settings.model_provider == "codex" else settings.anthropic_model)
+            if result.reader == "model" else None,
         )
     db.add(row)
     job.status = models.ExtractionJobStatus.succeeded
@@ -439,7 +440,7 @@ def run_forever() -> None:
     logger.info(
         "ServiceLedger worker starting (poll interval %.1fs, live_claude=%s)",
         settings.worker_poll_interval_seconds,
-        settings.use_live_claude,
+        settings.model_calls_enabled,
     )
     if (warning := settings.stub_mode_warning):
         logger.warning(warning)
@@ -481,7 +482,7 @@ def run_once() -> int:
         logger.info(
             "ServiceLedger worker run starting (exits after %.0fs idle, live_claude=%s)",
             settings.worker_idle_exit_seconds,
-            settings.use_live_claude,
+            settings.model_calls_enabled,
         )
         _periodic_recovery()
         ran = 0

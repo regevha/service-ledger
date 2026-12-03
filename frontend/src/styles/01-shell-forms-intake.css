@@ -739,3 +739,41 @@ textarea {
   color: var(--text-muted);
   font-size: 0.9rem;
 }
+
+/* Model provider setup, scoped to the local Admin screen. */
+.provider-settings { max-width: 760px; }
+.provider-heading, .provider-row, .provider-row-heading, .provider-prompt {
+  display: flex; align-items: center; gap: var(--space-3);
+}
+.provider-heading, .provider-row, .provider-prompt { justify-content: space-between; }
+.provider-heading .admin-lead { margin-bottom: 0; }
+.provider-list { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.provider-row {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4); background: var(--surface);
+}
+.provider-row-heading { flex-wrap: wrap; gap: var(--space-2); }
+.provider-row-heading h2 { margin: 0; font: inherit; font-weight: 650; }
+.provider-row p { margin: 4px 0 0; color: var(--text-muted); }
+.provider-heading button, .provider-row button { flex-shrink: 0; }
+.provider-prompt { margin: var(--space-3) var(--space-4) 0; flex-wrap: wrap; }
+.provider-settings .status-pill { white-space: normal; }
+@media (max-width: 520px) {
+  .provider-heading, .provider-row { align-items: stretch; flex-direction: column; }
+  .provider-settings button, .provider-prompt button { min-height: 44px; }
+}
+.provider-save { margin-top: var(--space-4); } .provider-row input[type="radio"] { width: 22px; height: 22px; flex-shrink: 0; } @media (max-width: 520px) { .provider-row { flex-direction: row; align-items: center; } .provider-save .btn { width: 100%; } }
+.provider-task-settings { margin-top: var(--space-4); }
+.provider-task-settings fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+  margin-block: var(--space-3);
+}
+.provider-task-settings label { display: grid; gap: var(--space-1); min-width: 0; }
+.provider-task-settings select { width: 100%; min-height: 44px; }
+@media (max-width: 520px) {
+  .provider-task-settings fieldset { grid-template-columns: minmax(0, 1fr); }
+  .provider-task-settings .btn { width: 100%; }
+}

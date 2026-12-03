@@ -155,6 +155,26 @@ class Settings(BaseSettings):
     view_prompts: bool = False
 
     use_live_claude: bool = False
+    # Local development only: route live model calls through the signed-in Codex CLI.
+    use_local_codex: bool = False
+    # Set to one absolute, private path shared by the local API and worker to enable the picker.
+    local_model_provider_file: Path | None = None
+
+    @property
+    def model_provider(self) -> Literal["codex", "claude"] | None:
+        if self.local_model_provider_file is not None:
+            from app.services.model_provider import saved_provider
+
+            return saved_provider(self.local_model_provider_file)
+        return "codex" if self.use_local_codex else "claude"
+
+    @property
+    def model_calls_enabled(self) -> bool:
+        return self.use_live_claude or self.local_model_provider_file is not None
+
+    codex_timeout_seconds: float = 300.0
+    codex_document_model: str = "gpt-6.1-terra"
+    codex_search_model: str = "gpt-6-luna"
     # Stub mode only (ignored when use_live_claude is true). On (the default):
     # extraction reads the PDF's own text (services/text_extraction.py) and
     # leaves what it cannot read empty at confidence 0; a document with no text
@@ -216,7 +236,7 @@ class Settings(BaseSettings):
     def stub_mode_warning(self) -> str | None:
         """Said at startup by the API and the worker when no real model is used, so
         stand-in values are not mistaken for a reading of the document."""
-        if self.use_live_claude:
+        if self.model_calls_enabled:
             return None
         if self.stub_extract_from_text:
             extraction = (
