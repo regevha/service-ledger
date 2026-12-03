@@ -110,7 +110,7 @@ def _preview(
         if (key := (row.instrument_type, row.report_type, row.model)) in wanted
     }
     rows = []
-    snapshot = []
+    snapshot: list[list[str | dict[str, object]] | None] = []
     for index, template in enumerate(bundle.templates):
         row = existing.get(keys[index])
         if row is None:
@@ -118,7 +118,7 @@ def _preview(
             snapshot.append(None)
         else:
             stored = _definition(row)
-            action = "unchanged" if _fields(stored) == _fields(template) else "update"
+            action: Literal["unchanged", "update"] = "unchanged" if _fields(stored) == _fields(template) else "update"
             rows.append(ImportRow(index=index, action=action, before_fields=stored.fields))
             snapshot.append([str(row.id), stored.model_dump(mode="json")])
     combined = [bundle.model_dump(mode="json"), snapshot]
