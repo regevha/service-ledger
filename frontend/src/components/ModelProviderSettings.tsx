@@ -65,6 +65,7 @@ export function ModelProviderSettings() {
   }
   useEffect(() => { void refresh(); }, []);
 
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [choice, setChoice] = useState<Provider | null>(null);
 
   async function choose(provider: Provider) {
@@ -96,7 +97,7 @@ export function ModelProviderSettings() {
           <h1 className="admin-title">Model provider</h1>
           <p className="admin-lead">Choose where ServiceLedger sends reports for reading. It never switches providers automatically.</p>
         </div>
-        {status?.enabled !== false && <button type="button" className="btn" disabled={busy} onClick={() => void refresh()}>{busy ? 'Checking…' : 'Refresh status'}</button>}
+        {status?.enabled !== false && <button type="button" className="btn" disabled={busy} onClick={() => { void refresh(); setRefreshVersion((n) => n + 1); }}>{busy ? 'Checking…' : 'Refresh status'}</button>}
       </div>
       {error && <p className="banner banner-warn" role="alert">{error}</p>}
       {!status && !error && <p role="status">Checking provider status…</p>}
@@ -124,6 +125,100 @@ export function ModelProviderSettings() {
           disabled={busy || !choice || choice === status.selected || !options.some((option) => option.id === choice && option.available)}
           onClick={() => { if (choice) void choose(choice); }}>Save provider</button>
       </div>}
+      {status?.enabled && status.selected && <TaskModelSettings key={status.selected} provider={status.selected} refreshVersion={refreshVersion} />}
     </section>
   );
+}
+
+type Task = 'document' | 'search';
+type Rule = { model: string; effort: string | null };
+type Rules = Record<Task, Rule | null>;
+type ModelOption = { id: string; name: string; image: boolean; efforts: string[] };
+type Catalog = { models: ModelOption[] | null; rules: Rules; defaults: Record<Task, string> };
+
+function TaskModelSettings({ provider, refreshVersion }: { provider: Provider; refreshVersion: number }) {
+  const path = PATH + '/' + provider + '/models';
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [rules, setRules] = useState<Rules | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    void apiFetch<Catalog>(path).then((result) => {
+      if (active) {
+        setCatalog(result);
+        setRules(result.rules);
+      }
+    }).catch(() => { if (active) setError('Could not load the model list. Refresh to try again.'); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [path, refreshVersion]);
+
+  async function save() {
+    if (!rules) return;
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      const result = await apiFetch<Catalog>(path, { method: 'PUT', body: JSON.stringify(rules) });
+      setCatalog(result);
+      setRules(result.rules);
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save models.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="provider-task-settings" aria-label="Models by task" aria-busy={busy}>
+    <h2>Models by task</h2>
+    <p>Choose separate models for reading reports and AI search. Speed stays Standard.</p>
+    {error && <p role="alert">{error}</p>}
+    {busy && !catalog && <p role="status">Loading models…</p>}
+    {catalog?.models === null && <p role="status">The provider’s model list is unavailable. Saved choices are unchanged.</p>}
+    {catalog && rules && (['document', 'search'] as const).map((task) => {
+      const models = (catalog.models ?? []).filter((model) => task === 'search' || model.image);
+      const rule = rules[task];
+      const selected = models.find((model) => model.id === rule?.model);
+      const unavailable = !!rule && catalog.models !== null && (!selected || (rule.effort !== null && !selected.efforts.includes(rule.effort)));
+      const label = task === 'document' ? 'Read reports' : 'AI search';
+      return <fieldset key={task} disabled={busy || catalog.models === null}>
+        <legend>{label}</legend>
+        <label>
+          Model
+          <select aria-label={label + ' model'} value={rule?.model ?? ''} onChange={(event) => {
+            const model = event.target.value;
+            setSaved(false);
+            setRules({ ...rules, [task]: model ? { model, effort: null } : null });
+          }}>
+            <option value="">Use server default ({catalog.defaults[task]})</option>
+            {rule && !selected && <option value={rule.model} disabled>{rule.model} (not listed)</option>}
+            {models.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+          </select>
+        </label>
+        {selected && selected.efforts.length > 0 && <label>
+          Reasoning
+          <select aria-label={label + ' reasoning'} value={rule?.effort ?? ''} onChange={(event) => {
+            setSaved(false);
+            setRules({ ...rules, [task]: { model: selected.id, effort: event.target.value || null } });
+          }}>
+            <option value="">Model default</option>
+            {rule?.effort && !selected.efforts.includes(rule.effort) && <option disabled value={rule.effort}>{rule.effort} (not supported)</option>}
+            {selected.efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+          </select>
+        </label>}
+        {unavailable && <p role="alert">This saved choice is not in the current catalog. Choose a replacement or use the server default.</p>}
+      </fieldset>;
+    })}
+    {catalog && rules && <button className="btn primary" type="button"
+      disabled={busy || catalog.models === null || JSON.stringify(rules) === JSON.stringify(catalog.rules)}
+      onClick={() => void save()}>Save model settings</button>}
+    {saved && <p role="status">Model settings saved.</p>}
+  </section>;
 }

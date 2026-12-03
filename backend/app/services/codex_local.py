@@ -50,7 +50,10 @@ def _images(block: dict, folder: Path, start: int) -> list[Path]:
     return paths
 
 
-def call_codex(request: dict[str, Any], *, timeout: float, model: str | None = None) -> Any:
+def call_codex(
+    request: dict[str, Any], *, timeout: float, model: str | None = None,
+    effort: str | None = "low",
+) -> Any:
     tool = request["tools"][0]
     schema = tool["input_schema"]
     texts: list[str] = []
@@ -90,8 +93,9 @@ def call_codex(request: dict[str, Any], *, timeout: float, model: str | None = N
         command = ["codex", "exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
                    "--sandbox", "read-only", "--cd", str(folder), "--output-schema", str(schema_file),
                    "--output-last-message", str(output_file)]
-        command.extend(["-c", 'model_reasoning_effort="low"', "--disable", "fast_mode",
-                        "--disable", "ultrafast_mode", "--disable", "shell_tool"])
+        command.extend(["--disable", "fast_mode", "--disable", "ultrafast_mode", "--disable", "shell_tool"])
+        if effort is not None:
+            command.extend(["-c", "model_reasoning_effort=" + json.dumps(effort)])
         if model:
             command.extend(["--model", model])
         if images:

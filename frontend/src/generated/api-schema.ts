@@ -1237,6 +1237,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/model-provider/{provider}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Available Models */
+        get: operations["available_models_admin_model_provider__provider__models_get"];
+        /** Choose Models */
+        put: operations["choose_models_admin_model_provider__provider__models_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/fleet": {
         parameters: {
             query?: never;
@@ -1478,6 +1496,16 @@ export interface components {
         Body_upload_attachment_reports__report_id__attachments_post: {
             /** File */
             file: string;
+        };
+        /** Catalog */
+        Catalog: {
+            /** Models */
+            models: components["schemas"]["ModelOption"][] | null;
+            rules: components["schemas"]["ModelRules"];
+            /** Defaults */
+            defaults: {
+                [key: string]: string;
+            };
         };
         /** Choice */
         Choice: {
@@ -2125,6 +2153,17 @@ export interface components {
             /** Repeat */
             repeat: boolean;
         };
+        /** ModelOption */
+        ModelOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Image */
+            image: boolean;
+            /** Efforts */
+            efforts: string[];
+        };
         /**
          * ModelReliabilityOut
          * @description How a model holds up, from its instruments' finalized repair reports.
@@ -2158,6 +2197,18 @@ export interface components {
             fault_categories: components["schemas"]["ModelFaultCategoryOut"][];
             /** Parts */
             parts: components["schemas"]["PartUsageOut"][];
+        };
+        /** ModelRule */
+        ModelRule: {
+            /** Model */
+            model: string;
+            /** Effort */
+            effort?: string | null;
+        };
+        /** ModelRules */
+        ModelRules: {
+            document?: components["schemas"]["ModelRule"] | null;
+            search?: components["schemas"]["ModelRule"] | null;
         };
         /**
          * ModelTrendOut
@@ -5616,6 +5667,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    available_models_admin_model_provider__provider__models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "codex" | "claude";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_models_admin_model_provider__provider__models_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "codex" | "claude";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelRules"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
                 };
             };
             /** @description Validation Error */
