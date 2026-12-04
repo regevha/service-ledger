@@ -6,6 +6,7 @@ wave: T0
 depends_on: []
 migration: false
 files_touched:
+  - backend/requirements.txt
   - docs/tasks/SL-128.yml
   - frontend/src/App.tsx
   - frontend/src/batchRun.ts
