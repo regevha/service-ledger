@@ -1,26 +1,24 @@
 import { useRef, useState } from 'react';
-import { ACCEPTED_TYPES, chooseIntakeRoute, dropProblem } from '../../uploadFiles';
+import { ACCEPTED_TYPES, dropProblem, type IntakeChoice } from '../../uploadFiles';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 export function IntakeScreen({
-  technicianName,
-  setTechnicianName,
   files,
   setFiles,
   onStart,
-  onOpenBatch,
-  onBatchFiles,
+  onSelectFiles,
+  queueHostRef,
+  queueHasItems,
 }: {
-  technicianName: string;
-  setTechnicianName: (v: string) => void;
   files: File[];
   setFiles: (f: File[]) => void;
   onStart: () => void;
-  onOpenBatch?: () => void;
-  /** Two or more PDFs were chosen or dropped: hand them to the batch screen. */
-  onBatchFiles?: (files: File[]) => void;
+  onSelectFiles: (files: File[]) => IntakeChoice;
+  queueHostRef: (host: HTMLDivElement | null) => void;
+  queueHasItems: boolean;
 }) {
   const file = files[0] ?? null;
+  const compactPicker = queueHasItems && !file;
   const chosenLabel = files.length > 1 ? `${files.length} photos — one report` : file?.name;
   const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
@@ -36,22 +34,28 @@ export function IntakeScreen({
     setDropError(problem);
     if (!problem) setFiles(next);
   };
+  const select = (picked: File[]) => {
+    const result = onSelectFiles(picked);
+    setDropError(result.kind === 'problem' ? (file ? result.message + ' Keeping ' + chosenLabel + '.' : result.message) : null);
+    if (result.kind === 'single') setFiles(picked);
+    if (result.kind === 'batch') setFiles([]);
+  };
   const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
 
   return (
-    <div className="section">
+    <div className={compactPicker ? "section intake-queue-layout" : "section"}>
       <div className="intake-head">
-        <h2 className="intake-heading">Add a service report</h2>
+        <h2 className="intake-heading">{compactPicker ? "Upload queue" : "Add service reports"}</h2>
         {/* The button sits at the top on every screen size, so it is in view without scrolling.
             It stays disabled until a file is chosen. */}
-        <button className="btn primary intake-head-cta" disabled={!file} onClick={onStart}>
+        {(!queueHasItems || file) && <button className="btn primary intake-head-cta" disabled={!file} onClick={onStart}>
           Upload &amp; classify
-        </button>
+        </button>}
       </div>
 
       <label
         data-testid="intake-dropzone"
-        className={`dropzone${dragging ? ' dragging' : ''}`}
+        className={`dropzone${compactPicker ? ' dropzone-compact' : ''}${dragging ? ' dragging' : ''}`}
         onDragEnter={(e) => {
           if (!hasFiles(e)) return;
           e.preventDefault();
@@ -71,24 +75,15 @@ export function IntakeScreen({
           if (!hasFiles(e)) return;
           e.preventDefault();
           setDragging(false);
-          const files = Array.from(e.dataTransfer.files);
-          const route = onBatchFiles ? chooseIntakeRoute(files) : null;
-          if (onBatchFiles && route?.kind === 'batch') {
-            setDropError(null);
-            onBatchFiles(files);
-            return;
-          }
-          const problem = route ? (route.kind === 'problem' ? route.message : null) : dropProblem(files);
-          // A refused drop leaves the file already chosen in place; say so, so it is not a surprise.
-          setDropError(problem && file ? `${problem} Keeping ${chosenLabel}.` : problem);
-          if (!problem) setFiles(files);
+          select(Array.from(e.dataTransfer.files));
         }}
       >
-        <div className="icon">📄</div>
+        {!compactPicker &&         <div className="icon">📄</div>}
         <div className="primary">
-          {dragging ? 'Drop the file here' : file ? chosenLabel : phone ? 'Take a photo or choose a file' : 'Click to choose a scan or PDF, or drop it here'}
+          {dragging ? 'Drop files here' : compactPicker ? 'Add files' : file ? chosenLabel : phone ? 'Take a photo or choose files' : 'Choose or drop service reports'}
         </div>
-        {onBatchFiles && !dragging && !file && <div className="secondary">Several PDFs? Each becomes its own report.</div>}
+        {compactPicker && !dragging && <div className="secondary dropzone-batch-hint">Drop or choose files to start reading.</div>}
+        {!compactPicker && !dragging && !file && <div className="secondary">Several PDFs start reading immediately, one report per PDF. Choose photos of one report together.</div>}
         <input
           type="file"
           multiple
@@ -96,7 +91,7 @@ export function IntakeScreen({
           accept={ACCEPTED_TYPES.join(',')}
           // Visually hidden, not display:none, so the keyboard can reach it (Enter or Space opens the picker).
           className="sr-only"
-          aria-label="Choose a scan or PDF"
+          aria-label={compactPicker ? "Add more service report files" : "Choose service report files"}
           ref={browseRef}
           onChange={(e) => {
             setDropError(null);
@@ -107,22 +102,12 @@ export function IntakeScreen({
               e.target.value = '';
               return;
             }
-            const route = onBatchFiles && picked.length > 1 ? chooseIntakeRoute(picked) : null;
-            if (onBatchFiles && route?.kind === 'batch') {
-              onBatchFiles(picked);
-              e.target.value = '';
-              return;
-            }
-            const problem = route ? (route.kind === 'problem' ? route.message : null) : picked.length > 1 ? dropProblem(picked) : null;
-            if (problem) {
-              setDropError(problem);
-              return;
-            }
-            setFiles(picked);
+            if (picked.length > 0) select(picked);
+            e.target.value = '';
           }}
         />
       </label>
-      {phone && (
+      {phone && !compactPicker && (
         <div className="phone-pick" data-testid="intake-phone-pick">
           <button
             type="button"
@@ -154,47 +139,24 @@ export function IntakeScreen({
         </div>
       )}
 
-      <div className="intake-name">
-        <label htmlFor="intake-name">
-          Your name <span className="intake-name-optional">(optional)</span>
-        </label>
-        <input
-          id="intake-name"
-          type="text"
-          className="text-input"
-          placeholder="Your name (optional)"
-          value={technicianName}
-          onChange={(e) => setTechnicianName(e.target.value)}
-        />
-      </div>
-
-      <div className="intake-info">
-        <p className="intake-subheading">Upload the scan or photos. We read the instrument and visit type, then you check the details.</p>
-        {onOpenBatch && (
-          <p className="intake-batch-link">
-            Have a pile of PDFs? Drop them all here, or{' '}
-            <button type="button" className="link-button" data-testid="open-batch" onClick={onOpenBatch}>
-              open the several-files screen
-            </button>
-            .
-          </p>
-        )}
-        <p className="hint-text">Scanned or printed service forms, as a PDF, an HTML file or a PNG, JPEG, GIF or WebP image — one PDF, or several photos of the pages, per report (several PDFs: each becomes its own report); any instrument, any report type</p>
+      <div className="intake-queue-content" ref={queueHostRef} />
+      {!queueHasItems && <div className="intake-info">
+        <p className="hint-text">Accepted files: PDF, HTML (one at a time), PNG, JPEG, GIF, and WebP.</p>
         <aside className="next-card" data-testid="intake-next-card" aria-label="What happens next">
           <div className="next-card-title">What happens next</div>
           <ol>
             <li>
-              <strong>We read the form.</strong> Usually 10–60 seconds.
+              <strong>We read the document.</strong>
             </li>
             <li>
-              <strong>You confirm the instrument and report type.</strong> Only what we are unsure about is outlined.
+              <strong>Confirm the instrument and report type.</strong>
             </li>
             <li>
-              <strong>You check the fields</strong> against the scan, then finalize.
+              <strong>Review the extracted details</strong> against the original, then finalize.
             </li>
           </ol>
         </aside>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -19,7 +19,8 @@ test('Home shows waiting reports and opens the new-report screen', async ({ page
   // Wait for Home itself first: if the move away from the review screen is held up (for example by a
   // leave-this-screen question), the failure then says so instead of a 60 s wait for the button.
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 10_000 });
-  await page.getByTestId('home-new-report').click();
+  await expect(page.getByTestId('home-new-report')).toHaveCount(0);
+  await page.getByTestId('tab-new').click();
   await expect(page.getByTestId('tab-new')).toHaveAttribute('aria-current', 'page');
 });
 
@@ -62,7 +63,7 @@ test('a plain-words request on Home opens Reports with those filters', async ({ 
   await expect(page.getByTestId('report-row')).toHaveCount(1);
 });
 
-test('files dropped anywhere on Home open the several-files screen with them', async ({ page }) => {
+test('files dropped anywhere on Home open the inline upload queue', async ({ page }) => {
   await page.goto('/#/home');
   const dt = await page.evaluateHandle(() => {
     const d = new DataTransfer();
@@ -74,7 +75,7 @@ test('files dropped anywhere on Home open the several-files screen with them', a
   await expect(page.getByTestId('home-drop')).toHaveClass(/dragging/);
   await page.dispatchEvent('body', 'drop', { dataTransfer: dt });
 
-  await expect(page).toHaveURL(/#\/batch/);
+  await expect(page).toHaveURL(/#\/new$/);
   await expect(page.getByText('dropped-one.pdf')).toBeVisible();
   await expect(page.getByText('dropped-two.pdf')).toBeVisible();
 });
@@ -82,8 +83,9 @@ test('files dropped anywhere on Home open the several-files screen with them', a
 test('files chosen with the Choose files button go the same way', async ({ page }) => {
   await page.goto('/#/home');
   await page.getByTestId('home-file-input').setInputFiles({ name: 'picked.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 c') });
-  await expect(page).toHaveURL(/#\/batch/);
+  await expect(page).toHaveURL(/#\/new$/);
   await expect(page.getByText('picked.pdf')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeEnabled();
 });
 
 test('the app opens on Home, and the name in the top bar leads back to it', async ({ page }) => {

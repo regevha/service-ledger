@@ -33,7 +33,7 @@ type Tab = { id: Exclude<TabTarget, 'more'>; label: string; icon?: IconName; wid
 // In row order. On a phone only the tabs without `wideOnly` show, plus the phone's own More tab.
 const TABS: Tab[] = [
   { id: 'home', label: 'Home', icon: 'home', wideOnly: true, isActive: (v) => v === 'home' },
-  { id: 'new', label: 'New report', icon: 'new', wideOnly: false, isActive: (v) => v === 'new' || v === 'batch' },
+  { id: 'new', label: 'New report', icon: 'new', wideOnly: false, isActive: (v) => v === 'new' },
   { id: 'reports', label: 'Reports', icon: 'reports', wideOnly: false, isActive: (v) => v === 'reports' },
   { id: 'analytics', label: 'Analytics', icon: 'analytics', wideOnly: false, isActive: (v) => v === 'analytics' },
   { id: 'templates', label: 'Templates', icon: 'templates', wideOnly: true, isActive: (v) => v === 'templates' },

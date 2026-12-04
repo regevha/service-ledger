@@ -1,3 +1,4 @@
+import { waitForCreatedReport } from './created-report';
 import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import path from 'node:path';
@@ -14,12 +15,11 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')
 // saved with any correction. Before this, nothing in the UI ever set it, so
 // every report created in the app was invisible to the Reports date filters.
 test('the extracted service date is shown on review, can be corrected, and is saved', async ({ page }) => {
-  const technician = `E2E Service Date ${Date.now()}`;
 
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', technician);
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
 
   // The stub classifier picks from the whole fleet, which other specs add
@@ -51,7 +51,7 @@ test('the extracted service date is shown on review, can be corrected, and is sa
   await page.getByTestId('tab-reports').click();
   await page.locator('input[aria-label="From date"]').fill('2025-03-14');
   await page.locator('input[aria-label="To date"]').fill('2025-03-14');
-  const row = page.getByTestId('report-row').filter({ hasText: technician });
+  const row = page.locator(`[data-testid=report-row][data-report-id='${await created}']`);
   await expect(row).toBeVisible();
   await expect(row).toContainText('2025-03-14');
 });

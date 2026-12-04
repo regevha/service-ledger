@@ -1,3 +1,4 @@
+import { waitForCreatedReport } from './created-report';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
@@ -13,14 +14,15 @@ import { finalizeFromReview } from './finalize-helper';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
-async function finalizeOne(page: import('@playwright/test').Page, technician: string) {
+async function finalizeOne(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
-  await page.fill('input[placeholder="Your name (optional)"]', technician);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
   await finalizeFromReview(page);
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
+  return created;
 }
 
 test.describe('address bar', () => {
@@ -45,10 +47,9 @@ test.describe('address bar', () => {
   });
 
   test('an open report has its own address; Refresh keeps it open and Back returns to the list', async ({ page }) => {
-    const marker = `E2E-Nav-${Date.now()}`;
-    await finalizeOne(page, marker);
+    const reportId = await finalizeOne(page);
     await page.getByTestId('tab-reports').click();
-    await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
+    await page.click(`[data-testid="report-row"][data-report-id="${reportId}"]`);
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
     await expect(page).toHaveURL(/#\/reports\/[0-9a-f-]{36}$/);
 
@@ -132,8 +133,7 @@ test.describe('intake flow', () => {
   });
 
   test('the success screen says where to go next: no internal id, ISO date, all steps done', async ({ page }) => {
-    const marker = `E2E-Done-${Date.now()}`;
-    await finalizeOne(page, marker);
+    await finalizeOne(page);
     const panel = page.getByTestId('intake-success');
     await expect(panel.locator('code')).toHaveCount(0);
     await expect(panel).not.toContainText(/[0-9a-f]{8}\b.*finalized/);
@@ -148,7 +148,7 @@ test.describe('intake flow', () => {
   });
 
   test('"View instrument" opens the instrument the report belongs to', async ({ page }) => {
-    await finalizeOne(page, `E2E-DoneInstr-${Date.now()}`);
+    await finalizeOne(page);
     await page.getByTestId('intake-view-instrument').click();
     await expect(page.locator('.back-link')).toBeVisible({ timeout: TIMEOUT.ui });
     await expect(page).toHaveURL(/#\/reports\/instrument\/[0-9a-f-]{36}$/);

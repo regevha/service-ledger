@@ -1,4 +1,5 @@
-import { useEffect, useReducer, useState } from 'react';
+import type { IntakeChoice } from '../uploadFiles';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { PromptReview } from './PromptReview';
 import { attachmentFileUrl, reportPdfUrl, type Instrument, type ReportTemplate } from '../api';
 import { REPORT_TYPE_LABEL } from '../labels';
@@ -49,8 +50,12 @@ export function IntakeFlow({
   onCancel,
   onInstrumentAdded,
   onCreateTemplate,
-  onOpenBatch,
-  onBatchFiles,
+  onSelectFiles,
+  queueHostRef,
+  queueHasItems,
+  initialFiles,
+  manualFileName,
+  onManualFinalized,
   templateCreated,
 }: {
   instruments: Instrument[];
@@ -68,10 +73,13 @@ export function IntakeFlow({
   onInstrumentAdded?: () => Promise<void> | void;
   /** Ask the Templates tab for a template for this model and report type (prefilled, with the closest one as the start). */
   onCreateTemplate?: (request: TemplateRequest) => void;
-  /** Opens the several-files screen; without it the intake screen shows no link to it. */
-  onOpenBatch?: () => void;
-  /** Two or more PDFs were chosen or dropped on the intake screen: open the several-files screen with them. */
-  onBatchFiles?: (files: File[]) => void;
+  onSelectFiles: (files: File[]) => IntakeChoice;
+  queueHostRef: (host: HTMLDivElement | null) => void;
+  queueHasItems: boolean;
+  /** A single PDF handed off from Home, used only to preselect on mount. */
+  initialFiles?: File[];
+  manualFileName?: string;
+  onManualFinalized?: (id: string) => void;
   /** Set when a template was just saved for a request made here; `nonce` changes on every save. */
   templateCreated?: { template: ReportTemplate; nonce: number } | null;
 }) {
@@ -89,8 +97,7 @@ export function IntakeFlow({
   } = useIntakeJobs();
   const promptReview = usePromptReview();
 
-  const [technicianName, setTechnicianName] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
   const file = files[0] ?? null;
 
   const {
@@ -105,6 +112,13 @@ export function IntakeFlow({
     failPhase: (...args) => steps.failPhase(...args),
     runClassification: (...args) => steps.runClassification(...args),
   });
+  const manuallyFinalized = useRef<string | null>(null);
+  useEffect(() => {
+    if (manualFileName && phase.name === 'done' && report?.status === 'finalized' && report.id !== manuallyFinalized.current) {
+      manuallyFinalized.current = report.id;
+      onManualFinalized?.(report.id);
+    }
+  }, [manualFileName, phase.name, report, onManualFinalized]);
   const dirty = phase.name === 'review' && savedSnapshot !== null && reviewSnapshot(fields, reportDate) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
   const confirmLeave = useConfirmLeave();
@@ -119,6 +133,7 @@ export function IntakeFlow({
 
   // Back to the upload screen with the name kept and no file chosen.
   function chooseAnotherFile() {
+    if (manualFileName && onCancel) { onCancel(); return; }
     draftIdRef.current = null;
     dispatchPhase({ type: 'reset' });
     setFiles([]);
@@ -128,7 +143,6 @@ export function IntakeFlow({
   function resetToIntake() {
     dispatchPhase({ type: 'reset' });
     submittedJobs.current.clear();
-    setTechnicianName('');
     setFiles([]);
     resetReview();
     setTranslation(null);
@@ -137,7 +151,7 @@ export function IntakeFlow({
   }
 
   const steps = useIntakeSteps({
-    phase, dispatchPhase, confirmLeave, files, technicianName, instruments,
+    phase, dispatchPhase, confirmLeave, files, technicianName: '', instruments,
     classificationConfidenceThreshold, pickInstrumentId, pickReportType, setPickInstrumentId, setPickReportType,
     setSerialNotice, setUnitChosen, noteDuplicates, chooseAnotherFile, requestTemplate, resetToIntake,
     onCancel, onCreateTemplate, onInstrumentAdded,
@@ -189,7 +203,7 @@ export function IntakeFlow({
 
   return (
     <>
-      <StepBar phase={phase} />
+      {!(phase.name === 'intake' && queueHasItems && !file && !manualFileName) && <StepBar phase={phase} />}
 
       {promptReview && (
         <PromptReview
@@ -201,15 +215,24 @@ export function IntakeFlow({
 
       {instrumentsError && <div className="banner banner-warn">{instrumentsError}</div>}
 
-      {phase.name === 'intake' && (
+      {phase.name === 'intake' && manualFileName && (
+        <section className="section" aria-label="Manual upload review">
+          <h2>Review file manually</h2>
+          <p style={{ overflowWrap: 'anywhere' }}>{manualFileName}</p>
+          <div className="cta-row">
+            <button type="button" className="btn" onClick={onCancel}>Back to upload queue</button>
+            <button type="button" className="btn primary" onClick={() => void handleStart()}>Read this file</button>
+          </div>
+        </section>
+      )}
+      {phase.name === 'intake' && !manualFileName && (
         <IntakeScreen
-          technicianName={technicianName}
-          setTechnicianName={setTechnicianName}
           files={files}
           setFiles={setFiles}
           onStart={() => void handleStart()}
-          onOpenBatch={onOpenBatch}
-          onBatchFiles={onBatchFiles}
+          onSelectFiles={onSelectFiles}
+          queueHostRef={queueHostRef}
+          queueHasItems={queueHasItems}
         />
       )}
 
@@ -322,7 +345,7 @@ export function IntakeFlow({
         </div>
       )}
 
-      {phase.name === 'done' && report && <DoneScreen report={report} instrumentLabel={reviewInstrument ? `${reviewInstrument.model} · ${reviewInstrument.serial_number}` : undefined} typeLabel={template ? REPORT_TYPE_LABEL[template.report_type] : undefined} onReset={resetToIntake} onOpenReport={onOpenReport} onViewInstrument={onViewInstrument} />}
+      {phase.name === 'done' && report && <DoneScreen report={report} instrumentLabel={reviewInstrument ? `${reviewInstrument.model} · ${reviewInstrument.serial_number}` : undefined} typeLabel={template ? REPORT_TYPE_LABEL[template.report_type] : undefined} fromUploadQueue={Boolean(manualFileName)} onReset={manualFileName && onCancel ? onCancel : resetToIntake} onOpenReport={onOpenReport} onViewInstrument={onViewInstrument} />}
 
       {phase.name === 'error' && (
         <div className="section">

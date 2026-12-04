@@ -1,3 +1,4 @@
+import { waitForCreatedReport } from './created-report';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
@@ -7,20 +8,19 @@ import { API_BASE } from './helpers/api';
 
 // Intake review of 2026-10-29: the file can be chosen with the keyboard (item 2), the step bar follows
 // the real step and keeps showing the one that failed (item 6), a refused file offers another file
-// instead of the same failing retry (item 5), and the name box has a label (item 15).
+// instead of the same failing retry (item 5).
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
 const activeStep = (page: import('@playwright/test').Page) => page.locator('.steps .step.active');
 
-test('the name box has a label, and Shift+Tab from it reaches the file picker', async ({ page }) => {
+test('the file picker has an accessible label and keyboard focus', async ({ page }) => {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  const name = page.getByLabel('Your name (optional)');
-  await name.focus();
-  await page.keyboard.press('Shift+Tab');
-  const picker = page.getByLabel('Choose a scan or PDF');
+  const picker = page.getByLabel('Choose service report files');
+  await picker.focus();
+  await expect(page.getByLabel('Your name (optional)')).toHaveCount(0);
   await expect(picker).toBeFocused();
   // The drop zone shows where the focus is.
   expect(await page.getByTestId('intake-dropzone').evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
@@ -71,7 +71,6 @@ test('when reading the document fails, the step bar stays on Classify and the me
 });
 
 test('a refused file offers another file, not the same retry, and removes the empty draft', async ({ page, request }) => {
-  const marker = `E2E-Refused-${Date.now()}`;
   await page.route('**/reports/*/attachments', (route) =>
     route.request().method() === 'POST'
       ? route.fulfill({ status: 413, contentType: 'application/json', body: JSON.stringify({ detail: 'This image is 6.0 MB; the limit is 5 MB.' }) })
@@ -79,8 +78,8 @@ test('a refused file offers another file, not the same retry, and removes the em
   );
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.getByLabel('Your name (optional)').fill(marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
 
   await expect(page.getByTestId('intake-error')).toContainText('The upload failed', { timeout: TIMEOUT.ui });
@@ -88,10 +87,10 @@ test('a refused file offers another file, not the same retry, and removes the em
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   await expect(activeStep(page)).toHaveText(/Upload/);
 
-  const all = await (await request.get(`${API_BASE}/reports`)).json();
-  expect((all.items ?? all).filter((r: { technician_name?: string }) => r.technician_name === marker)).toEqual([]);
+  const reportId = await created;
+  await expect.poll(async () => (await request.get(`${API_BASE}/reports/${reportId}`)).status()).toBe(404);
 
   await page.getByRole('button', { name: 'Choose another file' }).click();
   await expect(page.getByTestId('intake-dropzone')).toBeVisible();
-  await expect(page.getByLabel('Your name (optional)')).toHaveValue(marker);
+  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
 });
