@@ -24,7 +24,6 @@ test('a document naming a serial number is assigned to that unit even when its m
   try {
     await page.goto('/#/new');
     await page.getByTestId('tab-new').click();
-    await page.fill('input[placeholder="Your name (optional)"]', `Serial ${serial}`);
     await page.locator('input[type="file"]').setInputFiles({
       name: `service_${serial}.pdf`,
       mimeType: 'application/pdf',

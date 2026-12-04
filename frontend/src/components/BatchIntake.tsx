@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getReport } from '../api';
-import { ACCEPTED_TYPES } from '../uploadFiles';
 import { runItem } from '../batchRun';
 import { STATE_LABEL, WORKING_STATES, runPool, stateForReportStatus, summarize, type BatchItem } from '../batchState';
 import { REPORT_TYPE_LABEL } from '../labels';
@@ -16,21 +16,39 @@ const MAX_FILES = 30;
  * one stands and takes the person to the next one to check.
  */
 export function BatchIntake({
+  host,
   active,
   incoming,
   onOpenReport,
-  onBack,
+  onHasItems,
+  technician,
+  reviewHost,
+  reviewFooterHost,
+  onManualReview,
+  manualResult,
+  reviewReportId,
+  finalizedReportId,
+  onBackToUpload,
 }: {
-  /** Whether this screen is the one showing. It stays mounted while the person checks a report, so the list is kept. */
+  host: HTMLDivElement | null;
+  /** Visible inside intake, or retained while the user checks an individual report. */
   active: boolean;
-  /** Files handed over from Home. Each new nonce adds its files to the list (nothing is read until the person starts it). */
+  /** Files handed over from Home. Each new nonce adds its files to the bounded read queue. */
   incoming?: { files: File[]; nonce: number } | null;
   onOpenReport: (reportId: string) => void;
-  onBack: () => void;
+  onHasItems: (hasItems: boolean) => void;
+  technician: string;
+  reviewHost?: HTMLDivElement | null;
+  reviewFooterHost?: HTMLDivElement | null;
+  onManualReview?: (id: number, file: File) => void;
+  manualResult?: { itemId: number; reportId: string } | null;
+  reviewReportId?: string;
+  finalizedReportId?: string | null;
+  onBackToUpload?: () => void;
 }) {
   const [items, setItems] = useState<BatchItem[]>([]);
-  const [technician, setTechnician] = useState('');
   const [running, setRunning] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const nextId = useRef(1);
@@ -39,7 +57,9 @@ export function BatchIntake({
     itemsRef.current = items;
   }, [items]);
 
-  // Files dropped on Home arrive here; each drop (a new nonce) is added once.
+  useEffect(() => onHasItems(items.length > 0), [items.length, onHasItems]);
+
+  // The common intake picker provides each accepted selection exactly once.
   const handledNonce = useRef(0);
   useEffect(() => {
     if (incoming && incoming.nonce !== handledNonce.current) {
@@ -54,33 +74,42 @@ export function BatchIntake({
 
   function add(list: FileList | File[]) {
     const files = Array.from(list);
-    const accepted = files.filter((f) => ACCEPTED_TYPES.includes(f.type) || (!f.type && /\.(pdf|png|jpe?g|gif|webp)$/i.test(f.name)));
-    const skipped = files.length - accepted.length;
+    const accepted = files;
     const room = MAX_FILES - items.length;
     const taken = accepted.slice(0, Math.max(room, 0));
     const notes: string[] = [];
-    if (skipped > 0) notes.push(`${skipped} ${skipped === 1 ? 'file is' : 'files are'} not a PDF or an image and was left out.`);
-    if (accepted.length > taken.length) notes.push(`A batch holds ${MAX_FILES} files; the rest were left out.`);
+    if (accepted.length > taken.length) notes.push(`This upload queue holds ${MAX_FILES} files; the rest were left out.`);
     setProblem(notes.length > 0 ? notes.join(' ') : null);
     setItems((current) => [...current, ...taken.map((file) => ({ id: nextId.current++, file, state: 'queued' as const }))]);
   }
 
-  async function start(only?: BatchItem[]) {
-    const queue = only ?? itemsRef.current.filter((i) => i.state === 'queued');
+  const start = useCallback(async (only?: BatchItem[]) => {
+    if (abort.current) return;
+    const queue = only ?? itemsRef.current.filter(i => i.state === 'queued');
     if (queue.length === 0) return;
     const controller = new AbortController();
     abort.current = controller;
     setRunning(true);
-    await runPool(queue, LIMIT, async (item) => {
-      if (controller.signal.aborted) {
-        patch(item.id, { state: 'failed', message: 'Stopped before it started.' });
-        return;
-      }
-      await runItem(item.file, technician.trim() || null, (change) => patch(item.id, change), controller.signal);
-    });
-    abort.current = null;
-    setRunning(false);
-  }
+    try {
+      await runPool(queue, LIMIT, async item => {
+        if (controller.signal.aborted) {
+          patch(item.id, { state: 'failed', message: 'Stopped before it started.' });
+          return;
+        }
+        // An item waiting for a pool slot can be removed without sending it.
+        if (!itemsRef.current.some(current => current.id === item.id)) return;
+        await runItem(item.file, technician.trim() || null, change => patch(item.id, change), controller.signal);
+      });
+    } finally {
+      abort.current = null;
+      setRunning(false);
+    }
+  }, [patch, technician]);
+
+  const hasQueued = items.some(item => item.state === 'queued');
+  useEffect(() => {
+    if (!running && !paused && hasQueued) void start();
+  }, [hasQueued, paused, running, start]);
 
   function retry(item: BatchItem) {
     patch(item.id, { state: 'queued', message: undefined, existingReportId: undefined });
@@ -112,45 +141,62 @@ export function BatchIntake({
     };
   }, [active, patch]);
 
+  useEffect(() => {
+    if (finalizedReportId) {
+      setItems(current => current.map(item =>
+        item.state === 'ready' && item.reportId === finalizedReportId ? { ...item, state: 'approved' } : item
+      ));
+    }
+  }, [finalizedReportId]);
+
+  useEffect(() => {
+    if (manualResult) {
+      patch(manualResult.itemId, { state: 'approved', reportId: manualResult.reportId, canReviewManually: false, message: undefined });
+    }
+  }, [manualResult, patch]);
+
   const counts = summarize(items);
-  const nextToCheck = items.find((i) => i.state === 'ready' && i.reportId);
-  const idle = !running && items.some((i) => i.state === 'queued');
-
-  return (
-    <div className="batch" data-testid="batch-screen">
-      <div className="batch-head">
-        <div>
-          <h1 className="batch-title">Several PDFs</h1>
-          <p className="batch-sub">Each file is read on its own. You check and approve each one on its report screen.</p>
-        </div>
-        <button type="button" className="btn" onClick={onBack}>
-          Back to New report
-        </button>
+  const reportIndex = reviewReportId ? items.findIndex(item => item.reportId === reviewReportId) : -1;
+  const selected = items[reportIndex];
+  const nextFromReport = selected?.state === 'approved'
+    ? [...items.slice(reportIndex + 1), ...items.slice(0, reportIndex)].find(item => item.state === 'ready' && item.reportId)
+    : undefined;
+  const queuedCount = items.filter(item => item.state === 'queued').length;
+  const readingCount = items.filter(item => WORKING_STATES.includes(item.state)).length;
+  const duplicateCount = items.filter(item => item.state === 'duplicate').length;
+  const attentionCount = items.filter(item => item.state === 'attention' || item.state === 'failed').length;
+  const finished = counts.approved > 0 && counts.approved + duplicateCount === counts.total;
+  const review = reviewHost && selected && createPortal(
+    <nav className="batch-bar" aria-label="Upload review" style={{ marginBlockEnd: '.75rem' }} data-testid="batch-review-progress">
+      <div className="batch-counts" aria-live="polite">
+        <strong>{finished ? 'Upload complete' : <>{items.every(item => item.reportId) ? 'Report' : 'File'} {reportIndex + 1} of {counts.total}</>}</strong>
+        <span>{counts.approved} approved</span>
+        {counts.ready > 0 && <span>{counts.ready} ready to review</span>}
+        {readingCount > 0 && <span>{readingCount} processing</span>}
+        {queuedCount > 0 && <span>{queuedCount} not started</span>}
+        {duplicateCount > 0 && <span>{duplicateCount} already on file</span>}
+        {attentionCount > 0 && <span className="batch-flag">{attentionCount} need attention</span>}
       </div>
+      {onBackToUpload && <button type="button" className="btn small" onClick={onBackToUpload}>View upload summary</button>}
+    </nav>,
+    reviewHost,
+  );
+  const next = reviewFooterHost && selected?.state === 'approved' && createPortal(
+    nextFromReport?.reportId
+      ? <button type="button" className="btn primary" autoFocus={finalizedReportId === selected.reportId}
+          onClick={() => onOpenReport(nextFromReport.reportId as string)}>Review next report</button>
+      : onBackToUpload && <button type="button" className="btn primary" autoFocus={finalizedReportId === selected.reportId}
+          onClick={onBackToUpload}>{finished ? 'Back to upload summary' : 'View pending files'}</button>,
+    reviewFooterHost,
+  );
+  const nextToCheck = items.find((i) => i.state === 'ready' && i.reportId);
+  const canResume = paused && !running && hasQueued;
 
-      <label
-        className="batch-drop"
-        data-testid="batch-drop"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          add(e.dataTransfer.files);
-        }}
-      >
-        <strong>Drop PDFs here, or choose them</strong>
-        <span>Up to {MAX_FILES} files. Each one becomes its own report.</span>
-        <input
-          type="file"
-          multiple
-          accept={ACCEPTED_TYPES.join(',')}
-          data-testid="batch-input"
-          aria-label="Choose files"
-          onChange={(e) => {
-            if (e.target.files) add(e.target.files);
-            e.target.value = '';
-          }}
-        />
-      </label>
+  if (!host || items.length === 0) return <>{review}{next}</>;
+  return <>{review}{next}{createPortal(
+    <section className="batch batch-inline" aria-labelledby="batch-inline-title" data-testid="batch-screen">
+      <h3 id="batch-inline-title">Reports in this upload</h3>
+      <p className="batch-sub">Files begin reading automatically. Refresh clears this queue, not uploaded reports.</p>
       {problem && (
         <div className="banner banner-warn" role="status">
           {problem}
@@ -161,29 +207,31 @@ export function BatchIntake({
         <>
           <div className="batch-bar">
             <div className="batch-counts" data-testid="batch-counts" aria-live="polite">
-              <span>{counts.total} files</span>
-              <span>{counts.ready} ready to check</span>
+              <span>{counts.total} files</span>{readingCount > 0 && <span>{readingCount} processing</span>}{queuedCount > 0 && <span>{queuedCount} queued</span>}
+              <span>{counts.ready} ready to review</span>
               <span>{counts.approved} approved</span>
-              {counts.stopped > 0 && <span className="batch-flag">{counts.stopped} need you</span>}
+              {duplicateCount > 0 && <span>{duplicateCount} already on file</span>}
+              {attentionCount > 0 && <span className="batch-flag">{attentionCount} need attention</span>}
             </div>
-            <label className="batch-tech">
-              <span>Technician</span>
-              <input value={technician} onChange={(e) => setTechnician(e.target.value)} disabled={running} aria-label="Technician name" placeholder="Optional" />
-            </label>
             <div className="batch-actions">
-              {idle && (
-                <button type="button" className="btn primary" data-testid="batch-start" onClick={() => void start()}>
-                  Read {items.filter((i) => i.state === 'queued').length} {items.filter((i) => i.state === 'queued').length === 1 ? 'file' : 'files'}
+              {!running && items.some((item) => item.state === 'approved') && (
+                <button type="button" className="btn" onClick={() => setItems((current) => current.filter((item) => item.state !== 'approved'))}>
+                  Clear approved
+                </button>
+              )}
+              {canResume && (
+                <button type="button" className={nextToCheck ? "btn" : "btn primary"} data-testid="batch-start" onClick={() => setPaused(false)}>
+                  Resume reading
                 </button>
               )}
               {running && (
-                <button type="button" className="btn" data-testid="batch-stop" onClick={() => abort.current?.abort()}>
-                  Stop
+                <button type="button" className="btn" data-testid="batch-stop" onClick={() => { setPaused(true); abort.current?.abort(); }}>
+                  Stop reading
                 </button>
               )}
               {nextToCheck && (
                 <button type="button" className="btn primary" data-testid="batch-next" onClick={() => onOpenReport(nextToCheck.reportId as string)}>
-                  Check next
+                  Review next
                 </button>
               )}
             </div>
@@ -206,7 +254,7 @@ export function BatchIntake({
                 <div className="batch-row-actions">
                   {item.state === 'ready' && item.reportId && (
                     <button type="button" className="btn small primary" onClick={() => onOpenReport(item.reportId as string)}>
-                      Check
+                      Review
                     </button>
                   )}
                   {item.state === 'approved' && item.reportId && (
@@ -217,6 +265,11 @@ export function BatchIntake({
                   {item.state === 'duplicate' && item.existingReportId && (
                     <button type="button" className="btn small" onClick={() => onOpenReport(item.existingReportId as string)}>
                       Open it
+                    </button>
+                  )}
+                  {item.state === 'attention' && item.canReviewManually && onManualReview && (
+                    <button type="button" className="btn small primary" onClick={() => onManualReview(item.id, item.file)}>
+                      Review this file manually
                     </button>
                   )}
                   {item.state === 'failed' && (
@@ -235,6 +288,7 @@ export function BatchIntake({
           </ul>
         </>
       )}
-    </div>
-  );
+    </section>,
+    host,
+  )}</>;
 }

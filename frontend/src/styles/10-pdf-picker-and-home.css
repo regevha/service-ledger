@@ -956,3 +956,49 @@ button.ask-chip {
   font-size: 1rem;
   line-height: 1;
 }
+
+/* The queue belongs to the upload card and shares its picker and operator field. */
+.batch.batch-inline {
+  border-top: 1px solid var(--border, #dce2eb);
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+}
+.batch-inline h3 { margin: 0 0 0.15rem; }
+.batch-inline .batch-sub { margin-bottom: 0.75rem; }
+
+/* The queue takes over once files are selected; keep the picker available without a second hero. */
+.intake-queue-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .65rem;
+  row-gap: .45rem;
+}
+.intake-queue-layout > .intake-head { min-width: 0; margin: 0; }
+.intake-queue-layout > .dropzone-compact {
+  display: inline-flex; min-height: 2.75rem; min-width: 5.25rem; margin: 0; gap: 0;
+  align-items: center; justify-content: center; padding: .35rem .75rem;
+}
+.intake-queue-layout > .dropzone-compact .primary { font-size: .88rem; margin: 0; }
+.intake-queue-layout > .intake-queue-content,
+.intake-queue-layout > .drop-error { grid-column: 1 / -1; min-width: 0; }
+.intake-queue-layout .batch.batch-inline { margin-top: 0; }
+
+.intake-queue-layout .dropzone-batch-hint { display: none; }
+
+@media (min-width: 960px) {
+  .intake-queue-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(13rem, 24vw, 22rem);
+    column-gap: 1.25rem;
+  }
+  .intake-queue-layout > .intake-head { grid-column: 1 / -1; }
+  .intake-queue-layout > .dropzone-compact {
+    grid-column: 2; grid-row: 2; align-self: start;
+    display: flex; flex-direction: column; gap: .35rem; text-align: center;
+    min-height: 10rem; padding: 1.25rem 1rem;
+  }
+  .intake-queue-layout > .dropzone-compact .primary { font-size: 1rem; }
+  .intake-queue-layout .dropzone-batch-hint { display: block; font-size: .84rem; }
+  .intake-queue-layout > .intake-queue-content { grid-column: 1; grid-row: 2; }
+  .intake-queue-layout > .drop-error { grid-column: 1 / -1; grid-row: 3; }
+}

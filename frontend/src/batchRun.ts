@@ -67,7 +67,7 @@ export async function runItem(
     if (translated.status === 'failed') throw new ApiError(0, translated.error_message || 'Checking the language failed.');
     if ((await getTranslation(attachment.id)).status === 'pending_review') {
       await dropDraft();
-      update({ state: 'attention', message: 'A Hebrew form. Upload it on its own in New report, where the translation is checked.' });
+      update({ state: 'attention', canReviewManually: true, message: 'This form needs translation review.' });
       return;
     }
 
@@ -87,7 +87,8 @@ export async function runItem(
       await dropDraft();
       update({
         state: 'attention',
-        message: `Could not tell the instrument and form${guess ? ` (looks like ${guess})` : ''}. Upload it on its own in New report to choose by hand.`,
+        canReviewManually: true,
+        message: `Could not tell the instrument and form${guess ? ` (looks like ${guess})` : ''}. Choose the instrument and report type manually.`,
       });
       return;
     }

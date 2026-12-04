@@ -12,6 +12,7 @@ export function DoneScreen({
   instrumentLabel,
   typeLabel,
   onReset,
+  fromUploadQueue = false,
   onOpenReport,
   onViewInstrument,
 }: {
@@ -20,6 +21,7 @@ export function DoneScreen({
   instrumentLabel?: string;
   typeLabel?: string;
   onReset: () => void;
+  fromUploadQueue?: boolean;
   onOpenReport?: (reportId: string) => void;
   onViewInstrument?: (instrumentId: string) => void;
 }) {
@@ -36,8 +38,9 @@ export function DoneScreen({
         </span>
       </div>
       <div className="cta-row success-actions">
+        {fromUploadQueue && <button className="btn primary" autoFocus onClick={onReset}>Return to upload queue</button>}
         {onOpenReport && (
-          <button className="btn primary" data-testid="intake-open-report" onClick={() => onOpenReport(report.id)}>
+          <button className={fromUploadQueue ? "btn" : "btn primary"} data-testid="intake-open-report" onClick={() => onOpenReport(report.id)}>
             Open report
           </button>
         )}
@@ -46,9 +49,7 @@ export function DoneScreen({
             View instrument
           </button>
         )}
-        <button className={onOpenReport ? 'btn' : 'btn primary'} onClick={onReset}>
-          Start another report
-        </button>
+        {!fromUploadQueue && <button className={onOpenReport ? 'btn' : 'btn primary'} onClick={onReset}>Start another report</button>}
       </div>
     </div>
   );

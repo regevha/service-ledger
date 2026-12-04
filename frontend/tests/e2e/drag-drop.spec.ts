@@ -76,7 +76,7 @@ test('a file that is not a PDF or an image is refused on the spot, with the reas
   await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
 });
 
-test('several PDFs at once open the batch screen, one report each', async ({ page }) => {
+test('several PDFs at once open the inline queue, one report each', async ({ page }) => {
   await page.goto('/#/new');
   const dt = await dataTransfer(
     page,
