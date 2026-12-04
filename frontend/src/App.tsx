@@ -20,6 +20,7 @@ import { KeptSearchGate, KeptSearchProvider } from './components/KeptSearchProvi
 import { NavigationGuardContext, type LeaveGuard } from './navigationGuard';
 import type { ReportFilters } from './api';
 import type { TemplateRequest } from './templateRequest';
+import { chooseIntakeRoute, isPdfFile, type IntakeChoice } from './uploadFiles';
 import './App.css';
 import { ToastHost } from './components/ToastHost';
 
@@ -33,8 +34,8 @@ const DEFAULT_APP_CONFIG: AppConfig = {
   classification_confidence_threshold: 0.85,
 };
 
-type View = 'home' | 'new' | 'batch' | 'reports' | 'analytics' | 'templates' | 'instruments' | 'admin' | 'more';
-const VIEWS: View[] = ['home', 'new', 'batch', 'reports', 'analytics', 'templates', 'instruments', 'admin', 'more'];
+type View = 'home' | 'new' | 'reports' | 'analytics' | 'templates' | 'instruments' | 'admin' | 'more';
+const VIEWS: View[] = ['home', 'new', 'reports', 'analytics', 'templates', 'instruments', 'admin', 'more'];
 
 // Where the app is lives in the address bar (#/reports, #/reports/<report id>,
 // #/reports/instrument/<instrument id>), so Refresh keeps the place, Back and Forward
@@ -45,8 +46,12 @@ interface Route {
   sub: string;
 }
 
+function canonicalHash(hash: string) {
+  return /^#\/?(?:batch|new\/queue)\/?$/.test(hash) ? '#/new' : hash;
+}
+
 function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const parts = canonicalHash(hash).replace(/^#\/?/, '').split('/').filter(Boolean);
   const view = VIEWS.find((v) => v === parts[0]) ?? 'home';
   return { view, sub: view === 'reports' || view === 'admin' ? parts.slice(1).join('/') : '' };
 }
@@ -73,17 +78,23 @@ export default function App() {
   const view = route.view;
   // Changing this discards the intake flow's state (and any work still running in it): "Cancel".
   const [intakeKey, setIntakeKey] = useState(0);
-  // Once the several-files screen has been opened it stays mounted (hidden), so its list survives checking a report.
-  const [batchOpened, setBatchOpened] = useState(false);
-  // Files dropped on Home, waiting for the several-files screen to take them (a new nonce is a new drop).
+  // Keep queue data mounted through report review, but show it only inside the common intake screen.
+  const [queueHost, setQueueHost] = useState<HTMLDivElement | null>(null);
+  const [queueHasItems, setQueueHasItems] = useState(false);
+  const [batchReviewHost, setBatchReviewHost] = useState<HTMLDivElement | null>(null);
+  const [batchFooterHost, setBatchFooterHost] = useState<HTMLDivElement | null>(null);
+  const [batchFinalizedReportId, setBatchFinalizedReportId] = useState<string | null>(null);
+  const [manualBatchItem, setManualBatchItem] = useState<{ id: number; file: File } | null>(null);
+  const [manualBatchResult, setManualBatchResult] = useState<{ itemId: number; reportId: string } | null>(null);
+  const [homeFileProblem, setHomeFileProblem] = useState<string | null>(null);
   const [incomingFiles, setIncomingFiles] = useState<{ files: File[]; nonce: number } | null>(null);
-  const openBatchWith = (files: File[]) => {
-    setIncomingFiles((prev) => ({ files, nonce: (prev?.nonce ?? 0) + 1 }));
-    navigate('batch');
-  };
+  const [incomingSingleFiles, setIncomingSingleFiles] = useState<File[] | null>(null);
+  // The single selection is read on IntakeFlow's mount. Clear it after that commit so Cancel cannot re-seed it.
+  useEffect(() => {
+    if (view === 'new' && incomingSingleFiles !== null) setIncomingSingleFiles(null);
+  }, [view, incomingSingleFiles]);
   // Filters a plain-words request on Home turned into, waiting for the Reports screen to start with them.
   const [homeFilters, setHomeFilters] = useState<ReportFilters | null>(null);
-  if (view === 'batch' && !batchOpened) setBatchOpened(true);
   // A report waiting for a template of its own: the Templates tab opens a
   // prefilled form for it, and when a template is saved the intake flow reads
   // the report again (templateCreated; its nonce changes on every save).
@@ -113,9 +124,10 @@ export default function App() {
   // `force` skips the question, for moves that lose nothing (the intake flow keeps its state while the
   // Templates tab builds a template for it).
   const navigate = useCallback(
-    (next: View, sub = '', opts: { force?: boolean } = {}) => {
+    (next: View, sub = '', opts: { force?: boolean; onArrival?: () => void } = {}) => {
       const hash = `#/${next}${sub ? `/${sub}` : ''}`;
       const go = () => {
+        opts.onArrival?.();
         // A pending template request only lives while the Templates tab is showing it.
         if (next !== 'templates') setTemplateRequest(null);
         shownHash.current = hash;
@@ -128,6 +140,23 @@ export default function App() {
     [requestLeave]
   );
   const selectView = (next: View) => navigate(next);
+  const selectIntakeFiles = (files: File[], source: 'home' | 'new'): IntakeChoice => {
+    const choice = chooseIntakeRoute(files);
+    // Once a queue exists, the same picker can also add a single PDF to it.
+    const next = queueHasItems && choice.kind === 'single' && files.length === 1 && isPdfFile(files[0])
+      ? { kind: 'batch' as const } : choice;
+    if (source === 'home') setHomeFileProblem(next.kind === 'problem' ? next.message : null);
+    if (next.kind === 'problem') return next;
+    if (next.kind === 'batch') {
+      navigate('new', '', { onArrival: () => setIncomingFiles((prev) => ({ files, nonce: (prev?.nonce ?? 0) + 1 })) });
+    } else if (source === 'home') {
+      navigate('new', '', { onArrival: () => {
+        setIncomingSingleFiles(files);
+        setIntakeKey((k) => k + 1);
+      } });
+    }
+    return next;
+  };
 
   // A question about instruments ("more than 2 repairs this year") is answered on the Instruments tab, not by a report search.
   const [instrumentAsk, setInstrumentAsk] = useState<InstrumentAsk | null>(null);
@@ -151,13 +180,17 @@ export default function App() {
 
   // Back, Forward, or an edited address.
   useEffect(() => {
+    const initial = canonicalHash(window.location.hash);
+    if (initial !== window.location.hash) window.history.replaceState(null, '', initial);
+    shownHash.current = initial;
     const onHash = () => {
-      const hash = window.location.hash;
-      if (hash === shownHash.current) return; // navigate() already moved the app there
+      const hash = canonicalHash(window.location.hash);
+      if (hash === shownHash.current && hash === window.location.hash) return; // navigate() already moved the app there
       const previous = shownHash.current;
       const next = parseHash(hash);
       requestLeave(
         () => {
+          if (window.location.hash !== hash) window.history.replaceState(null, '', hash);
           shownHash.current = hash;
           if (next.view !== 'templates') setTemplateRequest(null);
           setRoute(next);
@@ -288,37 +321,48 @@ export default function App() {
               liveClaude={config.live_claude !== false}
               onInstrumentAdded={refreshInstruments}
               templateCreated={templateCreated}
+              initialFiles={manualBatchItem ? [manualBatchItem.file] : incomingSingleFiles ?? undefined}
+              manualFileName={manualBatchItem?.file.name}
+              onManualFinalized={manualBatchItem ? (reportId) => {
+                setManualBatchResult({ itemId: manualBatchItem.id, reportId });
+              } : undefined}
               onCreateTemplate={(request) => {
                 setTemplateRequest(request);
                 navigate('templates', '', { force: true });
               }}
-              onOpenBatch={() => navigate('batch')}
-              onBatchFiles={openBatchWith}
+              onSelectFiles={(files) => selectIntakeFiles(files, 'new')}
+              queueHostRef={setQueueHost}
+              queueHasItems={queueHasItems}
               onOpenReport={(reportId) => navigate('reports', reportId)}
               onViewInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
-              onCancel={() => setIntakeKey((k) => k + 1)}
+              onCancel={() => {
+                setManualBatchItem(null);
+                setIntakeKey(k => k + 1);
+              }}
             />
           </div>
         )}
-        {(view === 'batch' || batchOpened) && (
-          <div hidden={view !== 'batch'}>
-            <BatchIntake active={view === 'batch'} incoming={incomingFiles} onOpenReport={(reportId) => navigate('reports', reportId)} onBack={() => navigate('new')} />
-          </div>
-        )}
+        <BatchIntake host={queueHost} active={view === 'new' && queueHost !== null} incoming={incomingFiles}
+          reviewHost={batchReviewHost} reviewFooterHost={batchFooterHost} reviewReportId={view === 'reports' ? route.sub : ''} finalizedReportId={batchFinalizedReportId} onBackToUpload={() => navigate('new')} manualResult={manualBatchResult}
+          onManualReview={(id, file) => {
+            setManualBatchItem({ id, file });
+            setIntakeKey(k => k + 1);
+          }}
+          technician="" onHasItems={setQueueHasItems} onOpenReport={(reportId) => navigate('reports', reportId)} />
         {view === 'home' && (
           <HomeScreen
             instruments={instruments}
             instrumentsLoading={instrumentsLoading}
             onOpenReport={(reportId) => navigate('reports', reportId)}
             onOpenInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
-            onNewReport={() => selectView('new')}
             onOpenReports={() => selectView('reports')}
             onOpenInstruments={() => selectView('instruments')}
             onAsk={(filters) => {
               setHomeFilters(filters);
               navigate('reports');
             }}
-            onFiles={openBatchWith}
+            onFiles={(files) => selectIntakeFiles(files, 'home')}
+            fileProblem={homeFileProblem}
           />
         )}
         {view === 'analytics' && (
@@ -369,6 +413,9 @@ export default function App() {
               instruments={instruments}
               fieldConfidenceThreshold={config.field_confidence_threshold}
               path={route.sub}
+              batchReviewHostRef={setBatchReviewHost}
+              batchFooterHostRef={setBatchFooterHost}
+              onReportFinalized={setBatchFinalizedReportId}
               onPath={(sub) => navigate('reports', sub)}
               initialFilters={homeFilters ?? undefined}
               onInitialFiltersUsed={() => setHomeFilters(null)}

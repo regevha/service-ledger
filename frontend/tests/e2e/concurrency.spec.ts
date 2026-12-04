@@ -1,3 +1,4 @@
+import { waitForCreatedReport } from './created-report';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
@@ -32,11 +33,12 @@ test('finalize sent twice at once: one wins, the other is refused, nothing break
 });
 
 test('a double click on Save & finalize in the intake flow makes one finalized report', async ({ page, request }) => {
-  const marker = `E2E-DoubleClick-${Date.now()}`;
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  let creates = 0;
+  page.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/reports') creates++; });
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
 
@@ -47,10 +49,9 @@ test('a double click on Save & finalize in the intake flow makes one finalized r
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.getByTestId('intake-error')).toHaveCount(0);
 
-  const reports = await (await request.get(`${API_BASE}/reports`)).json();
-  const mine = (reports.items ?? reports).filter((r: { technician_name?: string }) => r.technician_name === marker);
-  expect(mine).toHaveLength(1);
-  expect(mine[0].status).toBe('finalized');
+  const report = await (await request.get(`${API_BASE}/reports/${await created}`)).json();
+  expect(creates).toBe(1);
+  expect(report.status).toBe('finalized');
 });
 
 test('finalizing a report that another page already finalized succeeds quietly and keeps the first finalize time', async ({ browser, request }) => {

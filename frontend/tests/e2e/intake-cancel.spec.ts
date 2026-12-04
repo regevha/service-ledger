@@ -1,3 +1,4 @@
+import { waitForCreatedReport } from './created-report';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
@@ -12,13 +13,7 @@ import { API_BASE } from './helpers/api';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
-async function reportsBy(request: import('@playwright/test').APIRequestContext, marker: string) {
-  const all = await (await request.get(`${API_BASE}/reports`)).json();
-  return (all.items ?? all).filter((r: { technician_name?: string }) => r.technician_name === marker);
-}
-
 test('Cancel while the document is being read cancels the job, removes the draft and starts nothing else', async ({ page, request }) => {
-  const marker = `E2E-Cancel-${Date.now()}`;
   const sent: string[] = [];
   page.on('request', (r) => sent.push(`${r.method()} ${new URL(r.url()).pathname}`));
 
@@ -34,8 +29,8 @@ test('Cancel while the document is being read cancels the job, removes the draft
 
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect.poll(() => sent.filter((s) => s.startsWith('POST') && s.endsWith('/translate')).length, { timeout: TIMEOUT.ui }).toBe(1);
@@ -50,20 +45,20 @@ test('Cancel while the document is being read cancels the job, removes the draft
   expect(after.some((s) => /^POST \/extraction-jobs\/[^/]+\/cancel$/.test(s)), `after Cancel: ${after}`).toBe(true);
   expect(after.some((s) => /^DELETE \/reports\/[^/]+$/.test(s)), `after Cancel: ${after}`).toBe(true);
   expect(after.filter((s) => s.endsWith('/classify') || s.endsWith('/extract') || s.endsWith('/translate'))).toEqual([]);
-  expect(await reportsBy(request, marker)).toEqual([]);
+  expect((await request.get(`${API_BASE}/reports/${await created}`)).status()).toBe(404);
   await expect(page.getByTestId('intake-error')).toHaveCount(0);
 });
 
 test('Cancel right after pressing Upload leaves no draft either', async ({ page, request }) => {
-  const marker = `E2E-CancelEarly-${Date.now()}`;
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
   await page.getByTestId('intake-cancel').click();
   await expect(page.getByTestId('intake-dropzone')).toBeVisible({ timeout: TIMEOUT.ui });
   // Whatever step the request was in, the draft is gone once things settle.
-  await expect.poll(async () => (await reportsBy(request, marker)).length, { timeout: TIMEOUT.ui }).toBe(0);
+  const reportId = await created;
+  await expect.poll(async () => (await request.get(`${API_BASE}/reports/${reportId}`)).status(), { timeout: TIMEOUT.ui }).toBe(404);
   await expect(page.getByTestId('intake-error')).toHaveCount(0);
 });

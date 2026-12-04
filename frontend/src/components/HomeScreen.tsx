@@ -1,3 +1,4 @@
+import { ACCEPTED_TYPES } from '../uploadFiles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getHomeSummary, listReportsPage, type HomeSummary, type Instrument, type ReportFilters, type ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
@@ -27,24 +28,26 @@ export function HomeScreen({
   instruments,
   instrumentsLoading,
   onOpenReport,
-  onOpenInstrument,
-  onNewReport,
+
   onOpenReports,
+  onOpenInstrument,
   onOpenInstruments,
   onAsk,
   onFiles,
+  fileProblem,
 }: {
   instruments: Instrument[];
   instrumentsLoading: boolean;
   onOpenReport: (reportId: string) => void;
-  onOpenInstrument: (instrumentId: string) => void;
-  onNewReport: () => void;
+
   onOpenReports: () => void;
+  onOpenInstrument: (instrumentId: string) => void;
   onOpenInstruments: () => void;
   /** The filters a typed request turned into; the app opens Reports with them. */
   onAsk: (filters: ReportFilters) => void;
-  /** Files dropped on the page or chosen with the button; the app opens the several-files screen with them. */
+  /** Files dropped on the page or chosen with the button; the app picks the intake flow. */
   onFiles: (files: File[]) => void;
+  fileProblem?: string | null;
 }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,14 +141,11 @@ export function HomeScreen({
         </span>
         <span className="home-add-text">
           <strong>Drop service reports anywhere on this page</strong>
-          <small>PDFs or photos, one or many. Each one becomes its own report that you confirm.</small>
+          <small>Several PDFs start reading immediately. Photos of the same form become one report.</small>
         </span>
         <div className="home-add-actions">
-          <button type="button" className="btn" data-testid="home-choose-files" onClick={() => fileInput.current?.click()}>
+          <button type="button" className="btn primary" data-testid="home-choose-files" onClick={() => fileInput.current?.click()}>
             Choose files
-          </button>
-          <button type="button" className="btn primary" data-testid="home-new-report" onClick={onNewReport}>
-            Add one by hand
           </button>
         </div>
         <input
@@ -153,7 +153,7 @@ export function HomeScreen({
           type="file"
           multiple
           hidden
-          accept="application/pdf,image/*"
+          accept={ACCEPTED_TYPES.join(',')}
           aria-label="Choose service reports"
           data-testid="home-file-input"
           onChange={(e) => {
@@ -216,6 +216,7 @@ export function HomeScreen({
         </div>
       </div>
 
+      {fileProblem && <div className="drop-error" role="alert" data-testid="home-upload-error">{fileProblem}</div>}
       <div className="home-cols">
         <section className="home-card" aria-labelledby="home-waiting-title">
           <div className="home-card-head">

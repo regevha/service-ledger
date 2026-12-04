@@ -57,6 +57,9 @@ export function ReportsListScreen({
   onPath,
   initialFilters,
   onInitialFiltersUsed,
+  batchReviewHostRef,
+  batchFooterHostRef,
+  onReportFinalized,
 }: {
   instruments: Instrument[];
   fieldConfidenceThreshold: number;
@@ -67,6 +70,9 @@ export function ReportsListScreen({
   /** Filters to start with, from a request typed on Home. Used once, when the screen opens. */
   initialFilters?: ReportFilters;
   onInitialFiltersUsed?: () => void;
+  batchReviewHostRef?: (node: HTMLDivElement | null) => void;
+  batchFooterHostRef?: (node: HTMLDivElement | null) => void;
+  onReportFinalized?: (reportId: string) => void;
 }) {
   // Starts from what was just asked on Home, else from the search kept since the last visit (see keptSearch.ts).
   const { kept } = useKeptSearch();
@@ -192,6 +198,9 @@ export function ReportsListScreen({
         onViewInstrument={(instrumentId) => leaveReport({ kind: 'instrument', instrumentId })}
         fieldConfidenceThreshold={fieldConfidenceThreshold}
         highlight={screen.highlight}
+        batchReviewHostRef={batchReviewHostRef}
+        batchFooterHostRef={batchFooterHostRef}
+        onFinalized={onReportFinalized}
       />
     );
   }

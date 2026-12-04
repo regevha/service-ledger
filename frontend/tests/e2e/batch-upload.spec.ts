@@ -40,36 +40,25 @@ test('pure helpers: counts, states and the pool limit', async () => {
 });
 
 test('several PDFs are read one by one and each is checked on its report screen', async ({ page, request }) => {
-  const tech = `E2E-Batch-${Date.now()}`;
   await page.goto('/#/new');
-  await page.getByTestId('tab-new').click();
-  await page.getByTestId('open-batch').click();
-  await expect(page.getByTestId('batch-screen')).toBeVisible();
-  await expect(page).toHaveURL(/#\/batch/);
-  await expect(page.getByTestId('tab-new')).toHaveAttribute('aria-current', 'page');
-
-  await page.getByTestId('batch-input').setInputFiles([
+  await page.getByTestId('intake-file-input').setInputFiles([
     { name: 'confident-a.pdf', mimeType: 'application/pdf', buffer: uniquePdf(CONFIDENT) },
     { name: 'confident-b.pdf', mimeType: 'application/pdf', buffer: uniquePdf(CONFIDENT) },
     { name: 'sample-work-order.pdf', mimeType: 'application/pdf', buffer: uniquePdf(UNSURE) },
-    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a report') },
   ]);
-  // The text file is left out with a reason; the three PDFs wait to be read.
-  await expect(page.getByRole('status').filter({ hasText: 'not a PDF or an image' })).toBeVisible();
+  await expect(page.getByTestId('batch-screen')).toBeVisible();
+  await expect(page).toHaveURL(/#\/new$/);
+  await expect(page.getByTestId('tab-new')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('batch-row')).toHaveCount(3);
-  await expect(page.getByTestId('batch-row').first()).toHaveAttribute('data-state', 'queued');
-
-  await page.getByLabel('Technician name').fill(tech);
-  await page.getByTestId('batch-start').click();
 
   // The two confident files end ready to check; the one the stub cannot place stops with a reason.
   await expect(page.locator('[data-testid=batch-row][data-state=ready]')).toHaveCount(2, { timeout: 90_000 });
-  await expect(page.getByTestId('batch-counts')).toContainText('2 ready to check');
+  await expect(page.getByTestId('batch-counts')).toContainText('2 ready to review');
   const stopped = page.locator('[data-testid=batch-row][data-state=attention], [data-testid=batch-row][data-state=ready]');
   await expect(stopped).toHaveCount(3, { timeout: 90_000 });
 
   // Check one on the normal report screen, finalize it, and come back: it shows as approved.
-  await page.getByTestId('batch-row').first().getByRole('button', { name: 'Check' }).click();
+  await page.getByTestId('batch-row').first().getByRole('button', { name: 'Review', exact: true }).click();
   await expect(page).toHaveURL(/#\/reports\//);
   await finalizeFromReview(page);
   const reportId = page.url().split('/reports/')[1];
@@ -84,18 +73,21 @@ test('several PDFs are read one by one and each is checked on its report screen'
       { timeout: 20_000 }
     )
     .toBe('finalized');
-  await page.goto('/#/batch');
+  await expect(page.getByTestId('batch-review-progress')).toContainText('1 approved');
+  await expect(page.getByRole('button', { name: 'Review next report' })).toBeVisible();
+  await page.getByRole('button', { name: 'View upload summary' }).click();
   await expect(page.getByTestId('batch-row').first()).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
   await expect(page.getByTestId('batch-counts')).toContainText('1 approved');
 });
 
 test('an exact file read before is shown as already on file', async ({ page }) => {
   const same = uniquePdf(CONFIDENT);
-  await page.goto('/#/batch');
-  await page.getByTestId('batch-input').setInputFiles({ name: 'first.pdf', mimeType: 'application/pdf', buffer: same });
-  await page.getByTestId('batch-start').click();
-  await expect(page.locator('[data-testid=batch-row][data-state=ready]')).toHaveCount(1, { timeout: 90_000 });
-  await page.getByTestId('batch-input').setInputFiles({ name: 'again.pdf', mimeType: 'application/pdf', buffer: same });
-  await page.getByTestId('batch-start').click();
+  await page.goto('/#/new');
+  await page.getByTestId('intake-file-input').setInputFiles([
+    { name: 'first.pdf', mimeType: 'application/pdf', buffer: same },
+    { name: 'second.pdf', mimeType: 'application/pdf', buffer: uniquePdf(CONFIDENT) },
+  ]);
+  await expect(page.locator('[data-testid=batch-row][data-state=ready]')).toHaveCount(2, { timeout: 90_000 });
+  await page.getByTestId('intake-file-input').setInputFiles({ name: 'again.pdf', mimeType: 'application/pdf', buffer: same });
   await expect(page.locator('[data-testid=batch-row][data-state=duplicate]')).toHaveCount(1, { timeout: 30_000 });
 });

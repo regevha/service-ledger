@@ -55,19 +55,23 @@ test('a failed classification surfaces the backend error and Try again re-attemp
   await expect(page.locator('[data-testid="intake-error"]')).toHaveCount(0);
 });
 
-test('a file that is not a PDF or an image is refused with the reason', async ({ page }) => {
+test('an unsupported file chosen in the picker is refused before creating a draft', async ({ page }) => {
+  let creates = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/reports') creates++;
+  });
   await page.goto('/#/new');
-  await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByTestId('intake-file-input').setInputFiles({
     name: 'notes.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('just some notes, not a scan'),
   });
-  await page.click('button:has-text("Upload & classify")');
 
-  await expect(page.locator('[data-testid="intake-error"]')).toContainText('Unsupported file type', { timeout: TIMEOUT.ui });
-  await expect(page.locator('[data-testid="intake-error"]')).toContainText('PDF');
-  await expect(page.locator('button:has-text("Start over")')).toBeVisible();
+  const warning = page.getByTestId('intake-drop-error');
+  await expect(warning).toContainText('notes.txt');
+  await expect(warning).toContainText('is not a PDF, an HTML file or an image');
+  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  expect(creates).toBe(0);
 });
 
 test('an image scan is accepted, not just a PDF', async ({ page }) => {

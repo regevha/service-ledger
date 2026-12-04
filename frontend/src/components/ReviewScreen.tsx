@@ -55,6 +55,7 @@ export function ReviewScreen({
   busy = null,
   saveError = null,
   onRetrySave,
+  batchFooterHostRef,
   instrumentLine,
   onChangeInstrument,
   onBack,
@@ -116,6 +117,7 @@ export function ReviewScreen({
   // Why the last save or finalize failed. Shown on this screen with a retry; nothing typed is lost.
   saveError?: string | null;
   onRetrySave?: () => void;
+  batchFooterHostRef?: (node: HTMLDivElement | null) => void;
   /** Intake only: which unit the report is on and how it was found, with a way back to change it. */
   instrumentLine?: string;
   onChangeInstrument?: () => void;
@@ -377,6 +379,7 @@ export function ReviewScreen({
       )}
 
       <ReviewActions
+        batchFooterHostRef={batchFooterHostRef}
         readOnly={readOnly}
         flaggedCount={flaggedCount}
         busy={busy}

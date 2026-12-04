@@ -32,7 +32,7 @@ test('dropping a PDF on the upload box selects it, and it can be read', async ({
   const dt = await dataTransfer(page, [{ name: 'dropped-scan.pdf', type: 'application/pdf' }], PDF());
   await zone.dispatchEvent('dragenter', { dataTransfer: dt });
   await expect(zone).toHaveClass(/dragging/);
-  await expect(zone.locator('.primary')).toHaveText('Drop the file here');
+  await expect(zone.locator('.primary')).toHaveText('Drop files here');
 
   await zone.dispatchEvent('drop', { dataTransfer: dt });
   await expect(zone).not.toHaveClass(/dragging/);
@@ -72,11 +72,11 @@ test('a file that is not a PDF or an image is refused on the spot, with the reas
   const dt = await dataTransfer(page, [{ name: 'notes.txt', type: 'text/plain' }], Buffer.from('hello'));
   await zone.dispatchEvent('drop', { dataTransfer: dt });
   await expect(page.getByRole('alert')).toContainText('“notes.txt” is not a PDF, an HTML file or an image');
-  await expect(zone.locator('.primary')).toContainText('Click to choose');
+  await expect(zone.locator('.primary')).toHaveText('Choose or drop service reports');
   await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
 });
 
-test('several PDFs at once open the batch screen, one report each', async ({ page }) => {
+test('several PDFs at once open the inline queue, one report each', async ({ page }) => {
   await page.goto('/#/new');
   const dt = await dataTransfer(
     page,
