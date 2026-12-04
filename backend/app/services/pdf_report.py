@@ -13,7 +13,7 @@ the system always matches what the technician actually reviewed and
 finalized on screen, rather than drifting into its own formatting rules.
 
 A pure function of an already-loaded Report (report.instrument and
-report.template are read, so callers should have them available — SQLAlchemy
+report.applied_template are read, so callers should have them available — SQLAlchemy
 will lazy-load them within the request's session if not) — no I/O beyond
 building bytes in memory, same shape as export_reports' CSV buffer.
 """
@@ -141,7 +141,7 @@ def render_report_pdf(report: models.Report) -> bytes:
     table_head_style = ParagraphStyle("SLTableHead", parent=table_cell_style, textColor=colors.white)
 
     instrument = report.instrument
-    template = report.template
+    template = report.applied_template
     report_type_label = _REPORT_TYPE_LABEL.get(template.report_type, "Report") if template else "Report"
 
     story = [

@@ -48,7 +48,11 @@ def numeric_field_names(session) -> list[str]:
     """The names of the fields that hold numbers in any template (plain, per laser or per detector), sorted,
     so a plain-words search can be told which fields a condition may name. Table columns inside a list are not included."""
     names: set[str] = set()
-    for (schema,) in session.query(models.ReportTemplate.field_schema).all():
+    schema = models.Report.template_snapshot["field_schema"]
+    definitions = session.query(models.ReportTemplate.field_schema).union(
+        session.query(schema).filter(models.Report.template_snapshot.is_not(None))
+    )
+    for (schema,) in definitions:
         fields = schema.get("fields") if isinstance(schema, dict) else schema
         for item in fields or []:
             if isinstance(item, dict) and item.get("type") in NUMERIC_FIELD_TYPES and isinstance(item.get("name"), str):
@@ -102,7 +106,7 @@ def apply_report_filters(
     if place_id:
         query = query.filter(models.Report.instrument_id.in_(select(models.Instrument.id).where(models.Instrument.place_id.in_(_place_ids(query, place_id)))))
     if report_type:
-        query = query.join(models.ReportTemplate).filter(models.ReportTemplate.report_type == report_type)
+        query = query.filter(models.Report.template_snapshot["report_type"].astext == report_type.value)
     if date_from:
         query = query.filter(models.Report.report_date >= date_from)
     if date_to:

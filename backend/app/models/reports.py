@@ -113,6 +113,8 @@ class Report(Base):
     status: Mapped[ReportStatus] = mapped_column(
         Enum(ReportStatus, name="report_status"), nullable=False, default=ReportStatus.draft, index=True
     )
+    # Immutable definition captured when this report selected its template.
+    template_snapshot: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     extracted_fields: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # What the reading first produced, copied once when it finishes and never edited afterwards, so the
     # Home screen can tell how many fields needed no correction. NULL for a report read before this existed.
@@ -146,6 +148,19 @@ class Report(Base):
     instrument: Mapped[Instrument | None] = relationship(back_populates="reports")
     template: Mapped[ReportTemplate | None] = relationship(back_populates="reports")
     attachments: Mapped[list["Attachment"]] = relationship(back_populates="report", cascade="all, delete-orphan")
+
+    @property
+    def applied_template(self) -> ReportTemplate | None:
+        if self.template_id is None or self.template_snapshot is None:
+            return None
+        saved = self.template_snapshot
+        return ReportTemplate(
+            id=self.template_id,
+            instrument_type=saved["instrument_type"],
+            report_type=ReportType(saved["report_type"]),
+            model=saved["model"],
+            field_schema=saved["field_schema"],
+        )
 
 
 class Attachment(Base):

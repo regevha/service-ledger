@@ -163,3 +163,30 @@ def test_model_trend_for_a_field_with_no_data_gives_empty_series(client):
     body = client.get("/analytics/models/trend", params={"model": "LSRFortessa", "field": "fluidics_pressure_psi"}).json()
 
     assert len(body["series"]) == 1 and body["series"][0]["points"] == []
+
+
+def test_model_trend_never_combines_units_across_instruments(client, db_session):
+    _add_numeric_template(db_session)
+    _second_fortessa(client)
+    first, second = _fortessas(db_session)
+    field = "fluidics_pressure_psi"
+    _make_report(db_session, first, ReportType.installation_upgrade, {field: 12.5})
+    # Use the exact template assigned to the first report (resolution need not
+    # return the same row as an unsorted query).
+    historical = db_session.query(Report).filter_by(instrument_id=first.id).one()
+    template = db_session.get(ReportTemplate, historical.template_id)
+    edited = client.patch(
+        f"/report-templates/{template.id}",
+        json={"fields": [{"name": field, "type": "number", "unit": "kPa"}]},
+    )
+    assert edited.status_code == 200, edited.text
+    _make_report(db_session, second, ReportType.installation_upgrade, {field: 86})
+    result = client.get("/analytics/models/trend", params={"model": "LSRFortessa", "field": field})
+    assert result.status_code == 200, result.text
+    assert len(result.json()["series"]) == 2
+    assert all(not series["points"] for series in result.json()["series"])
+    models = client.get("/analytics/models").json()
+    fortessa = next(row for row in models if row["model"] == "LSRFortessa")
+    assert field not in {f["name"] for f in fortessa["trend_fields"]}
+    first_unit = client.get(f"/instruments/{first.id}/trend", params={"field": field})
+    assert [point["value"] for point in first_unit.json()["points"]] == [12.5]

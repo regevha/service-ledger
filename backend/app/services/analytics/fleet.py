@@ -17,7 +17,7 @@ def compute_fleet_analytics(db: Session, filters: AnalyticsFilters | None = None
     reports = (
         _apply_filters(
             db.query(models.Report)
-            .options(joinedload(models.Report.instrument), joinedload(models.Report.template)),
+            .options(joinedload(models.Report.instrument)),
             filters,
         ).all()
     )
@@ -35,13 +35,14 @@ def compute_fleet_analytics(db: Session, filters: AnalyticsFilters | None = None
     for report in reports:
         if report.instrument_id is not None:
             report_count_by_instrument[report.instrument_id] = report_count_by_instrument.get(report.instrument_id, 0) + 1
-        if report.template is None:
+        template = report.applied_template
+        if template is None:
             # Shouldn't happen for a finalized report (confirm_template is a
             # prerequisite of extraction, which is a prerequisite of
             # finalize) — skipped rather than raising, since an analytics
             # dashboard shouldn't 500 over one inconsistent row.
             continue
-        report_type = report.template.report_type
+        report_type = template.report_type
         fields = report.extracted_fields or {}
 
         # PartUsageOut.times_replaced is documented as "number of *reports*"

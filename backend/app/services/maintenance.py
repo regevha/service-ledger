@@ -57,11 +57,10 @@ def last_maintenance_dates(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID,
     day = func.coalesce(models.Report.report_date, func.date(models.Report.created_at))
     rows = (
         db.query(models.Report.instrument_id, func.max(day))
-        .join(models.ReportTemplate, models.Report.template_id == models.ReportTemplate.id)
         .filter(
             models.Report.instrument_id.in_(ids),
             models.Report.status == models.ReportStatus.finalized,
-            models.ReportTemplate.report_type == models.ReportType.preventive_maintenance,
+            models.Report.template_snapshot["report_type"].astext == models.ReportType.preventive_maintenance.value,
         )
         .group_by(models.Report.instrument_id)
         .all()
