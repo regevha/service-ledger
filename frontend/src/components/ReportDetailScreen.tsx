@@ -51,6 +51,9 @@ export function ReportDetailScreen({
   onViewInstrument,
   fieldConfidenceThreshold,
   highlight,
+  batchReviewHostRef,
+  batchFooterHostRef,
+  onFinalized,
 }: {
   item: ReportListItem;
   instruments: Instrument[];
@@ -63,6 +66,9 @@ export function ReportDetailScreen({
   fieldConfidenceThreshold: number;
   /** The free-text search this report was opened from; its matches are shown highlighted above the fields. */
   highlight?: string;
+  batchReviewHostRef?: (node: HTMLDivElement | null) => void;
+  batchFooterHostRef?: (node: HTMLDivElement | null) => void;
+  onFinalized?: (reportId: string) => void;
 }) {
   const [report, setReport] = useState<Report | null>(null);
   const [template, setTemplate] = useState<ReportTemplate | null>(null);
@@ -147,6 +153,7 @@ export function ReportDetailScreen({
       setSavedSnapshot(sent);
       const final = finalize ? await finalizeReport(report.id) : updated;
       setReport(final);
+      if (finalize && final.status === 'finalized') onFinalized?.(final.id);
       setEditing(false);
       setDuplicatesNonce((n) => n + 1); // a save can change what matches
       showToast(finalize ? 'Saved and finalized' : 'Saved');
@@ -272,7 +279,9 @@ export function ReportDetailScreen({
               onClear={() => setHighlightOn(false)}
             />
           )}
+        {batchReviewHostRef && <div ref={batchReviewHostRef} />}
         <ReviewScreen
+          batchFooterHostRef={batchFooterHostRef}
           template={template}
           fields={fields}
           reportDate={reportDate}

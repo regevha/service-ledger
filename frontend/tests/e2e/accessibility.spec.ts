@@ -109,8 +109,9 @@ test('analytics with a table that scrolls sideways', async ({ page, request }) =
 });
 
 // Borders that mark out a control need 3:1 against what is next to them (WCAG 1.4.11). axe does not check
-// non-text contrast, so this does: light mode, a plain .btn (added to the page for the check, because the
-// intake screen's only desktop button is a filled primary one) and the name field, against --surface. SL-57 raised --input-border to pass; this keeps a later token edit from undoing it.
+// non-text contrast, so measure both shared styles against --surface in light mode. Use probes because
+// intake uses a filled primary button and no longer has a text field. SL-57 raised --input-border
+// to pass; this keeps a later token edit from undoing it.
 test('light-mode control borders reach 3:1 against the surface', async ({ page, context }) => {
   await context.addInitScript(() => {
     try {
@@ -149,10 +150,14 @@ test('light-mode control borders reach 3:1 against the surface', async ({ page, 
     btn.className = 'btn';
     btn.textContent = 'Probe';
     document.body.appendChild(btn);
-    for (const sel of ['.btn', '.text-input']) {
-      const el = sel === '.btn' ? btn : document.querySelector(sel);
-      out[sel] = el ? Math.round(ratio(rgb(getComputedStyle(el).borderTopColor), surface) * 100) / 100 : 0;
+    const input = document.createElement('input');
+    input.className = 'text-input';
+    input.setAttribute('aria-label', 'Contrast probe');
+    document.body.appendChild(input);
+    for (const [sel, el] of [['.btn', btn], ['.text-input', input]] as const) {
+      out[sel] = Math.round(ratio(rgb(getComputedStyle(el).borderTopColor), surface) * 100) / 100;
     }
+    input.remove();
     btn.remove();
     return out;
   });

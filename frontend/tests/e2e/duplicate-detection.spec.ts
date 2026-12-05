@@ -1,3 +1,4 @@
+import { waitForCreatedReport } from './created-report';
 import { test, expect } from './coverage';
 import { TIMEOUT } from './timeouts';
 import { API_BASE, waitForExtraction } from './helpers/api';
@@ -17,7 +18,6 @@ async function uploadAndClassify(page: import('@playwright/test').Page, name: st
   // Same address as the last call is only a hash change; reload so each upload starts from a fresh screen.
   await page.reload();
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Duplicate');
   await page.locator('input[type="file"]').setInputFiles({
     name,
     mimeType: 'application/pdf',
@@ -71,18 +71,18 @@ test('the same file as a report that was already read is refused and opens the e
   // Loading the same bytes again through the UI is turned away…
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Second Try');
   await page.locator('input[type="file"]').setInputFiles({
     name: `again_${marker}.pdf`,
     mimeType: 'application/pdf',
     buffer: Buffer.from(bytes),
   });
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
   await expect(page.locator('#already-on-file-notice')).toBeVisible({ timeout: TIMEOUT.flow });
 
   // …and leaves no empty draft behind from the refused attempt.
-  const mine = await (await request.get(`${API_BASE}/reports`, { params: { technician: 'E2E Second Try' } })).json();
-  expect(mine.filter((r: { status: string }) => r.status === 'draft')).toHaveLength(0);
+  const reportId = await created;
+  await expect.poll(async () => (await request.get(`${API_BASE}/reports/${reportId}`)).status()).toBe(404);
 
   // The button opens the report that already holds the file.
   await page.click('button:has-text("Open existing report")');

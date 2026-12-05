@@ -1,3 +1,4 @@
+import { waitForCreatedReport } from './created-report';
 import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import path from 'node:path';
@@ -41,12 +42,11 @@ function stubText(fieldName: string): RegExp {
 }
 
 test('upload → auto-classify → extract → review → finalize', async ({ page, request }) => {
-  const marker = `E2E-HappyPath-${Date.now()}`;
   await page.goto('/#/new');
 
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  const created = waitForCreatedReport(page);
   await page.click('button:has-text("Upload & classify")');
 
   // No manual-confirm detour expected for this fixture.
@@ -57,10 +57,8 @@ test('upload → auto-classify → extract → review → finalize', async ({ pa
   await expect(page.getByTestId('field-list')).toBeVisible();
 
   // The report this run made, as the backend holds it, and the template it resolved to.
-  const listed = await (await request.get(`${API_BASE}/reports`)).json();
-  const mine = (listed.items ?? listed).find((r: { technician_name?: string }) => r.technician_name === marker);
-  expect(mine, 'the report made by this run is listed').toBeTruthy();
-  const before: ReportJson = await (await request.get(`${API_BASE}/reports/${mine.id}`)).json();
+  const reportId = await created;
+  const before: ReportJson = await (await request.get(`${API_BASE}/reports/${reportId}`)).json();
   const template = await (await request.get(`${API_BASE}/report-templates/${before.template_id}`)).json();
   const fields: TemplateField[] = template.field_schema.fields;
   expect(fields.length, 'the template has fields').toBeGreaterThan(0);
@@ -99,13 +97,13 @@ test('upload → auto-classify → extract → review → finalize', async ({ pa
   await expect(page.getByTestId('intake-success')).toContainText('finalized');
 
   // Finalizing records the report as it was reviewed: same values, same date, same instrument.
-  const after: ReportJson = await (await request.get(`${API_BASE}/reports/${mine.id}`)).json();
+  const after: ReportJson = await (await request.get(`${API_BASE}/reports/${reportId}`)).json();
   expect(after.status).toBe('finalized');
   expect(after.finalized_at, 'a finalize time was recorded').toBeTruthy();
   expect(after.extracted_fields).toEqual(before.extracted_fields);
   expect(after.report_date).toBe(before.report_date);
   expect(after.instrument_id).toBe(before.instrument_id);
-  expect(after.technician_name).toBe(marker);
+  expect(after.technician_name).toBe(before.technician_name);
 
   // "Start another report" returns to a clean intake screen — the state
   // machine's reset path, not just the finalize call itself.

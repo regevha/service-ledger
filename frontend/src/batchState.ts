@@ -24,6 +24,7 @@ export interface BatchItem {
   reportId?: string;
   /** For a duplicate: the report that already holds this exact file. */
   existingReportId?: string;
+  canReviewManually?: boolean;
   /** What was read from the file, once it is ready. */
   instrument?: string;
   reportType?: string;

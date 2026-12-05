@@ -9,6 +9,7 @@ export function ReviewActions({
   onCancelEdit,
   onSave,
   onRequestFinalize,
+  batchFooterHostRef,
 }: {
   readOnly: boolean;
   flaggedCount: number;
@@ -19,6 +20,7 @@ export function ReviewActions({
   onCancelEdit?: () => void;
   onSave: () => void;
   onRequestFinalize?: () => void;
+  batchFooterHostRef?: (node: HTMLDivElement | null) => void;
 }) {
   return (
     <div className="review-actions" aria-busy={busy !== null}>
@@ -68,6 +70,7 @@ export function ReviewActions({
             )}
           </>
         )}
+        {readOnly && batchFooterHostRef && <div ref={batchFooterHostRef} style={{ display: 'contents' }} />}
       </div>
     </div>
   );

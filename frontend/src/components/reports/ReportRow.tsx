@@ -6,7 +6,7 @@ import { isUnread } from './grouping';
 export function ReportRow({ r, onOpen }: { r: ReportListItem; onOpen: () => void }) {
   return (
     <button
-      className="report-row report-row-body" data-testid="report-row"
+      className="report-row report-row-body" data-testid="report-row" data-report-id={r.id}
       onClick={onOpen}
     >
       <span data-label="Instrument">

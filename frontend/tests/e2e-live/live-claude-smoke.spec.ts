@@ -30,7 +30,6 @@ test('upload -> classify -> extract -> review -> finalize against the real Claud
 
   await page.goto('/');
   await page.click('.view-tab:has-text("New report")');
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Live Smoke');
   await page.locator('input[type="file"]').setInputFiles(FIXTURE as string);
   await page.click('button:has-text("Upload & classify")');
 

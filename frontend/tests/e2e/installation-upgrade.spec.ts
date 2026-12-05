@@ -12,7 +12,6 @@ import { finalizeFromReview } from './finalize-helper';
 test('a technician can confirm a report as an installation / upgrade and review its fields', async ({ page }) => {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Install Upgrade');
   await page.locator('input[type="file"]').setInputFiles({
     name: `sample-work-order-upgrade-${Date.now()}.pdf`,
     mimeType: 'application/pdf',
