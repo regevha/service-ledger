@@ -98,7 +98,7 @@ One row per attachment that was looked at (non-PDFs included, so the reply can l
 | message_id | uuid FK `intake_messages.id` ON DELETE CASCADE | not null (indexed through the unique `(message_id, position)`) |
 | position | int | not null. 1-based order in the email; the reply says "Attachment 2" |
 | outcome | enum `intake_file_outcome` | `loaded`, `needs_report_type`, `held`, `released`, `held_deleted`, `refused`, `duplicate` |
-| reason_code | varchar(40) | null. One of: `not_pdf`, `unsupported_type`, `type_mismatch`, `too_large`, `unsafe_pdf`, `not_service_report`, `unsure`, `no_text`, `already_on_file`, `over_limit` |
+| reason_code | varchar(40) | null. One of: `not_pdf`, `unsupported_type`, `type_mismatch`, `too_large`, `unsafe_pdf`, `check_failed` (the sandboxed PDF check timed out, crashed or gave no valid answer; the file is refused), `not_service_report`, `unsure`, `no_text`, `already_on_file`, `over_limit` |
 | size_bytes | int | not null |
 | page_count | int | null |
 | content_sha256 | varchar(64) | null, CHECK 64 lower-case hex characters (same type as `attachments.content_sha256`) |

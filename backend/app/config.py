@@ -102,6 +102,14 @@ class Settings(BaseSettings):
     debug_claude_log_dir: str = ""
     debug_claude_log_days: int = 7
 
+    @field_validator("pdf_sandbox_timeout_seconds", "pdf_sandbox_cpu_seconds", "pdf_sandbox_memory_bytes",
+                     "pdf_sandbox_max_open_files", "pdf_sandbox_max_output_bytes")
+    @classmethod
+    def _positive_pdf_sandbox_limit(cls, value):
+        if value <= 0:
+            raise ValueError("PDF sandbox limits must be positive")
+        return value
+
     @field_validator("min_image_long_side", "min_image_short_side", "max_image_long_side", "max_image_pixels_total")
     @classmethod
     def _positive_image_limit(cls, v: int) -> int:
@@ -134,6 +142,14 @@ class Settings(BaseSettings):
     # much smaller per-image limit (5 MB at the time of writing — check the
     # API docs if either changes).
     max_pdf_upload_bytes: int = 20 * 1024 * 1024
+    # Sandboxed PDF check (services/pdf_sandbox.py): an email PDF is checked and its text read in a child process
+    # with an empty environment and these limits. Wall-clock timeout (the child is killed), CPU seconds, address
+    # space, open files, and the most stdout the parent will accept from the child. Read again by the held-page preview.
+    pdf_sandbox_timeout_seconds: float = 20.0
+    pdf_sandbox_cpu_seconds: int = 15
+    pdf_sandbox_memory_bytes: int = 384 * 1024 * 1024
+    pdf_sandbox_max_open_files: int = 64
+    pdf_sandbox_max_output_bytes: int = 4 * 1024 * 1024
     max_image_upload_bytes: int = 5 * 1024 * 1024
     # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than
     # max_image_long_side: shrunk, only the copy sent to the model (the stored original is untouched).
