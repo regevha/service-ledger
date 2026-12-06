@@ -27,7 +27,7 @@ from app.services.job_limits import find_unfinished_job, job_limit
 from app.services.mailbox import RawMessage
 from app.services.pdf_sandbox import check_and_read_pdf
 from app.services.text_reader import read_identifiers
-from app.services.translation import translation_gate
+from app.services.translation import remember_text_layer, translation_gate
 
 logger = logging.getLogger(__name__)
 FileOutcome = models.IntakeFileOutcome
@@ -87,10 +87,12 @@ def queue_read(
     """Make a guarded queue entry in the caller's transaction, or retain a state for retry.
     `text` (the sandbox child's text layer) or `layer_checked` keep the poller from parsing the PDF itself."""
     intake_file.waiting_kind = None
+    if text is not None or layer_checked:
+        remember_text_layer(attachment, text if text is not None else "")
     if find_unfinished_job(db, attachment.id, kind):
         intake_file.read_state = ReadState.queued
         return False
-    if translation_gate(attachment, text, layer_checked):
+    if translation_gate(attachment):
         intake_file.read_state = ReadState.needs_person
         return False
     if limit := job_limit(db, attachment.id, kind):
