@@ -147,7 +147,7 @@ class Settings(BaseSettings):
     # space, open files, and the most stdout the parent will accept from the child. Read again by the held-page preview.
     pdf_sandbox_timeout_seconds: float = 20.0
     pdf_sandbox_cpu_seconds: int = 15
-    pdf_sandbox_memory_bytes: int = 1024 * 1024 * 1024
+    pdf_sandbox_memory_bytes: int = 384 * 1024 * 1024
     pdf_sandbox_max_open_files: int = 64
     pdf_sandbox_max_output_bytes: int = 4 * 1024 * 1024
     max_image_upload_bytes: int = 5 * 1024 * 1024

@@ -4,7 +4,7 @@ Protocol: argv = backend_dir, max_bytes, cpu_seconds, memory_bytes, max_open_fil
 arrive on stdin; one JSON object goes to stdout: {status, page_count, detail, text}. Exit code 0.
 
 Rules this file keeps (the reviewer checks them):
-* The resource limits are set FIRST, before pypdf or anything else is imported, so parsing is bounded.
+* The OOM score is raised, then the resource limits are set FIRST, before pypdf or anything else is imported, so parsing is bounded.
 * It never calls get_settings() and never builds Settings, so it reads no .env and no environment.
   `max_bytes` comes from argv. It has no database, network or file-write code.
 * It prints only the JSON verdict. Nothing taken from the file goes to stderr or a log.
@@ -33,6 +33,11 @@ def _set_limits(cpu_seconds: int, memory_bytes: int, max_open_files: int) -> Non
 
 def main(argv: list[str]) -> int:
     backend_dir, max_bytes, cpu_seconds, memory_bytes, max_open_files = argv[1], int(argv[2]), int(argv[3]), int(argv[4]), int(argv[5])
+    try:  # first to go if the host runs out of memory; errors ignored
+        with open("/proc/self/oom_score_adj", "w") as oom:
+            oom.write("1000")
+    except OSError:
+        pass
     _set_limits(cpu_seconds, memory_bytes, max_open_files)
 
     import json

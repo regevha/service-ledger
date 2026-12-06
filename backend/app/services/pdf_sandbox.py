@@ -13,8 +13,9 @@ ok) in a separate process:
 * it fails closed: any timeout, crash, bad exit code, oversized or malformed answer, or a platform without the
   limits gives `check_failed`, never `ok`. Hostile stdout/stderr is never logged beyond its length.
 
-Network: the child has no credentials to send. Where `unshare --net` works without extra privileges it also
-runs with no network; otherwise it does not (logged once at INFO). Linux only: elsewhere every PDF is refused.
+Isolation: the child's environment, cwd and argv hold no secrets. A child of the same user could still read the
+parent's /proc/<pid>/environ and files, and use the network, unless `unshare --user --map-root-user --net` works here
+(tried first, then `--net` alone, then none; the choice is logged once at INFO). Linux only: elsewhere every PDF is refused.
 """
 from __future__ import annotations
 
@@ -47,7 +48,8 @@ _UNSHARE_PROBE_SECONDS = 5
 
 _warned_platform = False
 _unshare_checked = False
-_unshare_path: str | None = None
+_unshare_prefix: list[str] = []
+_unshare_label = "none (the child has no credentials but is not cut off from the network or the parent's files)"
 _unshare_lock = threading.Lock()
 
 
@@ -74,31 +76,39 @@ def _is_linux() -> bool:
     return sys.platform == "linux"
 
 
+def _isolation_variants(unshare: str) -> list[tuple[str, list[str]]]:
+    return [
+        ("user and network namespaces", [unshare, "--user", "--map-root-user", "--net"]),
+        ("network namespace", [unshare, "--net"]),
+    ]
+
+
 def _network_isolation() -> list[str]:
-    """`["<unshare>", "--net"]` when it works here without extra privileges, else []. Decided once per process."""
-    global _unshare_checked, _unshare_path
+    """The `unshare` prefix to use, decided once per process: the user-namespace variant first (the child can
+    then not read the parent's /proc files either), then `--net` alone, then none."""
+    global _unshare_checked, _unshare_prefix, _unshare_label
     with _unshare_lock:
         if not _unshare_checked:
             _unshare_checked = True
             found = shutil.which("unshare")
-            if found:
+            for label, prefix in _isolation_variants(found) if found else []:
                 try:
                     probe = subprocess.run(
-                        [found, "--net", "true"], env=_CHILD_ENV, cwd="/", stdin=subprocess.DEVNULL,
+                        [*prefix, "true"], env=_CHILD_ENV, cwd="/", stdin=subprocess.DEVNULL,
                         capture_output=True, timeout=_UNSHARE_PROBE_SECONDS,
                     )
-                    if probe.returncode == 0:
-                        _unshare_path = found
                 except (OSError, subprocess.SubprocessError):
-                    pass
-            if _unshare_path:
-                logger.info("PDF sandbox: the child runs without a network")
-            else:
-                logger.info("PDF sandbox: network isolation is not available here; the child runs with the host network but no credentials")
-        return [_unshare_path, "--net"] if _unshare_path else []
+                    continue
+                if probe.returncode == 0:
+                    _unshare_prefix, _unshare_label = prefix, label
+                    break
+            logger.info("PDF sandbox isolation in use: %s", _unshare_label)
+        return list(_unshare_prefix)
 
 
 def _kill(proc: subprocess.Popen[bytes]) -> None:
+    if proc.returncode is not None:  # already reaped: its pid (and group id) may belong to someone else now
+        return
     for kill in (lambda: os.killpg(proc.pid, signal.SIGKILL), proc.kill):
         try:
             kill()
@@ -179,7 +189,9 @@ def _run_child(data: bytes, max_bytes: int, settings: Settings) -> tuple[bytes |
             proc.wait()
         for thread in threads:
             thread.join(timeout=5)
-        for pipe in (stdin, stdout, stderr):
+        for thread, pipe in zip(threads, (stdin, stdout, stderr)):
+            if thread.is_alive():  # never close an fd a reader thread may still be using
+                continue
             try:
                 pipe.close()
             except OSError:

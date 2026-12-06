@@ -454,7 +454,7 @@ Email PDFs are checked and read in a sandboxed child process (`app/services/pdf_
 `app/tools/pdf_check_child.py`): empty environment, empty working directory, CPU, memory, open-file and
 file-size limits set by the child before pypdf is imported, a wall-clock timeout, and any failure refuses the file
 as `check_failed`. Settings: `PDF_SANDBOX_TIMEOUT_SECONDS` (20), `PDF_SANDBOX_CPU_SECONDS` (15),
-`PDF_SANDBOX_MEMORY_BYTES` (1 GiB), `PDF_SANDBOX_MAX_OPEN_FILES` (64), `PDF_SANDBOX_MAX_OUTPUT_BYTES` (4 MiB).
+`PDF_SANDBOX_MEMORY_BYTES` (384 MiB), `PDF_SANDBOX_MAX_OPEN_FILES` (64), `PDF_SANDBOX_MAX_OUTPUT_BYTES` (4 MiB).
 Linux only (WSL, CI, Azure); elsewhere email PDFs are refused. Details: `docs/features/email-intake/ATTACHMENT_SECURITY.md`.
 
 The routers (`app/routers/attachments.py`) catch both error types: instead

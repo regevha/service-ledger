@@ -81,14 +81,16 @@ def sender_receives_receipts(db: Session, sender: models.IntakeAllowEntry | None
 
 
 def queue_read(
-    db: Session, intake_file: models.IntakeFile, attachment: models.Attachment, kind: models.ExtractionJobKind
+    db: Session, intake_file: models.IntakeFile, attachment: models.Attachment, kind: models.ExtractionJobKind,
+    text: str | None = None, layer_checked: bool = False,
 ) -> bool:
-    """Make a guarded queue entry in the caller's transaction, or retain a state for retry."""
+    """Make a guarded queue entry in the caller's transaction, or retain a state for retry.
+    `text` (the sandbox child's text layer) or `layer_checked` keep the poller from parsing the PDF itself."""
     intake_file.waiting_kind = None
     if find_unfinished_job(db, attachment.id, kind):
         intake_file.read_state = ReadState.queued
         return False
-    if translation_gate(attachment):
+    if translation_gate(attachment, text, layer_checked):
         intake_file.read_state = ReadState.needs_person
         return False
     if limit := job_limit(db, attachment.id, kind):
@@ -141,7 +143,7 @@ def create_draft(
     if intake_file.outcome == FileOutcome.needs_report_type:
         intake_file.read_state = ReadState.needs_person
         return False
-    return queue_read(db, intake_file, attachment, JobKind.classify)
+    return queue_read(db, intake_file, attachment, JobKind.classify, text=document_text)
 
 
 def _relevance(document_text: str, model_names: list[str]) -> tuple[models.IntakeFileOutcome, str | None]:
@@ -465,7 +467,8 @@ def retry_waiting(db: Session) -> bool:
             intake_file.waiting_kind = None
             intake_file.read_state = ReadState.needs_person
             continue
-        if queue_read(db, intake_file, report.attachments[0], kind):
+        # The layer was measured, and was not Hebrew, when this read first waited for the limit.
+        if queue_read(db, intake_file, report.attachments[0], kind, layer_checked=True):
             # The session does not autoflush and the next capacity check must count this job.
             db.flush()
             queued = True

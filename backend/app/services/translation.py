@@ -118,21 +118,24 @@ def hebrew_share(text: str) -> float:
     return len(_HEBREW.findall(text)) / len(letters)
 
 
-def text_layer_hebrew_share(attachment: Attachment) -> float | None:
+def text_layer_hebrew_share(attachment: Attachment, text: str | None = None) -> float | None:
     """Hebrew share measured on the file's own text layer; None for an image or
-    a PDF with no text (nothing to measure), or an unreadable file."""
-    try:
-        with open(attachment.file_path, "rb") as f:
-            text = extract_text(f.read())
-    except OSError:
-        return None
+    a PDF with no text (nothing to measure), or an unreadable file. `text` is the layer
+    when the caller already has it (email intake gets it from the sandboxed child), so the
+    file is not parsed again here."""
+    if text is None:
+        try:
+            with open(attachment.file_path, "rb") as f:
+                text = extract_text(f.read())
+        except OSError:
+            return None
     if not text.strip():
         return None
     return hebrew_share(text)
 
 
-def is_hebrew_text_layer(attachment: Attachment) -> bool:
-    share = text_layer_hebrew_share(attachment)
+def is_hebrew_text_layer(attachment: Attachment, text: str | None = None) -> bool:
+    share = text_layer_hebrew_share(attachment) if text is None else text_layer_hebrew_share(attachment, text)
     return share is not None and share > settings.hebrew_letter_threshold
 
 
@@ -424,11 +427,15 @@ def source_block(attachment: Attachment) -> dict:
     return claude_content_block(attachment.file_path)
 
 
-def translation_gate(attachment: Attachment) -> str | None:
+def translation_gate(attachment: Attachment, text: str | None = None, layer_checked: bool = False) -> str | None:
     """Why classify/extract may not run on this attachment yet, or None when
     they may. A translation waiting for review or still being made blocks; so
     does a Hebrew text layer that was never translated. A discarded translation
-    (use the original as today) and a `not_needed` one do not block."""
+    (use the original as today) and a `not_needed` one do not block.
+
+    `text` is the already-extracted text layer, when the caller has it. `layer_checked` says the
+    layer was measured earlier and was not Hebrew (email intake retrying a read that waited for the
+    daily limit), so the stored file is not parsed again."""
     from app.models import ExtractionJobKind, ExtractionJobStatus, TranslationStatus
 
     for job in attachment.extraction_jobs:
@@ -443,6 +450,6 @@ def translation_gate(attachment: Attachment) -> str | None:
         if current.status == TranslationStatus.pending_review:
             return "The English translation of this document is waiting for review — accept (or discard) it first."
         return None
-    if is_hebrew_text_layer(attachment):
+    if not layer_checked and (is_hebrew_text_layer(attachment) if text is None else is_hebrew_text_layer(attachment, text)):
         return "This document is in Hebrew — translate it and review the translation before classifying or extracting."
     return None

@@ -63,18 +63,45 @@ OK_ANSWER = 'print(json.dumps({"status": "ok", "page_count": 1, "detail": None, 
 # --- AC-1: the poller never parses the attachment itself ---------------------------------------------------
 
 @linux_only
-def test_poller_does_not_call_check_pdf_or_extract_text(client, db_session, inbox, allow_sender, monkeypatch):
+def test_poller_does_not_parse_attachment_bytes(client, db_session, inbox, allow_sender, monkeypatch):
+    """The parent patches every way it could parse a PDF to raise; only the child (a separate process, not
+    patched) may parse. A raise inside the poller would show as a refused or failed file."""
+    import pypdf
+
     def forbidden(*args, **kwargs):
         raise AssertionError("the poller parsed attachment bytes itself")
-    monkeypatch.setattr("app.services.pdf_safety.check_pdf", forbidden)
-    monkeypatch.setattr("app.services.text_reader.extract_text", forbidden)
+    monkeypatch.setattr(pypdf.PdfReader, "__init__", forbidden)
+    for target in ("app.services.pdf_safety.check_pdf", "app.services.text_reader.extract_text",
+                   "app.services.translation.extract_text", "app.services.attachment_storage.extract_text",
+                   "app.services.attachment_storage.count_pdf_pages", "app.services.page_text.render_pdf_page"):
+        monkeypatch.setattr(target, forbidden)
     assert not hasattr(email_intake, "check_pdf") and not hasattr(email_intake, "extract_text")
     write_mail(inbox, "a.eml", message(service_pdf()))
     assert email_poller.poll_once() == 1
     files = db_session.scalars(select(models.IntakeFile)).all()
     assert len(files) == 1
-    assert files[0].outcome != models.IntakeFileOutcome.refused
+    assert files[0].outcome == models.IntakeFileOutcome.loaded
     assert files[0].page_count == 1
+    assert files[0].read_state == models.IntakeReadState.queued  # the Hebrew check ran on the child's text
+
+
+@linux_only
+def test_waiting_read_is_retried_without_parsing(client, db_session, inbox, allow_sender, monkeypatch):
+    import pypdf
+    write_mail(inbox, "a.eml", message(service_pdf()))
+    assert email_poller.poll_once() == 1
+    file = db_session.scalars(select(models.IntakeFile)).one()
+    for job in db_session.scalars(select(models.ExtractionJob)).all():
+        db_session.delete(job)
+    file.read_state = models.IntakeReadState.waiting_for_limit
+    file.waiting_kind = models.ExtractionJobKind.classify
+    db_session.commit()
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the poller parsed a stored file")
+    monkeypatch.setattr(pypdf.PdfReader, "__init__", forbidden)
+    monkeypatch.setattr("app.services.translation.extract_text", forbidden)
+    assert email_intake.retry_waiting(db_session) is True
 
 
 # --- AC-2: the child sees no secrets, an empty directory ---------------------------------------------------
@@ -87,6 +114,8 @@ def test_child_environment_has_no_secrets_and_directory_is_empty(monkeypatch, tm
         "AZURE_CLIENT_SECRET": "sentinel-azure", "KEY_VAULT_NAME": "sentinel-vault", "PATH": "/usr/bin",
         "PYTHONPATH": "/nowhere",
     }
+    # monkeypatch.setenv changes os.environ and what children inherit, NOT /proc/<pid>/environ of this process
+    # (that is the environment at exec time). The /proc case has its own test below.
     for name, value in sentinels.items():
         monkeypatch.setenv(name, value)
     dump = tmp_path / "dump.json"
@@ -111,8 +140,13 @@ def test_child_environment_has_no_secrets_and_directory_is_empty(monkeypatch, tm
 
 def test_child_source_never_reads_settings_or_env_files():
     source = Path(pdf_sandbox._CHILD_PATH).read_text()
-    for forbidden in ("get_settings", "Settings(", ".env", "os.environ", "getenv", "sqlalchemy", "socket", "open("):
+    for forbidden in ("get_settings", "Settings(", ".env", "os.environ", "getenv", "sqlalchemy", "socket"):
         assert forbidden not in source.replace("# ", "").split('"""', 2)[2], forbidden
+
+
+def test_child_opens_only_its_own_oom_score():
+    source = Path(pdf_sandbox._CHILD_PATH).read_text()
+    assert source.count("open(") == 1 and 'open("/proc/self/oom_score_adj", "w")' in source
 
 
 def test_child_sets_limits_before_importing_pypdf():
@@ -121,6 +155,24 @@ def test_child_sets_limits_before_importing_pypdf():
     assert body.index("_set_limits(cpu_seconds") < body.index("from app.services.pdf_safety import")
     assert "import pypdf" not in source.split("def main", 1)[0]
     assert "preexec_fn" not in Path(pdf_sandbox.__file__).read_text().split('"""', 2)[2].replace("no preexec_fn", "")
+
+
+@linux_only
+def test_child_cannot_read_the_parents_environ_under_the_user_namespace_variant(stub_child):
+    prefix = pdf_sandbox._network_isolation()
+    if "--user" not in prefix:
+        pytest.skip("unshare --user --map-root-user is not available here, so a same-user child can read /proc/<ppid>/environ")
+    stub_child("""
+        import json, os, sys
+        sys.stdin.buffer.read()
+        try:
+            with open("/proc/%d/environ" % os.getppid(), "rb") as f:
+                outcome = "read %d bytes" % len(f.read())
+        except OSError:
+            outcome = "denied"
+        print(json.dumps({"status": "ok", "page_count": 1, "detail": None, "text": outcome}))
+    """)
+    assert check_and_read_pdf(pdf_bytes(), MAX_BYTES).text == "denied"
 
 
 # --- AC-3: a hanging child is killed, the next message is processed ----------------------------------------
@@ -441,7 +493,7 @@ def test_other_platforms_are_refused_without_spawning(monkeypatch, caplog):
 @linux_only
 def test_network_isolation_is_used_only_when_it_works(tmp_path, stub_child):
     prefix = pdf_sandbox._network_isolation()
-    assert prefix == [] or (len(prefix) == 2 and prefix[1] == "--net")
+    assert prefix == [] or prefix[1:] in (["--net"], ["--user", "--map-root-user", "--net"])
     if not prefix:
         pytest.skip("unshare --net is not available here (the runner runs without it)")
     with socket.socket() as server:
@@ -480,5 +532,5 @@ def test_sandbox_settings_must_be_positive(name, value, monkeypatch):
 def test_sandbox_defaults():
     from app.config import Settings
     s = Settings(_env_file=None)
-    assert (s.pdf_sandbox_timeout_seconds, s.pdf_sandbox_cpu_seconds, s.pdf_sandbox_memory_bytes) == (20.0, 15, 1024**3)
+    assert (s.pdf_sandbox_timeout_seconds, s.pdf_sandbox_cpu_seconds, s.pdf_sandbox_memory_bytes) == (20.0, 15, 384 * 1024**2)
     assert (s.pdf_sandbox_max_open_files, s.pdf_sandbox_max_output_bytes) == (64, 4 * 1024 * 1024)
