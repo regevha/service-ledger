@@ -9,6 +9,7 @@ files_touched:
   - backend/app/tools/pdf_check_child.py            # new: child entry point (stdin bytes -> JSON verdict on stdout)
   - backend/app/services/pdf_sandbox.py             # new: runner the poller calls (subprocess, scrubbed env, timeout, fail closed)
   - backend/app/services/email_intake.py            # line ~291 check_pdf and ~313 extract_text -> runner; check_failed reply text
+  - backend/app/services/translation.py             # remember_text_layer: reuse the text the child read (no pypdf in the poller)
   - backend/app/config.py                           # pdf_sandbox_* settings next to max_pdf_upload_bytes, with validators
   - backend/app/models/intake.py                    # comment only: add check_failed to the reason_code list (no schema change)
   - backend/.env.example
