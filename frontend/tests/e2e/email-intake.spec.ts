@@ -366,9 +366,9 @@ async function exerciseHeldReview(page: Page, request: APIRequestContext, layout
   await expect(dialog.getByRole('heading')).toBeFocused();
   await expect(dialog.getByRole('alert')).toHaveText('Could not load this page.Retry preview');
   await expect(create).toBeDisabled();
-  const open = dialog.getByRole('link', { name: 'Open in browser' });
-  await expect(open).toHaveAttribute('href', /\/email-intake\/held\/held-1\/file\?inline=1$/);
-  await expect(open).toHaveAttribute('target', '_blank');
+  // A held PDF is never handed to the browser's PDF viewer: only the sandboxed page images are shown.
+  await expect(dialog.getByRole('link', { name: 'Open in browser' })).toHaveCount(0);
+  await expect(dialog.getByRole('link')).toHaveCount(0);
   expect(releases).toBe(0);
 
   firstPreviewWorks = true;

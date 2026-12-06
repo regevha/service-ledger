@@ -534,3 +534,242 @@ def test_sandbox_defaults():
     s = Settings(_env_file=None)
     assert (s.pdf_sandbox_timeout_seconds, s.pdf_sandbox_cpu_seconds, s.pdf_sandbox_memory_bytes) == (20.0, 15, 384 * 1024**2)
     assert (s.pdf_sandbox_max_open_files, s.pdf_sandbox_max_output_bytes) == (64, 4 * 1024 * 1024)
+
+
+# --- SL-131: held-page preview rendered in the sandbox ------------------------------------------------------
+
+def png_bytes(width: int = 1, height: int = 1) -> bytes:
+    """A tiny valid PNG (all black, 8-bit gray); the parent only checks its header and trailer."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    raw = b"".join(b"\x00" + b"\x00" * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+def stub_prints(data: bytes) -> str:
+    return f"import sys\nsys.stdin.buffer.read()\nsys.stdout.buffer.write({data!r})\n"
+
+
+@pytest.fixture
+def held_id(client, inbox, allow_sender):
+    """The id of one held synthetic PDF (no service-report text, so it is held for a person)."""
+    write_mail(inbox, "held.eml", message(pdf("Needs review")))
+    assert email_poller.poll_once() == 1
+    (item,) = client.get("/email-intake/held").json()
+    return item["id"]
+
+
+@linux_only
+def test_render_page_real_child_gives_a_png_and_page_not_found():
+    data = pdf_bytes(pages=2)
+    first = pdf_sandbox.render_page(data, 1)
+    assert first.status == "ok" and first.png.startswith(b"\x89PNG\r\n\x1a\n")
+    assert pdf_sandbox.render_page(data, 2).status == "ok"
+    assert pdf_sandbox.render_page(data, 3).status == "page_not_found"
+    assert pdf_sandbox.render_page(data, 0).status == "page_not_found"
+    assert pdf_sandbox.render_page(b"%PDF-1.4 not really", 1).status == "failed"
+
+
+@linux_only
+def test_render_page_matches_in_process_rendering(tmp_path):
+    from PIL import Image
+
+    from app.services.page_text import render_pdf_page
+    data = service_pdf()
+    path = tmp_path / "x.pdf"
+    path.write_bytes(data)
+    sandboxed = Image.open(BytesIO(pdf_sandbox.render_page(data, 1).png))
+    in_process = Image.open(BytesIO(render_pdf_page(path, 1, width=1200)))
+    assert sandboxed.size == in_process.size and sandboxed.tobytes() == in_process.tobytes()
+
+
+@linux_only
+def test_route_renders_in_the_child_not_in_the_api_process(client, held_id, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("the API process rendered a held PDF")
+    monkeypatch.setattr("app.services.page_text.render_pdf_page", forbidden)
+    import pypdfium2
+    monkeypatch.setattr(pypdfium2, "PdfDocument", forbidden)
+    from app.routers import email_intake as routes
+    assert not hasattr(routes, "render_pdf_page")
+    response = client.get(f"/email-intake/held/{held_id}/pages/1")
+    assert response.status_code == 200 and response.headers["content-type"] == "image/png"
+    assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert response.headers["x-content-type-options"] == "nosniff" and response.headers["cache-control"] == "no-store"
+    assert response.headers["x-held-preview-key"]
+    assert client.get(f"/email-intake/held/{held_id}/pages/2").status_code == 404
+    assert client.get(f"/email-intake/held/{held_id}/pages/0").status_code == 404
+
+
+@pytest.fixture
+def stub_render_child(monkeypatch, tmp_path):
+    def install(source: str) -> Path:
+        path = tmp_path / "stub_render_child.py"
+        path.write_text(textwrap.dedent(source))
+        monkeypatch.setattr(pdf_sandbox, "_RENDER_CHILD_PATH", path)
+        return path
+    return install
+
+
+@linux_only
+@pytest.mark.parametrize("body", [
+    "import time; sys.stdin.buffer.read(); time.sleep(600)",  # timeout
+    "import os, signal; os.kill(os.getpid(), signal.SIGSEGV)",  # crash
+    "sys.stdin.buffer.read(); sys.exit(3)",  # non-zero exit
+    "sys.stdout.buffer.write(PNG); sys.exit(1)",  # a PNG, but a failing exit
+    "sys.stdout.buffer.write(PNG + b'x' * 5000)",  # over the image cap
+    "sys.stdout.buffer.write(b'not a png at all, but long enough to pass a length check ' * 3)",
+    "",  # nothing
+    "sys.stdout.buffer.write(PNG[:-12])",  # truncated: no IEND
+    "sys.stdout.buffer.write(PNG + b'trailing')",  # data after IEND
+    "sys.stdout.buffer.write(HUGE)",  # a PNG whose header claims far more pixels than the render cap
+    "sys.stdout.buffer.write(PNG); sys.exit(44)",  # page-not-found code with an answer
+])
+def test_route_maps_every_child_failure_to_422(client, held_id, stub_render_child, monkeypatch, body):
+    monkeypatch.setattr(get_settings(), "pdf_sandbox_timeout_seconds", 1.0)
+    monkeypatch.setattr(get_settings(), "pdf_sandbox_max_image_bytes", 2000)
+    stub_render_child(f"import sys\nPNG = {png_bytes()!r}\nHUGE = {png_bytes(10_000, 10_000)!r}\n{body}\n")
+    response = client.get(f"/email-intake/held/{held_id}/pages/1")
+    assert response.status_code == 422 and response.json() == {"detail": "Could not preview this PDF."}
+
+
+@linux_only
+def test_route_maps_the_childs_page_not_found_to_404_and_good_png_to_200(client, held_id, stub_render_child):
+    stub_render_child("import sys\nsys.stdin.buffer.read()\nsys.exit(44)\n")
+    response = client.get(f"/email-intake/held/{held_id}/pages/9")
+    assert response.status_code == 404 and response.json() == {"detail": "Page not found."}
+    stub_render_child(stub_prints(png_bytes(3, 2)))
+    assert client.get(f"/email-intake/held/{held_id}/pages/1").status_code == 200
+
+
+@linux_only
+def test_render_child_environment_has_no_secrets_no_path_and_an_empty_directory(monkeypatch, tmp_path, stub_render_child):
+    for name, value in {"ANTHROPIC_API_KEY": "sentinel-key", "DATABASE_URL": "sentinel-db", "EMAIL_APP_PASSWORD": "sentinel-pw",
+                        "AZURE_CLIENT_SECRET": "sentinel-azure", "PATH": "/usr/bin", "PYTHONPATH": "/nowhere"}.items():
+        monkeypatch.setenv(name, value)
+    dump = tmp_path / "dump.json"
+    stub_render_child(f"""
+        import json, os, sys
+        data = sys.stdin.buffer.read()
+        with open({str(dump)!r}, "w") as out:
+            json.dump({{"env": dict(os.environ), "cwd": os.getcwd(), "listing": os.listdir("."), "argv": sys.argv[1:], "n": len(data)}}, out)
+        sys.stdout.buffer.write({png_bytes()!r})
+    """)
+    data = pdf_bytes()
+    assert pdf_sandbox.render_page(data, 1).status == "ok"
+    seen = json.loads(dump.read_text())
+    assert set(seen["env"]) <= {"LC_ALL"}
+    assert seen["listing"] == [] and Path(seen["cwd"]).name.startswith("pdf-sandbox-") and not Path(seen["cwd"]).exists()
+    assert seen["n"] == len(data)  # the bytes came on stdin
+    assert seen["argv"][0] == str(pdf_sandbox._BACKEND_DIR)
+    assert not any(arg.endswith(".pdf") or "held" in arg for arg in seen["argv"])  # no path to the file
+    assert "sentinel" not in " ".join(seen["argv"])
+    assert seen["argv"][1:3] == ["1", "1200"]
+
+
+@linux_only
+def test_render_child_limits_come_from_the_render_settings(stub_render_child):
+    stub_render_child(f"""
+        import importlib.util, json, resource, sys
+        sys.stdin.buffer.read()
+        spec = importlib.util.spec_from_file_location("real_child", {str(Path(pdf_sandbox.__file__).resolve().parents[1] / "tools" / "pdf_check_child.py")!r})
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module._set_limits(int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]))
+        limits = [resource.getrlimit(resource.RLIMIT_AS)[0], resource.getrlimit(resource.RLIMIT_CPU)[0], resource.getrlimit(resource.RLIMIT_NOFILE)[0]]
+        sys.stdout.buffer.write({png_bytes()!r} if limits == [3 * 1024**3, 9, 21] else b"wrong")
+    """)
+    settings = settings_with(pdf_sandbox_render_memory_bytes=3 * 1024**3, pdf_sandbox_memory_bytes=1, pdf_sandbox_cpu_seconds=9, pdf_sandbox_max_open_files=21)
+    assert pdf_sandbox.render_page(pdf_bytes(), 1, settings=settings).status == "ok"
+
+
+@linux_only
+def test_at_most_max_concurrent_children_run_at_once(stub_render_child, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    log = tmp_path / "log"
+    stub_render_child(f"""
+        import os, sys, time
+        sys.stdin.buffer.read()
+        fd = os.open({str(log)!r}, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+        os.write(fd, b"S")
+        time.sleep(0.6)
+        os.write(fd, b"E")
+        sys.stdout.buffer.write({png_bytes()!r})
+    """)
+    settings = settings_with(pdf_sandbox_max_concurrent=2, pdf_sandbox_timeout_seconds=20.0)
+    data = pdf_bytes()
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        results = list(pool.map(lambda _: pdf_sandbox.render_page(data, 1, settings=settings), range(5)))
+    assert [r.status for r in results] == ["ok"] * 5
+    running = peak = 0
+    for event in log.read_text():
+        running += 1 if event == "S" else -1
+        peak = max(peak, running)
+    assert log.read_text().count("S") == 5 and peak == 2
+
+
+@linux_only
+def test_a_request_that_cannot_get_a_slot_fails_without_spawning(monkeypatch):
+    slot = pdf_sandbox._slot(1)
+    assert slot.acquire(timeout=1)
+    try:
+        def spawn(*args, **kwargs):
+            raise AssertionError("must not spawn")
+        monkeypatch.setattr(pdf_sandbox.subprocess, "Popen", spawn)
+        result = pdf_sandbox.render_page(pdf_bytes(), 1, settings=settings_with(pdf_sandbox_max_concurrent=1, pdf_sandbox_timeout_seconds=0.2))
+    finally:
+        slot.release()
+    assert (result.status, result.detail) == ("failed", "busy")
+
+
+@linux_only
+def test_render_failure_is_logged_without_hostile_output(stub_render_child, caplog):
+    stub_render_child("import sys\nsys.stderr.write('HOSTILE-STDERR')\nsys.stdout.write('HOSTILE-STDOUT')\nsys.exit(1)\n")
+    with caplog.at_level(logging.DEBUG):
+        assert pdf_sandbox.render_page(pdf_bytes(), 1).detail == "exit_1"
+    assert "HOSTILE" not in caplog.text
+    stub_render_child("import sys\nsys.stdout.write('HOSTILE-STDOUT' * 10)\n")
+    with caplog.at_level(logging.DEBUG):
+        assert pdf_sandbox.render_page(pdf_bytes(), 1).detail == "bad_answer"
+    assert "HOSTILE" not in caplog.text
+
+
+def test_render_on_other_platforms_is_refused_without_spawning(monkeypatch):
+    monkeypatch.setattr(pdf_sandbox, "_is_linux", lambda: False)
+    monkeypatch.setattr(pdf_sandbox.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(AssertionError("spawned")))
+    assert pdf_sandbox.render_page(pdf_bytes(), 1).status == "failed"
+
+
+@linux_only
+def test_render_runner_bug_is_failed(monkeypatch):
+    monkeypatch.setattr(pdf_sandbox, "_run_child", lambda *args, **kwargs: 1 / 0)
+    assert pdf_sandbox.render_page(pdf_bytes(), 1).status == "failed"
+
+
+def test_render_child_source_rules():
+    source = (Path(pdf_sandbox.__file__).resolve().parents[1] / "tools" / "pdf_render_child.py").read_text()
+    body = source.split('"""', 2)[2]
+    for forbidden in ("get_settings", "Settings(", ".env", "os.environ", "getenv", "sqlalchemy", "socket", "argv[1:]", "preexec_fn"):
+        assert forbidden not in body, forbidden
+    assert body.count("open(") == 1 and 'open("/proc/self/oom_score_adj", "w")' in body
+    main = body.split("def main", 1)[1]
+    assert main.index("_set_limits(cpu_seconds") < main.index("import pypdfium2")
+    assert "pypdfium2" not in body.split("def main", 1)[0] and "PIL" not in body.split("def main", 1)[0]
+
+
+def test_render_settings_defaults_and_validation(monkeypatch):
+    from pydantic import ValidationError
+
+    from app.config import Settings
+    s = Settings(_env_file=None)
+    assert (s.pdf_sandbox_render_memory_bytes, s.pdf_sandbox_max_image_bytes, s.pdf_sandbox_max_concurrent) == (1024**3, 16 * 1024**2, 2)
+    for name in ("pdf_sandbox_render_memory_bytes", "pdf_sandbox_max_image_bytes", "pdf_sandbox_max_concurrent"):
+        for value in ("0", "-1"):
+            monkeypatch.setenv(name.upper(), value)
+            with pytest.raises(ValidationError):
+                Settings()
+            monkeypatch.delenv(name.upper())

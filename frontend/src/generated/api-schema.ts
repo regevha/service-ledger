@@ -6085,9 +6085,7 @@ export interface operations {
     };
     download_held_file_email_intake_held__file_id__file_get: {
         parameters: {
-            query?: {
-                inline?: boolean;
-            };
+            query?: never;
             header?: never;
             path: {
                 file_id: string;

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { deleteHeldFile, getHeldPreview, heldFileUrl, releaseHeldFile, type HeldFile } from '../../api/emailIntake';
+import { deleteHeldFile, getHeldPreview, releaseHeldFile, type HeldFile } from '../../api/emailIntake';
 import { ApiError } from '../../api/http';
 import { showToast } from '../../toast';
 import { ReceivedTime } from './SourceLine';
@@ -154,7 +154,6 @@ export function HeldPdfReview({ file, fileName, onClose, onComplete, onUnavailab
             <button className="btn small" type="button" aria-label="Zoom in" disabled={zoom >= 3 || confirmDelete}
               onClick={() => setZoom(zoom + 0.5)}>+</button>
           </div>
-          <a className="btn small" href={heldFileUrl(file.id)} target="_blank" rel="noopener noreferrer">Open in browser</a>
         </div>
       </div>
       <div ref={previewPane} className="ei-held-preview" role="region" aria-label="PDF preview" tabIndex={0}>

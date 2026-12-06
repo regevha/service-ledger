@@ -28,7 +28,9 @@ senders and only PDFs; everything else is recorded and dropped.
    (a regex that rescans per match can be made to run for hours on a crafted file and cannot be
    interrupted by the time budget).
 6. Relevance check without a model call; unsure files wait in the held list.
-7. Held files are served as an attachment with `nosniff`; the stored name is a random UUID.
+7. Held files are served as an attachment only (`Content-Disposition: attachment`, `nosniff`, `no-store`; there is no
+   `inline` option and no in-browser PDF view); the stored name is a random UUID. The admin judges a held file from page
+   images rendered in the sandbox (see below), never by opening the PDF.
 8. Replies go to allowed senders only, are built from stored rows, and escape file names.
 
 ## Sandboxed PDF check and text read
@@ -62,14 +64,24 @@ route and the scheduled poll job (the API image).
   The reply says "This PDF could not be checked safely." The child's output and stderr are never logged beyond their length.
 - **Linux only:** the limits need Linux (WSL, CI and Azure are). Elsewhere no PDF is parsed and every email PDF is
   refused as `check_failed`, with one ERROR log per process.
-- **Still in-process (SL-131):** web upload, the worker's later read of an accepted file, the held-release route
-  (`routers/email_intake.py` reads the held file and runs `extract_text` and `translation_gate` in the API process)
-  and the held-page preview parse the PDF in the app or worker process.
+- **Held-page preview (SL-131):** `GET /email-intake/held/{id}/pages/{n}` reads the held file and calls
+  `pdf_sandbox.render_page`, which runs `app/tools/pdf_render_child.py` (pdfium, Pillow) in the same kind of child: PDF
+  bytes on stdin, no path, empty environment and directory, the limits set before pdfium is imported, PNG on stdout. The
+  API process never opens the PDF with pdfium. The parent accepts at most `PDF_SANDBOX_MAX_IMAGE_BYTES` (16 MiB) and only
+  output with a PNG signature, a sane IHDR (pixels within `MAX_RENDER_PIXELS`) and an IEND trailer, without decoding it.
+  A page beyond the last is 404 "Page not found."; any child failure, timeout, oversize or non-PNG output is 422
+  "Could not preview this PDF." Rendering has its own memory limit, `PDF_SANDBOX_RENDER_MEMORY_BYTES` (default 1 GiB;
+  measured: the largest page the cap allows, 25 million pixels, needs about 250 MiB, and a render fails below roughly
+  224 MiB), because the 384 MiB check limit leaves too little headroom for image-heavy pages. At most
+  `PDF_SANDBOX_MAX_CONCURRENT` (2) children run at once, for checks and previews together; a request that waits
+  longer than twice the timeout for a slot fails closed (`busy`). A file that cannot be previewed can only be deleted.
+- **Still in-process:** web upload, the worker's later read of an accepted file, and the held-release route
+  (`routers/email_intake.py` reads the held file and runs `extract_text` and `translation_gate` in the API process).
 
 ## Not covered yet
 
 - A real malware scanner (AC-33).
-- Web upload, the worker's later read, the held-release route and the held-page preview still parse PDFs in the
+- Web upload, the worker's later read and the held-release route still parse PDFs in the
   app or worker process; only the email poller's check and text read are sandboxed (see the section above).
 - Fillable vendor PDFs with form JavaScript are refused as `unsafe_pdf`; the open decision is
   to hold them for an admin instead.
