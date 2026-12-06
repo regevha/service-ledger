@@ -356,9 +356,9 @@ def _receipt_items(message: models.IntakeMessage, max_pdf_bytes: int) -> list[tu
 
 def _receipt_type_hint(document_text: str) -> models.ReportType | None:
     candidates = set()
-    if re.search(r"^\s*Preventive Maintenance\s*$", document_text, re.IGNORECASE | re.MULTILINE):
+    if re.search(r"^[ \t]*Preventive Maintenance[ \t]*$", document_text, re.IGNORECASE | re.MULTILINE):
         candidates.add(models.ReportType.preventive_maintenance)
-    if re.search(r"^\s*Corrective Repair(?: / Troubleshooting Visit)?\s*$", document_text, re.IGNORECASE | re.MULTILINE):
+    if re.search(r"^[ \t]*Corrective Repair(?: / Troubleshooting Visit)?[ \t]*$", document_text, re.IGNORECASE | re.MULTILINE):
         candidates.add(models.ReportType.repair)
     if re.search(r"\bBD\b", document_text):
         if kind := report_type_from_task_code(read_identifiers(document_text, []).task_code):
