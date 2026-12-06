@@ -6,8 +6,7 @@ wave: R2
 depends_on: [SL-130]
 migration: false
 files_touched:
-  - backend/app/tools/pdf_check_child.py            # add a render mode (or a sibling child module below)
-  - backend/app/tools/pdf_render_child.py           # only if the render mode is a separate entry point
+  - backend/app/tools/pdf_render_child.py           # the render child (pdf_check_child.py is reused, not changed)
   - backend/app/services/pdf_sandbox.py             # render_page(data, page, width) runner; concurrency bound
   - backend/app/routers/email_intake.py             # preview_held_page -> sandbox; download_held_file drops `inline`
   - backend/app/config.py                           # pdf_sandbox_max_image_bytes, pdf_sandbox_max_concurrent

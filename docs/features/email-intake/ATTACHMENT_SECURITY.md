@@ -73,7 +73,7 @@ route and the scheduled poll job (the API image).
   "Could not preview this PDF." Rendering has its own memory limit, `PDF_SANDBOX_RENDER_MEMORY_BYTES` (default 1 GiB;
   measured: the largest page the cap allows, 25 million pixels, needs about 250 MiB, and a render fails below roughly
   224 MiB), because the 384 MiB check limit leaves too little headroom for image-heavy pages. At most
-  `PDF_SANDBOX_MAX_CONCURRENT` (2) children run at once, for checks and previews together; a request that waits
+  `PDF_SANDBOX_MAX_CONCURRENT` (2) children run at once, per process, with separate pools for checks and for page previews (so previews cannot starve the intake check); a request that waits
   longer than twice the timeout for a slot fails closed (`busy`). A file that cannot be previewed can only be deleted.
 - **Still in-process:** web upload, the worker's later read of an accepted file, and the held-release route
   (`routers/email_intake.py` reads the held file and runs `extract_text` and `translation_gate` in the API process).

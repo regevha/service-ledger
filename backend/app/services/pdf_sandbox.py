@@ -12,7 +12,7 @@ ok) in a separate process:
 * a wall-clock timeout kills the child and its process group, and the child is always reaped;
 * render_page does the same for one held-page preview (child `app/tools/pdf_render_child.py`, PDF bytes on stdin, PNG
   bytes on stdout, no path): the parent never opens the PDF with pdfium; it only checks the PNG header and trailer;
-* at most `pdf_sandbox_max_concurrent` children run at once (a BoundedSemaphore around every spawn);
+* at most `pdf_sandbox_max_concurrent` children run at once per kind of work, per process (checks and page previews have separate pools, so previews cannot starve the intake check; a BoundedSemaphore around every spawn);
 * it fails closed: any timeout, crash, bad exit code, oversized or malformed answer, or a platform without the
   limits gives `check_failed`, never `ok`. Hostile stdout/stderr is never logged beyond its length.
 
@@ -61,7 +61,7 @@ _unshare_checked = False
 _unshare_prefix: list[str] = []
 _unshare_label = "none (the child has no credentials but is not cut off from the network or the parent's files)"
 _unshare_lock = threading.Lock()
-_slots: dict[int, threading.BoundedSemaphore] = {}
+_slots: dict[tuple[str, int], threading.BoundedSemaphore] = {}
 _slots_lock = threading.Lock()
 
 
@@ -128,18 +128,20 @@ def _kill(proc: subprocess.Popen[bytes]) -> None:
             pass
 
 
-def _slot(limit: int) -> threading.BoundedSemaphore:
+def _slot(limit: int, pool: str = "check") -> threading.BoundedSemaphore:
+    """One pool of slots per kind of work, so page previews can never starve the intake check."""
     with _slots_lock:
-        return _slots.setdefault(limit, threading.BoundedSemaphore(limit))
+        return _slots.setdefault((pool, limit), threading.BoundedSemaphore(limit))
 
 
 def _run_child(
     data: bytes, script: Path, args: list[str], cap: int, settings: Settings, ok_codes: frozenset[int] = frozenset({0}),
+    pool: str = "check",
 ) -> tuple[bytes | None, str | None, int]:
     """(stdout, None, exit code) when the child exited with one of `ok_codes` within the limits; (None, cause, code)
     otherwise. At most `pdf_sandbox_max_concurrent` children run at once; a request that cannot get a slot within
     twice the timeout fails as `busy` without spawning."""
-    slot = _slot(settings.pdf_sandbox_max_concurrent)
+    slot = _slot(settings.pdf_sandbox_max_concurrent, pool)
     if not slot.acquire(timeout=2 * settings.pdf_sandbox_timeout_seconds):
         return None, "busy", -1
     try:
@@ -322,7 +324,7 @@ def render_page(data: bytes, page: int, width: int = 1200, settings: Settings | 
         ]
         raw, cause, code = _run_child(
             data, _RENDER_CHILD_PATH, args, settings.pdf_sandbox_max_image_bytes, settings,
-            ok_codes=frozenset({0, RENDER_PAGE_NOT_FOUND_EXIT}),
+            ok_codes=frozenset({0, RENDER_PAGE_NOT_FOUND_EXIT}), pool="render",
         )
         if raw is None:
             return _render_failed(cause or "unknown")

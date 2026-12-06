@@ -714,7 +714,7 @@ def test_at_most_max_concurrent_children_run_at_once(stub_render_child, tmp_path
 
 @linux_only
 def test_a_request_that_cannot_get_a_slot_fails_without_spawning(monkeypatch):
-    slot = pdf_sandbox._slot(1)
+    slot = pdf_sandbox._slot(1, "render")
     assert slot.acquire(timeout=1)
     try:
         def spawn(*args, **kwargs):
@@ -724,6 +724,20 @@ def test_a_request_that_cannot_get_a_slot_fails_without_spawning(monkeypatch):
     finally:
         slot.release()
     assert (result.status, result.detail) == ("failed", "busy")
+
+
+@linux_only
+def test_full_preview_slots_do_not_block_the_intake_check():
+    slot = pdf_sandbox._slot(1, "render")
+    assert slot.acquire(timeout=1)
+    try:
+        result = pdf_sandbox.check_and_read_pdf(
+            pdf_bytes(), 1024 * 1024,
+            settings_with(pdf_sandbox_max_concurrent=1, pdf_sandbox_timeout_seconds=5.0),
+        )
+    finally:
+        slot.release()
+    assert result.status != "check_failed"
 
 
 @linux_only
