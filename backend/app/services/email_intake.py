@@ -25,8 +25,8 @@ from app.services.duplicates import find_read_copy
 from app.services.email_message import UNSUBSCRIBE_SUBJECT, ParsedMessage, parse_message
 from app.services.job_limits import find_unfinished_job, job_limit
 from app.services.mailbox import RawMessage
-from app.services.pdf_safety import check_pdf
-from app.services.text_reader import extract_text, read_identifiers
+from app.services.pdf_sandbox import check_and_read_pdf
+from app.services.text_reader import read_identifiers
 from app.services.translation import translation_gate
 
 logger = logging.getLogger(__name__)
@@ -47,6 +47,7 @@ _REPLY_REASONS = {
     "type_mismatch": "The file type does not match the file's content, so it was not accepted. Send a fresh PDF export.",
     "too_large": "The PDF exceeds the file size limit.",
     "unsafe_pdf": "The PDF did not pass the safety checks. Send a fresh PDF export.",
+    "check_failed": "This PDF could not be checked safely. Send a fresh PDF export.",
     "pdf_unreadable": "This PDF could not be opened or appears incomplete. Re-export it and send the new PDF.",
     "pdf_encrypted": "This PDF is password-protected. Send an unlocked PDF.",
     "pdf_no_pages": "There are no pages in this PDF. Export the report again.",
@@ -288,7 +289,8 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
         if pdf_count > settings.email_max_pdfs_per_message:
             message.files_skipped += 1
             continue
-        verdict = check_pdf(part.data, settings.max_pdf_upload_bytes)
+        # The hostile PDF is parsed in a sandboxed child, never in this process (services/pdf_sandbox.py).
+        verdict = check_and_read_pdf(part.data, settings.max_pdf_upload_bytes, settings)
         intake_file = models.IntakeFile(
             message=message,
             position=part.position,
@@ -310,7 +312,7 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
             intake_file.outcome, intake_file.reason_code = FileOutcome.duplicate, "already_on_file"
             continue
 
-        document_text = extract_text(part.data)
+        document_text = verdict.text
         intake_file.outcome, intake_file.reason_code = _relevance(document_text, model_names)
         if part.receipt_name and intake_file.outcome != FileOutcome.refused:
             intake_file.original_filename = clean_original_filename(part.receipt_name, PDF)
