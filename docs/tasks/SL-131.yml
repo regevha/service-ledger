@@ -6,6 +6,7 @@ wave: R2
 depends_on: [SL-130]
 migration: false
 files_touched:
+  - backend/.coveragerc                              # the two sandbox child scripts run in their own process; omit them from coverage
   - backend/app/tools/pdf_render_child.py           # the render child (pdf_check_child.py is reused, not changed)
   - backend/app/services/pdf_sandbox.py             # render_page(data, page, width) runner; concurrency bound
   - backend/app/routers/email_intake.py             # preview_held_page -> sandbox; download_held_file drops `inline`
