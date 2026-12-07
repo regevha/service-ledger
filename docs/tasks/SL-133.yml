@@ -8,6 +8,7 @@ migration: true
 files_touched:
   - frontend/src/generated/api-schema.ts            # only text conflict; regenerated with npm run codegen, not hand edited
   - backend/alembic/versions/0028_merge_snapshot_intake.py   # new: empty merge of 0018_report_template_snapshot and 0027_gmail_receipt_thread
+  - backend/tests/test_migration_email_intake.py   # head and version_num assertions moved from 0027 to the merge revision
   - docs/tasks/SL-133.yml
 acceptance: [SL-133]
 # Why: main gained 0018_report_template_snapshot (down_revision 0017), the branch of #393 has

@@ -27,7 +27,7 @@ def alembic(url, *args):
 def test_email_intake_migration_round_trip():
     config = Config(str(BACKEND / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND / "alembic"))
-    assert ScriptDirectory.from_config(config).get_heads() == ["0027_gmail_receipt_thread"]
+    assert ScriptDirectory.from_config(config).get_heads() == ["0028_merge_snapshot_intake"]
     base = make_url(os.environ["DATABASE_URL"])
     name = f"sl_email_{uuid.uuid4().hex[:8]}"
     admin = create_engine(base.set(database="postgres"), isolation_level="AUTOCOMMIT")
@@ -64,7 +64,7 @@ def test_email_intake_migration_round_trip():
             assert ENUMS <= {item["name"] for item in inspect(engine).get_enums()}
             alembic(url, "check")
             with engine.connect() as conn:
-                assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0027_gmail_receipt_thread"
+                assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0028_merge_snapshot_intake"
                 assert conn.execute(text("SELECT reply_thread_id FROM intake_messages")).scalar_one() is None
                 assert conn.execute(text("SELECT send_receipts FROM intake_allow_entries")).scalar_one() is True
                 old = conn.execute(text("SELECT original_filename, preview_key FROM intake_files WHERE id = :id"),
