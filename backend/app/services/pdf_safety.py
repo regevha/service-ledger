@@ -82,7 +82,9 @@ FORBIDDEN_NAMES = frozenset(
 # Named, ImportData, ...) is refused. A bare destination array is fine.
 SAFE_OPEN_ACTIONS = frozenset({"/GoTo"})
 
-_NAME_END = rb"(?=[\s()<>\[\]{}/%]|$)"
+# A name ends at PDF white space (NUL, TAB, LF, FF, CR, SP) or a delimiter. `\s` covers every white-space
+# byte but NUL, which a viewer treats as white space and which pypdf keeps inside the name token.
+_NAME_END = rb"(?=[\s\x00()<>\[\]{}/%]|$)"
 _RAW_FORBIDDEN = re.compile(
     rb"/(?:JavaScript|JS|Launch|EmbeddedFiles?|EF|FileAttachment|RichMedia|XFA|GoToE)"
     + _NAME_END
@@ -102,6 +104,12 @@ class PdfVerdict:
     @property
     def ok(self) -> bool:
         return self.status == "ok"
+
+
+def _name(value: Any) -> str:
+    """A name as a viewer reads it. pypdf keeps NUL (PDF white space) inside the name token, so trailing NULs
+    are stripped before it is compared with a forbidden name."""
+    return str(value).rstrip("\x00")
 
 
 class _Unsafe(Exception):
@@ -219,7 +227,7 @@ def _walk(node: Any, depth: int, seen: set[int], deadline: float) -> None:
         except Exception:  # noqa: BLE001
             raise _Unsafe("damaged_object") from None
     if isinstance(node, NameObject):
-        if str(node) in FORBIDDEN_NAMES:
+        if _name(node) in FORBIDDEN_NAMES:
             raise _Unsafe("forbidden_name")
         return
     if isinstance(node, ArrayObject):
@@ -227,12 +235,14 @@ def _walk(node: Any, depth: int, seen: set[int], deadline: float) -> None:
             _walk(item, depth + 1, seen, deadline)
         return
     if isinstance(node, DictionaryObject):  # includes StreamObject
-        if isinstance(node, StreamObject) and node.get("/Type") == "/EmbeddedFile":
-            raise _Unsafe("forbidden_name")
+        is_stream = isinstance(node, StreamObject)
         for key, value in node.items():
-            if str(key) in FORBIDDEN_NAMES:
+            name = _name(key)
+            if name in FORBIDDEN_NAMES:
                 raise _Unsafe("forbidden_name")
-            if str(key) == "/OpenAction":
+            if is_stream and name == "/Type" and _name(value) == "/EmbeddedFile":
+                raise _Unsafe("forbidden_name")
+            if name == "/OpenAction":
                 _check_open_action(value)
             _walk(value, depth + 1, seen, deadline)
 

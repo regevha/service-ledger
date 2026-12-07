@@ -185,23 +185,53 @@ def _nul_hidden_javascript():
     return raw.plain_pdf(page_extra=b'/AA << /O 4 0 R >>', more={4: action})
 
 
-def test_a_nul_after_a_name_gets_past_the_raw_scan():
-    """PDF white space includes NUL; the raw scan ends a name only at \\s or a delimiter, so it sees nothing here."""
-    pdf_safety._raw_scan(_nul_hidden_javascript())
+def test_a_nul_after_a_name_is_seen_by_the_raw_scan():
+    """PDF white space includes NUL; the raw scan ends a name at NUL as well as at the other white space."""
+    with pytest.raises(pdf_safety._Unsafe):
+        pdf_safety._raw_scan(_nul_hidden_javascript())
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    'BUG (request to backend-dev): pypdf keeps NUL inside a name token, so /JavaScript<NUL> and /JS<NUL> match '
-    'neither the raw scan nor the walk, while a viewer reads them as /JavaScript and /JS. Remove this marker '
-    'when pdf_safety refuses such a file.'))
 def test_javascript_hidden_behind_nul_bytes_is_refused():
     assert verdict(_nul_hidden_javascript()) == (UNSAFE, 'forbidden_name')
 
 
-@pytest.mark.xfail(strict=True, reason='same NUL bug, embedded-file stream form')
 def test_embedded_file_stream_hidden_behind_a_nul_byte_is_refused():
     embedded = b'<< /Type /EmbeddedFile\x00/Length 0 >>\nstream\n\nendstream'
     assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: embedded})) == (UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('white', [b'\x00', b'\t', b'\n', b'\x0c', b'\r', b' ', b'\x00\x00', b'\x00 \x00'])
+def test_every_white_space_byte_ends_a_forbidden_name_in_the_raw_scan(white):
+    for name in (b'/JavaScript', b'/JS', b'/EmbeddedFile', b'/Launch', b'/EF'):
+        with pytest.raises(pdf_safety._Unsafe):
+            pdf_safety._raw_scan(b'1 0 obj << /S ' + name + white + b'/X (y) >> endobj')
+        assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /K ' + name + white + b'>>'})) == (
+            UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('escape', [b'#00', b'#20', b'#09'])
+def test_an_escaped_white_space_byte_after_a_forbidden_name_is_refused(escape):
+    data = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /S /JavaScript' + escape + b' /K 1 >>'})
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+
+
+def test_a_hex_escaped_forbidden_name_is_refused_by_the_raw_scan_and_the_walk():
+    data = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /S /Java#53cript /#4aS (x) >>'})
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+    inside = raw.with_object_stream({4: b'<< /S /Java#53cript >>'}, page_extra=b'/AA 4 0 R')
+    assert verdict(inside) == (UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('body', [
+    b'<< /S /JavaScript\x00/JS\x00(x) >>',  # name value and key, NUL terminated
+    b'<< /JS\x00(x) >>',
+    b'<< /Type /EmbeddedFile\x00 /Length 0 >>',
+    b'<< /Launch\x00 1 >>',
+])
+def test_nul_terminated_names_inside_an_object_stream_are_refused_by_the_walk(body):
+    data = raw.with_object_stream({4: body}, page_extra=b'/AA 4 0 R')
+    pdf_safety._raw_scan(data)  # the raw scan cannot see inside the object stream; the walk must
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
 
 
 def test_embedded_file_stream_is_refused_by_the_walk_when_the_raw_scan_cannot_see_it():

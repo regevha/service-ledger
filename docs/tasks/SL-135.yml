@@ -1,0 +1,22 @@
+id: SL-135
+title: "Fix the three email-intake bugs SL-134 pinned as xfail tests"
+owner: backend-dev          # writes its own tests: the SL-134 xfail tests become plain tests
+branch: SL-135-email-intake-fixes
+wave: R1
+depends_on: [SL-134, SL-129, SL-130]
+migration: false
+files_touched:
+  - backend/app/services/pdf_safety.py            # NUL ends a name in the raw scan; the walk strips trailing NULs
+  - backend/app/services/email_message.py         # authentication_verdict: RFC 5322 comment stripping, fail closed
+  - backend/app/services/email_intake.py          # receipt_report_base: port validation like unsubscribe_base
+  - backend/tests/test_pdf_safety.py
+  - backend/tests/test_email_message.py
+  - backend/tests/test_email_edge_cases.py
+  - docs/features/email-intake/ATTACHMENT_SECURITY.md
+  - docs/tasks/SL-135.yml
+acceptance: [SL-135]
+# Why: SL-134 found three bugs and pinned each as xfail(strict=True).
+#   1 HIGH   pdf_safety: /JavaScript<NUL>/JS<NUL>(code) and /Type /EmbeddedFile<NUL> passed check_pdf.
+#   2 MEDIUM authentication_verdict: a nested comment let sender text start a forged "dmarc=pass" clause.
+#   3 LOW    receipt_report_base accepted an invalid port.
+# Scan stays linear (SL-129); sandbox behaviour (SL-130) is unchanged.

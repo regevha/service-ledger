@@ -37,7 +37,6 @@ _REPLY_ID = re.compile(r"<[!-;=?A-~]+@[A-Za-z0-9.-]+>")
 
 _ADDRESS_OK = re.compile(r"^[^@\s<>(),;:\\\"\[\]\x00-\x1f\x7f]+@[^@\s<>(),;:\\\"\[\]\x00-\x1f\x7f]+$")
 _BULK_PRECEDENCE = frozenset({"bulk", "list", "junk"})
-_COMMENT = re.compile(r"\([^()]*\)")
 
 
 @dataclass(frozen=True)
@@ -233,12 +232,63 @@ def authentication_verdict(
     trusted = trusted_authserv_id.strip().lower()
     from_domain = from_address.rsplit("@", 1)[-1].lower()
     for header in results_headers:  # topmost first
-        clauses = _COMMENT.sub("", header).split(";")
+        clauses = _clauses(header)
+        if clauses is None:  # unbalanced parentheses or quotes: nothing in this header can be trusted
+            return False
         authserv = clauses[0].strip().split()[0].lower() if clauses[0].strip() else ""
         if authserv != trusted:
             continue
         return any(_clause_passes(clause, from_domain) for clause in clauses[1:])
     return False
+
+
+def _clauses(header: str) -> list[str] | None:
+    """Split an Authentication-Results value at ';', outside comments and quoted strings.
+
+    RFC 5322 comments nest and may hold quoted pairs (`\\(`, `\\)`), so they are skipped with a depth counter in
+    one linear pass, and each comment counts as one space. A ';' inside a comment or a quoted string never ends a
+    clause (the text there can be chosen by the sender, e.g. the MAIL FROM of a failed SPF check). Returns None
+    when a parenthesis or a quote is left open or closed without a partner: the caller fails closed."""
+    clauses: list[str] = []
+    current: list[str] = []
+    depth = 0
+    in_quote = False
+    i, n = 0, len(header)
+    while i < n:
+        ch = header[i]
+        if depth:
+            if ch == "\\":
+                i += 1  # quoted pair: the next character is plain text
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if not depth:
+                    current.append(" ")
+        elif in_quote:
+            current.append(ch)
+            if ch == "\\" and i + 1 < n:
+                i += 1
+                current.append(header[i])
+            elif ch == '"':
+                in_quote = False
+        elif ch == "(":
+            depth = 1
+        elif ch == ")":
+            return None
+        elif ch == '"':
+            in_quote = True
+            current.append(ch)
+        elif ch == ";":
+            clauses.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+        i += 1
+    if depth or in_quote:
+        return None
+    clauses.append("".join(current))
+    return clauses
 
 
 def _clause_passes(clause: str, from_domain: str) -> bool:

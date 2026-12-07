@@ -387,6 +387,8 @@ def receipt_report_base(settings: Settings) -> str | None:
         url = urlsplit(base)
         if not url.hostname or url.username is not None or url.query or url.fragment:
             return None
+        # Reject invalid ports here even when urlsplit itself accepts the authority (as unsubscribe_base does).
+        _ = url.port
         if url.scheme == "https" and settings.shared_password:
             return base
         if (settings.local_imap_without_password and url.scheme in {"http", "https"}
