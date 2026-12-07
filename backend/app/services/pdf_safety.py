@@ -87,7 +87,7 @@ _RAW_FORBIDDEN = re.compile(
     rb"/(?:JavaScript|JS|Launch|EmbeddedFiles?|EF|FileAttachment|RichMedia|XFA|GoToE)"
     + _NAME_END
 )
-_STREAM_BODY = re.compile(rb"stream\r?\n.*?endstream", re.DOTALL)
+_STREAM_START = re.compile(rb"stream\r?\n")
 _HEX_ESCAPE = re.compile(rb"#([0-9A-Fa-f]{2})")
 
 
@@ -150,9 +150,31 @@ def _check(data: bytes, max_bytes: int | None) -> PdfVerdict:
     return PdfVerdict("ok", pages, None)
 
 
+def _strip_streams(data: bytes) -> bytes:
+    """Remove `stream<EOL> ... endstream` spans in one linear pass.
+
+    A regex with a lazy `.*?` rescans to the end of the file for every `stream`
+    that has no `endstream`, which is quadratic and cannot be interrupted.
+    Here, when no `endstream` follows, no later `stream` can match either, so
+    the rest of the file is kept (the same result as the regex)."""
+    parts: list[bytes] = []
+    pos = 0
+    while True:
+        start = _STREAM_START.search(data, pos)
+        if start is None:
+            break
+        end = data.find(b"endstream", start.end())
+        if end < 0:
+            break
+        parts.append(data[pos:start.start()])
+        pos = end + len(b"endstream")
+    parts.append(data[pos:])
+    return b"".join(parts)
+
+
 def _raw_scan(data: bytes) -> None:
     """Look for forbidden names in the bytes outside streams (escapes decoded)."""
-    outside = _STREAM_BODY.sub(b"", data)
+    outside = _strip_streams(data)
     decoded = _HEX_ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), outside)
     if _RAW_FORBIDDEN.search(decoded):
         raise _Unsafe("forbidden_name")
