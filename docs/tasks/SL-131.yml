@@ -1,0 +1,90 @@
+id: SL-131
+title: "Render held-PDF preview pages in the sandbox; serve held files as attachment only"
+owner: backend-dev          # frontend-dev and e2e-tester make the small frontend edits on the same branch
+branch: SL-131-sandboxed-held-preview
+wave: R2
+depends_on: [SL-130]
+migration: false
+files_touched:
+  - backend/.coveragerc                              # the two sandbox child scripts run in their own process; omit them from coverage
+  - backend/app/tools/pdf_render_child.py           # the render child (pdf_check_child.py is reused, not changed)
+  - backend/app/services/pdf_sandbox.py             # render_page(data, page, width) runner; concurrency bound
+  - backend/app/routers/email_intake.py             # preview_held_page -> sandbox; download_held_file drops `inline`
+  - backend/app/config.py                           # pdf_sandbox_max_image_bytes, pdf_sandbox_max_concurrent
+  - backend/.env.example
+  - backend/README.md
+  - backend/tests/test_pdf_sandbox.py
+  - backend/tests/test_email_intake.py              # line ~188: inline preview assertions -> attachment
+  - backend/tests/test_email_ci_coverage.py         # line ~407: inline=true assertion -> attachment
+  - frontend/src/generated/api-schema.ts            # regenerated (npm run codegen): `inline` query param removed
+  - frontend/src/api/emailIntake.ts                 # remove heldFileUrl (only caller is the link below)
+  - frontend/src/components/email/HeldPdfReview.tsx # remove the "Open in browser" link
+  - frontend/tests/e2e/email-intake.spec.ts         # line ~369: assert the link is absent
+  - docs/features/email-intake/ATTACHMENT_SECURITY.md
+  - docs/tasks/SL-131.yml
+acceptance: [SL-131]
+# Source: project doc claude/handoff-sandboxed-pdf-check.md (same risk goal; this closes the other two
+# places where a held, hostile-until-proven PDF is parsed outside the sandbox).
+#
+# Why: held files passed check_pdf but are still untrusted. (1) GET /email-intake/held/{id}/pages/{n}
+# calls render_pdf_page (pdfium, page_text.py) inside the API process, which holds the database URL,
+# the mailbox secrets and the Claude key. (2) The "Open in browser" link (heldFileUrl -> ?inline=1)
+# hands the raw PDF to the admin's browser PDF viewer.
+#
+# One task, not two (decided by files_touched): the frontend part is one deleted link, one deleted helper
+# and one e2e assertion, and it must land with the API change that removes `inline` (the contract change
+# regenerates api-schema.ts, and the only client of `inline=1` is that link). Splitting would add a spec,
+# a branch and a PR for about ten lines and leave a window where the UI sends a parameter the API no
+# longer declares. Backend-only and frontend-only parts are disjoint files, so the two owners do not
+# collide on the branch.
+#
+# Build:
+#   - Runner: render_page(data, page, width=1200) in pdf_sandbox.py, reusing SL-130's spawn (scrubbed
+#     env, empty cwd, -I, limits set in the child, timeout, fail closed). The parent reads the held file
+#     and sends bytes on stdin; the child gets no path. The child renders with the existing
+#     render_pdf_page logic (MAX_RENDER_PIXELS cap kept; render_pdf_page stays a pure function used by
+#     other preview routes, so page_text.py is NOT edited; the child can write bytes to a BytesIO path
+#     or call a small shared helper). Output: PNG bytes capped at pdf_sandbox_max_image_bytes (default
+#     16 MiB). A BoundedSemaphore of pdf_sandbox_max_concurrent (default 2) around every spawn, so a
+#     burst of preview requests cannot start dozens of 1 GiB children. PDFIUM_LOCK is not needed in the
+#     child (own process).
+#   - Route: page out of range -> 404 "Page not found." (child reports it); any child failure, timeout,
+#     oversize or non-PNG output -> 422 "Could not preview this PDF." (unchanged message and code, so
+#     the frontend retry UI is unchanged). Headers unchanged (nosniff, no-store, X-Held-Preview-Key).
+#   - download_held_file: remove the `inline` parameter; always Content-Disposition attachment with
+#     nosniff and no-store. The endpoint stays (tests, possible future download). Regenerate
+#     api-schema.ts with `npm run codegen`. The attachments router's own `inline` (web upload) is out of
+#     scope.
+#   - Frontend: remove the "Open in browser" link and heldFileUrl. No new Download button (decided: the
+#     admin judges from the sandboxed page images; a downloaded file would be opened in a desktop reader,
+#     which is the same risk). UX note: the link was also the fallback when a preview fails; after this,
+#     a file that cannot be previewed can only be deleted (Create draft already needs a preview).
+#
+# Acceptance (testable):
+#   1. backend/tests/test_pdf_sandbox.py: the preview route does not call render_pdf_page in the API
+#      process (patched to raise; route still returns a PNG through the runner); a stub child that
+#      sleeps, crashes, exits non-zero or prints over the image cap gives 422; a page beyond the last
+#      gives 404; the child's environment holds none of the sentinel secrets (as SL-130 AC-2); at most
+#      pdf_sandbox_max_concurrent children run at once (stub child that sleeps, N+1 parallel requests).
+#   2. GET /email-intake/held/{id}/file and ?inline=1 both return Content-Disposition attachment;
+#      the updated assertions in test_email_intake.py and test_email_ci_coverage.py pass.
+#   3. `npm run codegen` leaves no diff in src/generated/api-schema.ts; tsc, oxlint and vitest green;
+#      no reference to heldFileUrl or "Open in browser" remains in frontend/src.
+#   4. e2e email-intake.spec.ts: the held review dialog has no "Open in browser" link; the rest of the
+#      held flow (preview, retry, create draft, delete) passes.
+#   5. ATTACHMENT_SECURITY.md item 7 says held files are served as attachment only, previewed as images
+#      rendered in the sandbox, with no in-browser PDF view.
+#   6. ruff clean; mypy error count not above backend/mypy-baseline.txt; a real-browser smoke of the
+#      held review dialog against the real backend (stub mode, synthetic PDF) shows a page image.
+#
+# Overlap (open PRs/branches, checked 2026-12-06):
+#   - SL-130 (this task's base): pdf_sandbox.py, pdf_check_child.py, config.py, .env.example, README.md,
+#     test_pdf_sandbox.py, test_email_intake.py, ATTACHMENT_SECURITY.md -> strictly after SL-130.
+#   - #409 nir/template-revisions -> main: frontend/src/generated/api-schema.ts (generated file).
+#     Resolve by rerunning codegen on whichever merges second; no hand merge.
+#   - #415 SL-129: ATTACHMENT_SECURITY.md (already in the base by then).
+#   - #393 SL-122-email-intake-local: the PR target. #413 SL-128: no intersection.
+#
+# Verification: reviewer (stronger model) reads the render child's environment, limits, output cap,
+# semaphore and the route's failure mapping; e2e-tester runs email-intake.spec.ts only (UI change is a
+# removal); a short real-app smoke of the held dialog is the in-review gate.

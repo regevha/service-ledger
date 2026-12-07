@@ -118,14 +118,27 @@ def hebrew_share(text: str) -> float:
     return len(_HEBREW.findall(text)) / len(letters)
 
 
+_KNOWN_LAYER = "_known_text_layer"
+
+
+def remember_text_layer(attachment: Attachment, text: str) -> None:
+    """Tell the Hebrew check the attachment's text layer, so it does not parse the stored PDF. Email intake
+    uses it with the text the sandboxed child read; an empty string stands for "measured, nothing Hebrew".
+    Kept on the in-memory object only (not a column), so it lasts for this session."""
+    attachment.__dict__[_KNOWN_LAYER] = text
+
+
 def text_layer_hebrew_share(attachment: Attachment) -> float | None:
     """Hebrew share measured on the file's own text layer; None for an image or
-    a PDF with no text (nothing to measure), or an unreadable file."""
-    try:
-        with open(attachment.file_path, "rb") as f:
-            text = extract_text(f.read())
-    except OSError:
-        return None
+    a PDF with no text (nothing to measure), or an unreadable file. Uses the layer
+    from `remember_text_layer` when there is one, so the file is not parsed again."""
+    text = attachment.__dict__.get(_KNOWN_LAYER)
+    if text is None:
+        try:
+            with open(attachment.file_path, "rb") as f:
+                text = extract_text(f.read())
+        except OSError:
+            return None
     if not text.strip():
         return None
     return hebrew_share(text)
@@ -428,7 +441,9 @@ def translation_gate(attachment: Attachment) -> str | None:
     """Why classify/extract may not run on this attachment yet, or None when
     they may. A translation waiting for review or still being made blocks; so
     does a Hebrew text layer that was never translated. A discarded translation
-    (use the original as today) and a `not_needed` one do not block."""
+    (use the original as today) and a `not_needed` one do not block.
+
+    See `remember_text_layer` for callers that already have the text layer."""
     from app.models import ExtractionJobKind, ExtractionJobStatus, TranslationStatus
 
     for job in attachment.extraction_jobs:

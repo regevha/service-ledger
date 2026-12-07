@@ -84,7 +84,7 @@ Rebuilt by the audit of 2026-11-14. The chain on main is linear: `0001_baseline`
 | 0019 | `0019_audit_events` (pending CCR-03) | SL-44 | C |
 | 0020 | `0020_sign_in_failures` (pending CCR-05) | SL-49 | C |
 
-**Glossary (SL-66):** its migration was written as `0017_glossary_terms` on PR #305. It takes the next free number when it merges (0018 if SL-16 merges first); every later row then moves up by one, as said below. Email-intake branches (`SL-61-email-intake-models`, with `0017_email_intake`) are not in this plan yet; they must take a number the same way.
+**Glossary (SL-66):** its migration was written as `0017_glossary_terms` on PR #305. It takes the next free number when it merges (0018 if SL-16 merges first); every later row then moves up by one, as said below. Email-intake branches (`SL-61-email-intake-models`, with `0018_email_intake`) are not in this plan yet; they must take a number the same way.
 
 Not reserved: SL-19 (its job is done by 0014; see What is really left, item 5). 3.2 retention, 3.6 pagination/aggregates and 3.7 page_count need no migration. If one turns out to, it takes the next free number at that time, and every later row moves up by one.
 
@@ -313,3 +313,18 @@ Source: the test review of `regevha/service-ledger` at 8c8730d (handoff of 2026-
 | ID | Owner | Description | Acceptance criteria | Files touched | Depends on | Status |
 |---|---|---|---|---|---|---|
 | SL-116 | lead | Items 1.2 + 1.1 (C-03, C-01, C-11): cap Chromium `install-deps` (3 min, three tries); add the `ci-ok` aggregate job that Nir then requires on main. | See `docs/tasks/SL-116.yml`. | see `docs/tasks/SL-116.yml` | none | in-review |
+
+## Email intake
+
+The November 13 [product brief](features/email-intake/PRODUCT.md) is the
+source of the acceptance criteria. The [email intake plan](features/email-intake/PLAN.md)
+tracks PR review, verified live results, and Azure rollout. Follow the
+[live Gmail acceptance check](features/email-intake/DEMO.md#live-gmail-acceptance-check)
+before approving changes to email intake.
+
+| ID | Scope | Depends on | Status |
+|---|---|---|---|
+| SL-120 | Email intake models, migration and DB tests | | in-review |
+| SL-121 | MIME and PDF checks, folder and Gmail adapters | | in-review |
+| SL-122 | Poller, queues, review and admin APIs, and demo verification | SL-120, SL-121 | in-review |
+| SL-123 | Admin and draft screens | SL-122 | in-review |

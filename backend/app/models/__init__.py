@@ -35,6 +35,22 @@ from .instruments import (  # noqa: F401
     Place,
 )
 from .reports import Attachment, Report, ReportTemplate, report_chronological_order  # noqa: F401
+from .intake import (  # noqa: F401
+    IntakeAllowEntry,
+    IntakeAllowKind,
+    IntakeConnectionHealth,
+    IntakeFile,
+    IntakeFileOutcome,
+    IntakeMessage,
+    IntakeMessageOutcome,
+    IntakeNotificationOptOut,
+    IntakePollingSettings,
+    IntakeReadState,
+    IntakeReplyStatus,
+    IntakeUnsubscribeToken,
+    ReportSource,
+    ReportSourceChannel,
+)
 from .jobs import ExtractionJob, SearchModelCall, Translation  # noqa: F401
 from .intake_settings import ReportIntakeSettings  # noqa: F401
 from .saved_filters import SavedReportFilter  # noqa: F401
