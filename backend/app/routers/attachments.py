@@ -309,7 +309,7 @@ def get_attachment_field_locations(attachment_id: uuid.UUID, db: Session = Depen
 
     import pypdfium2 as pdfium
 
-    template = report.template
+    template = report.applied_template
     original = report.original_fields or {}
     current = report.extracted_fields or {}
 

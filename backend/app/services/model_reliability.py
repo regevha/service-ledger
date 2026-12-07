@@ -34,13 +34,12 @@ def compute_model_reliability(db: Session, model_id: uuid.UUID) -> schemas.Model
     )
     repairs = (
         db.query(models.Report)
-        .join(models.ReportTemplate, models.Report.template_id == models.ReportTemplate.id)
         .join(models.Instrument, models.Report.instrument_id == models.Instrument.id)
         .options(joinedload(models.Report.template))
         .filter(
             models.Instrument.model_id == model_id,
             models.Report.status == models.ReportStatus.finalized,
-            models.ReportTemplate.report_type == models.ReportType.repair,
+            models.Report.template_snapshot["report_type"].astext == models.ReportType.repair.value,
         )
         .all()
     )

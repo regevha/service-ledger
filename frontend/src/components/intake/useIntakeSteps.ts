@@ -1,5 +1,5 @@
 import { plainMessage } from '../../plainMessages';
-import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getReportTemplate, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
+import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
 import { NOT_A_SERVICE_REPORT, REPORT_TYPE_LABEL } from '../../labels';
 import { showToast } from '../../toast';
 import { prepareUpload } from '../../imageUpload';
@@ -218,9 +218,11 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
           return;
         }
         const updated = await confirmTemplate(reportId, instrumentId, tpl.id);
+        const pinned = updated.applied_template;
+        if (!pinned) throw new Error("The report's selected template is missing.");
         setReport(updated);
-        setTemplate(tpl);
-        await runExtraction(attId, reportId, tpl);
+        setTemplate(pinned);
+        await runExtraction(attId, reportId, pinned);
       }
     );
   }
@@ -297,14 +299,10 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
         )
       );
       if (result.resolved_template_id && result.resolved_instrument_id) {
-        // Fetch the exact template the worker attached to the report, by id
-        // — not re-resolve "a" template for this model + report type, which
-        // could pick a different row if templates changed in between (the
-        // same drift ReportDetailScreen.tsx's load had). The review screen
-        // must render the schema extraction actually runs against.
-        const tpl = await getReportTemplate(result.resolved_template_id);
-        setTemplate(tpl);
         const refreshed = await getReport(reportId);
+        const tpl = refreshed.applied_template;
+        if (!tpl) throw new Error("The report's selected template is missing.");
+        setTemplate(tpl);
         setReport(refreshed);
         await runExtraction(attId, reportId, tpl);
       } else {

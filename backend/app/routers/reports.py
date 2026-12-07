@@ -267,7 +267,7 @@ def export_reports(
             report.status.value,
             report.instrument.model if report.instrument else "",
             report.instrument.serial_number if report.instrument else "",
-            report.template.report_type.value if report.template else "",
+            report.applied_template.report_type.value if report.applied_template else "",
             report.technician_name or "",
             report.report_date.isoformat() if report.report_date else "",
             report.finalized_at.isoformat() if report.finalized_at else "",

@@ -1,0 +1,30 @@
+id: SL-133
+title: "Merge main (PR #409, #410) into the email-intake branch of PR #393 and join the two Alembic heads"
+owner: backend-dev
+branch: SL-133-merge-main-into-393
+wave: R1
+depends_on: [SL-122, SL-129, SL-130, SL-131]
+migration: true
+files_touched:
+  - frontend/src/generated/api-schema.ts            # only text conflict; regenerated with npm run codegen, not hand edited
+  - backend/alembic/versions/0028_merge_snapshot_intake.py   # new: empty merge of 0018_report_template_snapshot and 0027_gmail_receipt_thread
+  - docs/tasks/SL-133.yml
+acceptance: [SL-133]
+# Why: main gained 0018_report_template_snapshot (down_revision 0017), the branch of #393 has
+# 0018_email_intake .. 0027_gmail_receipt_thread (also from 0017): two Alembic heads.
+#
+# Decisions:
+#   - No existing revision is renamed or renumbered: databases may already be at 0027 (393 side) or at
+#     0018_report_template_snapshot (main side). One new merge revision joins both heads.
+#   - Revision id is 0028_merge_snapshot_intake (26 chars): alembic_version.version_num is VARCHAR(32), the
+#     longer first draft name (39 chars) failed on UPDATE alembic_version.
+#   - The branches are independent: main adds reports.template_snapshot (nullable JSONB, backfilled); the
+#     intake side creates intake_* tables and report_sources (foreign keys to reports.id only) and adds
+#     columns to its own tables. The merge upgrade/downgrade are empty.
+#   - `alembic downgrade -1` from the merge point is ambiguous in Alembic ("Ambiguous walk"); use an
+#     explicit target (e.g. 0017_report_intake_settings) or one parent revision.
+#
+# Acceptance:
+#   AC-1  alembic heads shows exactly one head.
+#   AC-2  alembic upgrade head works on a fresh database and on a database first upgraded to 0027.
+#   AC-3  frontend/src/generated/api-schema.ts matches npm run codegen (CI diff check).
