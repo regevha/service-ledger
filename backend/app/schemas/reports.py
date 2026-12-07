@@ -12,6 +12,8 @@ from app.models import (
     ReportType,
 )
 
+from .templates import ReportTemplateOut
+
 # ---------- Attachments ----------
 
 
@@ -50,6 +52,7 @@ class ReportOut(BaseModel):
     id: uuid.UUID
     instrument_id: uuid.UUID | None
     template_id: uuid.UUID | None
+    applied_template: ReportTemplateOut | None = None
     status: ReportStatus
     extracted_fields: dict
     technician_name: str | None

@@ -145,6 +145,7 @@ export interface Report {
   id: string;
   instrument_id: string | null;
   template_id: string | null;
+  applied_template?: ReportTemplate | null;
   status: ReportStatus;
   extracted_fields: Record<string, unknown>;
   technician_name: string | null;

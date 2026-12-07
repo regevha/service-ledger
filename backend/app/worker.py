@@ -255,7 +255,11 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
         db.commit()
         return
 
-    template = db.get(models.ReportTemplate, report.template_id)
+    template = report.applied_template
+    snapshot = report.template_snapshot
+    if template is None:
+        _fail_job(db, job, "Report's selected template definition is missing.")
+        return
 
     try:
         result = run_extract(attachment, template)
@@ -275,7 +279,7 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
     if report.status == models.ReportStatus.finalized:
         _fail_job(db, job, "Report was finalized while this extraction was running — extraction discarded.")
         return
-    if report.template_id != template.id:
+    if report.template_id != template.id or report.template_snapshot != snapshot:
         _fail_job(
             db, job, "Report's template changed while this extraction was running — extraction discarded; resubmit."
         )

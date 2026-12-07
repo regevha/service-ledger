@@ -2653,6 +2653,7 @@ export interface components {
             instrument_id: string | null;
             /** Template Id */
             template_id: string | null;
+            applied_template?: components["schemas"]["ReportTemplateOut"] | null;
             status: components["schemas"]["ReportStatus"];
             /** Extracted Fields */
             extracted_fields: {
