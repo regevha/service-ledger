@@ -218,7 +218,12 @@ def _is_body(part: Message) -> bool:
 
 
 _RESULT = re.compile(r"^\s*([a-z0-9_-]+)\s*=\s*([a-z0-9_-]+)", re.IGNORECASE)
-_PROP = re.compile(r"([a-z0-9_-]+\.[a-z0-9_-]+)\s*=\s*([^\s;]+)", re.IGNORECASE)
+# A quoted string is matched first and skipped, so a property written inside quotes (sender-chosen text such as a
+# header.i or a reason) is never read as a property. A value is one token made of quoted strings and plain characters.
+_QUOTED = r'"(?:\\.|[^"\\])*"'
+_PROP = re.compile(
+    _QUOTED + r"|([a-z0-9_-]+\.[a-z0-9_-]+)\s*=\s*((?:" + _QUOTED + r'|[^\s;"])+)', re.IGNORECASE
+)
 
 
 def authentication_verdict(
@@ -232,23 +237,24 @@ def authentication_verdict(
     trusted = trusted_authserv_id.strip().lower()
     from_domain = from_address.rsplit("@", 1)[-1].lower()
     for header in results_headers:  # topmost first
-        clauses = _clauses(header)
-        if clauses is None:  # unbalanced parentheses or quotes: nothing in this header can be trusted
-            return False
+        clauses, balanced = _clauses(header)
         authserv = clauses[0].strip().split()[0].lower() if clauses[0].strip() else ""
         if authserv != trusted:
-            continue
+            continue  # another server's header is ignored, even a malformed one
+        if not balanced:  # unbalanced parentheses or quotes in the trusted header: fail closed
+            return False
         return any(_clause_passes(clause, from_domain) for clause in clauses[1:])
     return False
 
 
-def _clauses(header: str) -> list[str] | None:
+def _clauses(header: str) -> tuple[list[str], bool]:
     """Split an Authentication-Results value at ';', outside comments and quoted strings.
 
     RFC 5322 comments nest and may hold quoted pairs (`\\(`, `\\)`), so they are skipped with a depth counter in
     one linear pass, and each comment counts as one space. A ';' inside a comment or a quoted string never ends a
-    clause (the text there can be chosen by the sender, e.g. the MAIL FROM of a failed SPF check). Returns None
-    when a parenthesis or a quote is left open or closed without a partner: the caller fails closed."""
+    clause (the text there can be chosen by the sender, e.g. the MAIL FROM of a failed SPF check). The flag is
+    False when a parenthesis or a quote is left open or closed without a partner; the clauses read so far are
+    still returned so the caller can tell whose header it is (it fails closed only for the trusted one)."""
     clauses: list[str] = []
     current: list[str] = []
     depth = 0
@@ -275,7 +281,8 @@ def _clauses(header: str) -> list[str] | None:
         elif ch == "(":
             depth = 1
         elif ch == ")":
-            return None
+            clauses.append("".join(current))
+            return clauses, False
         elif ch == '"':
             in_quote = True
             current.append(ch)
@@ -285,10 +292,8 @@ def _clauses(header: str) -> list[str] | None:
         else:
             current.append(ch)
         i += 1
-    if depth or in_quote:
-        return None
     clauses.append("".join(current))
-    return clauses
+    return clauses, not (depth or in_quote)
 
 
 def _clause_passes(clause: str, from_domain: str) -> bool:
@@ -298,7 +303,10 @@ def _clause_passes(clause: str, from_domain: str) -> bool:
     method = head.group(1).lower()
     if method == "dmarc":
         return True
-    props = {k.lower(): v.strip("\"'").lower() for k, v in _PROP.findall(clause)}
+    props: dict[str, str] = {}
+    for found in _PROP.finditer(clause):
+        if found.group(1):  # not a skipped quoted string; the first occurrence of a property counts
+            props.setdefault(found.group(1).lower(), found.group(2).strip("\"'").lower())
     if method == "dkim":
         return _aligned(props.get("header.d", ""), from_domain)
     if method == "spf":

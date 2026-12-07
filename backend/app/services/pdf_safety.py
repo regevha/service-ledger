@@ -107,9 +107,9 @@ class PdfVerdict:
 
 
 def _name(value: Any) -> str:
-    """A name as a viewer reads it. pypdf keeps NUL (PDF white space) inside the name token, so trailing NULs
-    are stripped before it is compared with a forbidden name."""
-    return str(value).rstrip("\x00")
+    """A name as a viewer reads it. NUL is PDF white space, so it ends a name, but pypdf keeps it inside the token
+    and glues the next characters on (`/EF<NUL>5`). The name is cut at the first NUL."""
+    return str(value).split("\x00", 1)[0]
 
 
 class _Unsafe(Exception):
@@ -252,6 +252,6 @@ def _check_open_action(value: Any) -> None:
     if isinstance(resolved, ArrayObject):
         return  # a plain destination: "open at this page"
     if isinstance(resolved, DictionaryObject):
-        if str(resolved.get("/S", "")) in SAFE_OPEN_ACTIONS:
+        if _name(resolved.get("/S", "")) in SAFE_OPEN_ACTIONS:
             return
     raise _Unsafe("open_action")

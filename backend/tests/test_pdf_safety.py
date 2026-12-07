@@ -234,6 +234,28 @@ def test_nul_terminated_names_inside_an_object_stream_are_refused_by_the_walk(bo
     assert verdict(data) == (UNSAFE, 'forbidden_name')
 
 
+@pytest.mark.parametrize('body', [
+    b'<< /K 1 /EF\x005 0 R >>',  # pypdf glues the NUL and the next token: /EF<NUL>5
+    b'<< /K /EmbeddedFiles\x00true >>',
+    b'<< /S /JavaScript\x001 >>',
+    b'<< /S /JavaScript\x0012 >>',
+    b'<< /JS\x007 0 R >>',
+    b'<< /K [/JavaScript\x001] >>',
+    b'[/JavaScript\x001]',
+    b'<< /K /EmbeddedFile\x00x >>',
+    b'<< /Launch\x00true 1 >>',
+])
+def test_a_nul_glued_to_the_next_token_is_cut_at_the_first_nul_in_the_walk(body):
+    data = raw.with_object_stream({4: body}, page_extra=b'/AA 4 0 R')
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+    assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: body})) == (UNSAFE, 'forbidden_name')
+
+
+def test_a_nul_in_an_open_action_subtype_is_read_as_the_name_before_it():
+    data = raw.with_object_stream({4: b'<< /S /GoTo\x00x /D [3 0 R /Fit] >>'}, catalog_extra=OPEN + b'4 0 R')
+    assert verdict(data) == ('ok', None)  # /GoTo is the name a viewer reads, so it is a plain jump
+
+
 def test_embedded_file_stream_is_refused_by_the_walk_when_the_raw_scan_cannot_see_it():
     """A stream dictionary whose /Type is /EmbeddedFile, inside an object stream: only the walk can refuse it."""
     stream_dict = b'<< /Type /EmbeddedFile /Length 0 >>'

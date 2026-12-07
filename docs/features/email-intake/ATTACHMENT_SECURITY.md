@@ -27,11 +27,13 @@ senders and only PDFs; everything else is recorded and dropped.
    The byte scan for stream bodies and the receipt-hint patterns are linear in the file size
    (a regex that rescans per match can be made to run for hours on a crafted file and cannot be
    interrupted by the time budget).
-   A name ends at any PDF white-space byte (NUL, TAB, LF, FF, CR, SP) or a delimiter: NUL is white space to a
-   viewer but pypdf keeps it inside the name token, so the raw scan ends names at NUL and the object walk compares
-   names with trailing NULs removed (`/JavaScript<NUL>/JS<NUL>(code)` is refused). `#xx` escapes are decoded first.
+   A name ends at any PDF white-space byte (NUL, TAB, LF, FF, CR, SP) or a delimiter. NUL is white space to a
+   viewer but pypdf keeps it inside the name token (and glues the next characters on), so the raw scan ends names
+   at NUL and the object walk cuts names at the first NUL (`/JavaScript<NUL>/JS<NUL>(code)` and `/EF<NUL>5` are
+   refused). `#xx` escapes are decoded first.
    `Authentication-Results` comments are stripped as RFC 5322 comments (nesting, `\(` and `\)`); unbalanced
-   parentheses or quotes count as a failed verification.
+   parentheses or quotes in the trusted server's header count as a failed verification. Quoted strings are never
+   read for properties (`header.d`, `smtp.mailfrom`); the first occurrence of a property wins.
 6. Relevance check without a model call; unsure files wait in the held list.
 7. Held files are served as an attachment only (`Content-Disposition: attachment`, `nosniff`, `no-store`; there is no
    `inline` option and no in-browser PDF view); the stored name is a random UUID. The admin judges a held file from page
