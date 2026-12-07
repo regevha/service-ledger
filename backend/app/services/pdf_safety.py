@@ -30,6 +30,7 @@ from __future__ import annotations
 import io
 import logging
 import re
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -112,6 +113,37 @@ def _name(value: Any) -> str:
     return str(value).split("\x00", 1)[0]
 
 
+class _DictionaryDamage(logging.Handler):
+    """Notes that pypdf gave up on part of a dictionary in this thread.
+
+    In non-strict mode pypdf logs a warning from `pypdf.generic._data_structures` and carries on with the
+    entries read so far (or with the first of two equal keys). The rest of the dictionary is then invisible to
+    the walk, while a lenient viewer may still read it, so the file is refused instead (`damaged_object`)."""
+
+    LOGGER = "pypdf.generic._data_structures"
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.thread = threading.get_ident()
+        self.hit = False
+        self._logger = logging.getLogger(self.LOGGER)
+        self._level = self._logger.level
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.thread == self.thread:  # a check running in another thread is not ours
+            self.hit = True
+
+    def __enter__(self) -> "_DictionaryDamage":
+        if self._logger.getEffectiveLevel() > logging.WARNING:
+            self._logger.setLevel(logging.WARNING)
+        self._logger.addHandler(self)
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._logger.removeHandler(self)
+        self._logger.setLevel(self._level)
+
+
 class _Unsafe(Exception):
     """Internal: carries a fixed detail code."""
 
@@ -141,20 +173,23 @@ def _check(data: bytes, max_bytes: int | None) -> PdfVerdict:
         raise _Unsafe("truncated")
     _raw_scan(data)
 
-    reader = PdfReader(io.BytesIO(data), strict=False)
-    if reader.is_encrypted or "/Encrypt" in reader.trailer:
-        raise _Unsafe("encrypted")
+    with _DictionaryDamage() as damage:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        if reader.is_encrypted or "/Encrypt" in reader.trailer:
+            raise _Unsafe("encrypted")
 
-    _walk_all_objects(reader, deadline)
+        _walk_all_objects(reader, deadline)
 
-    pages = len(reader.pages)
-    if pages < 1:
-        raise _Unsafe("no_pages")
-    if pages > MAX_PAGES:
-        raise _Unsafe("too_many_pages")
-    first = reader.pages[0]
-    if not isinstance(first, DictionaryObject):
-        raise _Unsafe("unreadable_page")
+        pages = len(reader.pages)
+        if pages < 1:
+            raise _Unsafe("no_pages")
+        if pages > MAX_PAGES:
+            raise _Unsafe("too_many_pages")
+        first = reader.pages[0]
+        if not isinstance(first, DictionaryObject):
+            raise _Unsafe("unreadable_page")
+    if damage.hit:
+        raise _Unsafe("damaged_object")
     return PdfVerdict("ok", pages, None)
 
 
@@ -252,6 +287,7 @@ def _check_open_action(value: Any) -> None:
     if isinstance(resolved, ArrayObject):
         return  # a plain destination: "open at this page"
     if isinstance(resolved, DictionaryObject):
-        if _name(resolved.get("/S", "")) in SAFE_OPEN_ACTIONS:
+        actions = [_name(value) for key, value in resolved.items() if _name(key) == "/S"]
+        if actions and all(action in SAFE_OPEN_ACTIONS for action in actions):
             return
     raise _Unsafe("open_action")

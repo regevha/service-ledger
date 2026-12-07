@@ -251,6 +251,69 @@ def test_a_nul_glued_to_the_next_token_is_cut_at_the_first_nul_in_the_walk(body)
     assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: body})) == (UNSAFE, 'forbidden_name')
 
 
+@pytest.mark.parametrize('body', [
+    b'<< /EmbeddedFiles\x00true >>',  # a key with no value: pypdf logs, keeps the entries read so far
+    b'<< /K 1 /EF\x00true >>',
+    b'<< 1 2 /K 1 >>',  # a key that is not a name
+    b'<< /Type /Plain /Type /EmbeddedFile >>',  # equal keys: pypdf keeps the first, a viewer may take the last
+])
+def test_a_dictionary_pypdf_cannot_parse_is_refused_as_a_damaged_object(body):
+    inside = raw.with_object_stream({4: body}, page_extra=b'/AA 4 0 R')
+    assert verdict(inside) == (UNSAFE, 'damaged_object')
+    assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: body}))[0] == UNSAFE
+
+
+def test_a_well_formed_object_stream_with_several_objects_is_still_accepted():
+    inner = {4: b'<< /K 1 /L [1 2 (three)] >>', 5: b'<< /Nested << /A /B /C 4 0 R >> >>', 6: b'[ /Fit 3 0 R ]',
+             7: b'<< /Plain /Name#20With#20Space /Num -1.5 >>'}
+    data = raw.with_object_stream(inner, catalog_extra=b'/Extra 5 0 R /More 7 0 R', page_extra=b'/Annots 6 0 R')
+    assert verdict(data) == ('ok', None)
+
+
+def test_a_damaged_object_is_refused_even_when_nothing_else_is_wrong():
+    """pypdf warns about a damaged dictionary and goes on; the check treats that as a refusal, with a fixed detail."""
+    data = raw.plain_pdf(more={4: b'<< /K 1 /Broken >>'}, catalog_extra=b'/Extra 4 0 R')
+    assert verdict(data) == (UNSAFE, 'damaged_object')
+
+
+def test_the_damage_note_is_per_thread_and_leaves_pypdf_logging_alone():
+    import logging
+    logger = logging.getLogger('pypdf.generic._data_structures')
+    handlers, level = list(logger.handlers), logger.level
+    assert check_pdf(raw.plain_pdf()).ok
+    assert (list(logger.handlers), logger.level) == (handlers, level)
+    other = logging.LogRecord('pypdf.generic._data_structures', logging.WARNING, __file__, 1, 'x', None, None)
+    other.thread = -1
+    with pdf_safety._DictionaryDamage() as damage:
+        damage.handle(other)
+    assert not damage.hit  # a warning from another thread does not refuse this file
+
+
+def test_a_logger_level_above_warning_does_not_hide_the_damage(monkeypatch):
+    import logging
+    logger = logging.getLogger('pypdf.generic._data_structures')
+    monkeypatch.setattr(logger, 'level', logging.CRITICAL)
+    data = raw.plain_pdf(more={4: b'<< /K 1 /Broken >>'}, catalog_extra=b'/Extra 4 0 R')
+    assert verdict(data) == (UNSAFE, 'damaged_object')
+    assert logger.level == logging.CRITICAL  # put back afterwards
+
+
+def test_a_type_that_is_a_reference_to_the_embedded_file_name_is_refused():
+    data = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /Type 5 0 R /Length 0 >>\nstream\n\nendstream', 5: b'/Embedded#46ile'})
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+    inside = raw.with_object_stream({4: b'/EmbeddedFile'}, page_extra=b'/AA << /X 4 0 R >>')
+    assert verdict(inside) == (UNSAFE, 'forbidden_name')
+
+
+def test_an_open_action_with_a_nul_after_the_subtype_key_is_read_as_the_key():
+    goto = verdict(raw.with_object_stream({4: b'<< /S\x00 /GoTo /D [3 0 R /Fit] >>'}, catalog_extra=OPEN + b'4 0 R'))
+    assert goto == ('ok', None)
+    uri = verdict(raw.with_object_stream({4: b'<< /S\x00 /URI /URI (x) >>'}, catalog_extra=OPEN + b'4 0 R'))
+    assert uri == (UNSAFE, 'open_action')
+    both = verdict(raw.with_object_stream({4: b'<< /S /GoTo /S\x00 /URI >>'}, catalog_extra=OPEN + b'4 0 R'))
+    assert both[0] == UNSAFE
+
+
 def test_a_nul_in_an_open_action_subtype_is_read_as_the_name_before_it():
     data = raw.with_object_stream({4: b'<< /S /GoTo\x00x /D [3 0 R /Fit] >>'}, catalog_extra=OPEN + b'4 0 R')
     assert verdict(data) == ('ok', None)  # /GoTo is the name a viewer reads, so it is a plain jump
