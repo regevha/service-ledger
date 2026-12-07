@@ -1,4 +1,4 @@
-import { API_BASE, apiFetch, apiRequest } from './http';
+import { apiFetch, apiRequest } from './http';
 import type { components } from '../generated/api-schema';
 import type { ExtractionJob, ReportSource, ReportStatus } from './types';
 
@@ -42,7 +42,6 @@ export const changeAllowedSender = (id: string, body: components['schemas']['All
   apiFetch<AllowedSender>(`${base}/allowed-senders/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const removeAllowedSender = (id: string) => apiFetch<void>(`${base}/allowed-senders/${id}`, { method: 'DELETE' });
 export const listHeldFiles = () => apiFetch<HeldFile[]>(`${base}/held`);
-export const heldFileUrl = (id: string) => `${API_BASE}${base}/held/${id}/file?inline=1`;
 export async function getHeldPreview(id: string, page: number, signal: AbortSignal) {
   const response = await apiRequest(`${base}/held/${id}/pages/${page}`, { signal });
   const key = response.headers.get('X-Held-Preview-Key');

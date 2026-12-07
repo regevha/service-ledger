@@ -405,7 +405,7 @@ def test_failed_held_release_rolls_back_and_cleans_staged_draft(client, db_sessi
     item = db_session.scalar(select(models.IntakeFile))
     original_path = intake.held_path(item)
     response = client.get(f"/email-intake/held/{item.id}/file?inline=true")
-    assert response.status_code == 200 and response.headers["content-disposition"].startswith("inline")
+    assert response.status_code == 200 and response.headers["content-disposition"].startswith("attachment")
     preview = client.get(f"/email-intake/held/{item.id}/pages/1")
     proof = {"preview_key": preview.headers["x-held-preview-key"]}
     real_create = intake.create_draft

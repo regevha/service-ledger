@@ -103,7 +103,8 @@ class Settings(BaseSettings):
     debug_claude_log_days: int = 7
 
     @field_validator("pdf_sandbox_timeout_seconds", "pdf_sandbox_cpu_seconds", "pdf_sandbox_memory_bytes",
-                     "pdf_sandbox_max_open_files", "pdf_sandbox_max_output_bytes")
+                     "pdf_sandbox_max_open_files", "pdf_sandbox_max_output_bytes",
+                     "pdf_sandbox_render_memory_bytes", "pdf_sandbox_max_image_bytes", "pdf_sandbox_max_concurrent")
     @classmethod
     def _positive_pdf_sandbox_limit(cls, value):
         if value <= 0:
@@ -150,6 +151,14 @@ class Settings(BaseSettings):
     pdf_sandbox_memory_bytes: int = 384 * 1024 * 1024
     pdf_sandbox_max_open_files: int = 64
     pdf_sandbox_max_output_bytes: int = 4 * 1024 * 1024
+    # Sandboxed held-page preview (pdf_sandbox.render_page, tools/pdf_render_child.py): the page is rendered to PNG in
+    # the same kind of child. Address space of a render child: pdfium plus Pillow need about 250 MiB for the largest
+    # page bitmap allowed (MAX_RENDER_PIXELS, measured), so it has its own setting, default 1 GiB for pages that are
+    # heavy on images. Most PNG bytes the parent accepts (default 16 MiB). Most children running at once, for the
+    # preview and the check together (default 2), so a burst of requests cannot start dozens of large children.
+    pdf_sandbox_render_memory_bytes: int = 1024 * 1024 * 1024
+    pdf_sandbox_max_image_bytes: int = 16 * 1024 * 1024
+    pdf_sandbox_max_concurrent: int = 2
     max_image_upload_bytes: int = 5 * 1024 * 1024
     # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than
     # max_image_long_side: shrunk, only the copy sent to the model (the stored original is untouched).

@@ -23,7 +23,7 @@ from app.schemas.reports import ReportSourceOut
 from app.services import email_intake as intake
 from app.services.duplicates import find_read_copy
 from app.services.intake_health import get_polling_settings, save_polling_settings
-from app.services.page_text import PdfRenderError, render_pdf_page
+from app.services.pdf_sandbox import render_page
 from app.services.text_reader import extract_text
 from app.services.translation import translation_gate
 
@@ -353,11 +353,12 @@ def _get_held(db: Session, file_id: uuid.UUID, *, lock: bool = False) -> tuple[m
 
 
 @router.get("/email-intake/held/{file_id}/file", dependencies=[Depends(_require_enabled)])
-def download_held_file(file_id: uuid.UUID, inline: bool = False, db: Session = Depends(get_db)):
+def download_held_file(file_id: uuid.UUID, db: Session = Depends(get_db)):
+    # Attachment only: a held PDF is untrusted, so no browser PDF viewer may open it (the preview is a sandboxed image).
     item, path = _get_held(db, file_id)
     return FileResponse(
         path, media_type="application/pdf", filename=item.original_filename or f"attachment-{item.position}.pdf",
-        content_disposition_type="inline" if inline else "attachment",
+        content_disposition_type="attachment",
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
     )
 
@@ -369,11 +370,16 @@ def download_held_file(file_id: uuid.UUID, inline: bool = False, db: Session = D
 def preview_held_page(file_id: uuid.UUID, page: int, db: Session = Depends(get_db)):
     item, path = _get_held(db, file_id)
     try:
-        image = render_pdf_page(path, page, width=1200)
-    except IndexError:
-        raise HTTPException(404, "Page not found.") from None
-    except PdfRenderError:
-        raise HTTPException(422, "Could not preview this PDF.") from None
+        data = path.read_bytes()
+    except OSError:
+        raise HTTPException(404, "Held file not found.") from None
+    # The PDF is rendered in the sandboxed child (no pdfium in this process, which holds the secrets).
+    rendered = render_page(data, page, width=1200)
+    if rendered.status == "page_not_found":
+        raise HTTPException(404, "Page not found.")
+    if rendered.status != "ok":
+        raise HTTPException(422, "Could not preview this PDF.")
+    image = rendered.png
     headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
     if item.preview_key is not None:
         headers["X-Held-Preview-Key"] = str(item.preview_key)

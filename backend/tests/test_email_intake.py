@@ -187,8 +187,13 @@ def test_held_actions_and_saved_source(client, db_session, inbox, allow_sender):
     assert [first["position"], second["position"]] == [1, 2]
     previews = [client.get(f"/email-intake/held/{item['id']}/file?inline=1") for item in (first, second)]
     assert {preview.content for preview in previews} == {first_pdf, second_pdf}
+    for item in (first, second):  # attachment only, with or without the old ?inline parameter
+        for suffix in ("", "?inline=1", "?inline=true"):
+            response = client.get(f"/email-intake/held/{item['id']}/file{suffix}")
+            assert response.headers["content-disposition"].startswith("attachment;")
     for preview in previews:
-        assert preview.headers["content-disposition"].startswith("inline;")
+        assert preview.headers["content-disposition"].startswith("attachment;")
+        assert preview.headers["x-content-type-options"] == "nosniff"
         assert preview.headers["cache-control"] == "no-store"
         assert "x-held-preview-key" not in preview.headers
     assert client.patch(f"/email-intake/allowed-senders/{allow_sender}", json={"label": "Updated label"}).status_code == 200
