@@ -25,9 +25,9 @@ from app.services.duplicates import find_read_copy
 from app.services.email_message import UNSUBSCRIBE_SUBJECT, ParsedMessage, parse_message
 from app.services.job_limits import find_unfinished_job, job_limit
 from app.services.mailbox import RawMessage
-from app.services.pdf_safety import check_pdf
-from app.services.text_reader import extract_text, read_identifiers
-from app.services.translation import translation_gate
+from app.services.pdf_sandbox import check_and_read_pdf
+from app.services.text_reader import read_identifiers
+from app.services.translation import remember_text_layer, translation_gate
 
 logger = logging.getLogger(__name__)
 FileOutcome = models.IntakeFileOutcome
@@ -47,6 +47,7 @@ _REPLY_REASONS = {
     "type_mismatch": "The file type does not match the file's content, so it was not accepted. Send a fresh PDF export.",
     "too_large": "The PDF exceeds the file size limit.",
     "unsafe_pdf": "The PDF did not pass the safety checks. Send a fresh PDF export.",
+    "check_failed": "This PDF could not be checked safely. Send a fresh PDF export.",
     "pdf_unreadable": "This PDF could not be opened or appears incomplete. Re-export it and send the new PDF.",
     "pdf_encrypted": "This PDF is password-protected. Send an unlocked PDF.",
     "pdf_no_pages": "There are no pages in this PDF. Export the report again.",
@@ -80,10 +81,14 @@ def sender_receives_receipts(db: Session, sender: models.IntakeAllowEntry | None
 
 
 def queue_read(
-    db: Session, intake_file: models.IntakeFile, attachment: models.Attachment, kind: models.ExtractionJobKind
+    db: Session, intake_file: models.IntakeFile, attachment: models.Attachment, kind: models.ExtractionJobKind,
+    text: str | None = None, layer_checked: bool = False,
 ) -> bool:
-    """Make a guarded queue entry in the caller's transaction, or retain a state for retry."""
+    """Make a guarded queue entry in the caller's transaction, or retain a state for retry.
+    `text` (the sandbox child's text layer) or `layer_checked` keep the poller from parsing the PDF itself."""
     intake_file.waiting_kind = None
+    if text is not None or layer_checked:
+        remember_text_layer(attachment, text if text is not None else "")
     if find_unfinished_job(db, attachment.id, kind):
         intake_file.read_state = ReadState.queued
         return False
@@ -140,7 +145,7 @@ def create_draft(
     if intake_file.outcome == FileOutcome.needs_report_type:
         intake_file.read_state = ReadState.needs_person
         return False
-    return queue_read(db, intake_file, attachment, JobKind.classify)
+    return queue_read(db, intake_file, attachment, JobKind.classify, text=document_text)
 
 
 def _relevance(document_text: str, model_names: list[str]) -> tuple[models.IntakeFileOutcome, str | None]:
@@ -288,7 +293,8 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
         if pdf_count > settings.email_max_pdfs_per_message:
             message.files_skipped += 1
             continue
-        verdict = check_pdf(part.data, settings.max_pdf_upload_bytes)
+        # The hostile PDF is parsed in a sandboxed child, never in this process (services/pdf_sandbox.py).
+        verdict = check_and_read_pdf(part.data, settings.max_pdf_upload_bytes, settings)
         intake_file = models.IntakeFile(
             message=message,
             position=part.position,
@@ -310,7 +316,7 @@ def process_message(db: Session, incoming: RawMessage, settings: Settings, writt
             intake_file.outcome, intake_file.reason_code = FileOutcome.duplicate, "already_on_file"
             continue
 
-        document_text = extract_text(part.data)
+        document_text = verdict.text
         intake_file.outcome, intake_file.reason_code = _relevance(document_text, model_names)
         if part.receipt_name and intake_file.outcome != FileOutcome.refused:
             intake_file.original_filename = clean_original_filename(part.receipt_name, PDF)
@@ -463,7 +469,8 @@ def retry_waiting(db: Session) -> bool:
             intake_file.waiting_kind = None
             intake_file.read_state = ReadState.needs_person
             continue
-        if queue_read(db, intake_file, report.attachments[0], kind):
+        # The layer was measured, and was not Hebrew, when this read first waited for the limit.
+        if queue_read(db, intake_file, report.attachments[0], kind, layer_checked=True):
             # The session does not autoflush and the next capacity check must count this job.
             db.flush()
             queued = True

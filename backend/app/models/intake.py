@@ -294,7 +294,7 @@ class IntakeFile(Base):
     outcome: Mapped[IntakeFileOutcome] = mapped_column(
         Enum(IntakeFileOutcome, name="intake_file_outcome"), nullable=False
     )
-    # One of: not_pdf, unsupported_type, type_mismatch, too_large, unsafe_pdf, not_service_report, unsure, no_text, already_on_file,
+    # One of: not_pdf, unsupported_type, type_mismatch, too_large, unsafe_pdf, check_failed, not_service_report, unsure, no_text, already_on_file,
     # over_limit. A short code, not text from the file; the reply and the screens turn it into words.
     reason_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     receipt_type_hint: Mapped[str | None] = mapped_column(String(40), nullable=True)
