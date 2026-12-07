@@ -1,0 +1,65 @@
+id: SL-133
+title: "Merge main (PR #409, #410) into the email-intake branch of PR #393 and join the two Alembic heads"
+owner: backend-dev
+branch: SL-133-merge-main-into-393
+wave: R1
+depends_on: [SL-122, SL-129, SL-130, SL-131]
+migration: true
+files_touched:
+  - frontend/src/generated/api-schema.ts            # only text conflict; regenerated with npm run codegen, not hand edited
+  - backend/alembic/versions/0028_merge_snapshot_intake.py   # new: empty merge of 0018_report_template_snapshot and 0027_gmail_receipt_thread
+  - backend/tests/test_migration_email_intake.py   # head and version_num assertions moved from 0027 to the merge revision
+  - docs/tasks/SL-133.yml
+  # Files that main (PR #409, #410) brings in with the merge, taken over unchanged:
+  - backend/alembic/versions/0018_report_template_snapshot.py
+  - backend/app/models/reports.py
+  - backend/app/routers/attachments.py
+  - backend/app/routers/report_templates.py
+  - backend/app/routers/reports.py
+  - backend/app/schemas/reports.py
+  - backend/app/services/analytics/comparison.py
+  - backend/app/services/analytics/fleet.py
+  - backend/app/services/analytics/trends.py
+  - backend/app/services/maintenance.py
+  - backend/app/services/model_records.py
+  - backend/app/services/model_reliability.py
+  - backend/app/services/pdf_report.py
+  - backend/app/services/read_accuracy.py
+  - backend/app/services/report_filters.py
+  - backend/app/services/report_search.py
+  - backend/app/services/report_views.py
+  - backend/app/services/template_transfer.py
+  - backend/app/worker.py
+  - backend/tests/test_model_comparison.py
+  - backend/tests/test_report_search.py
+  - backend/tests/test_template_transfer.py
+  - backend/tests/test_trend_template_snapshots.py
+  - frontend/src/api/types.ts
+  - frontend/src/components/ReportDetailScreen.tsx
+  - frontend/src/components/TemplateManager.tsx
+  - frontend/src/components/TemplateTransfer.tsx
+  - frontend/src/components/intake/useIntakeSteps.ts
+  - frontend/src/styles/03-analytics-tables.css
+  - frontend/tests/e2e/phone-polish3.spec.ts
+  - frontend/tests/e2e/report-template-snapshot.spec.ts
+  - frontend/tests/e2e/review-screen-ux.spec.ts
+  - frontend/tests/e2e/template-transfer.spec.ts
+acceptance: [SL-133]
+# Why: main gained 0018_report_template_snapshot (down_revision 0017), the branch of #393 has
+# 0018_email_intake .. 0027_gmail_receipt_thread (also from 0017): two Alembic heads.
+#
+# Decisions:
+#   - No existing revision is renamed or renumbered: databases may already be at 0027 (393 side) or at
+#     0018_report_template_snapshot (main side). One new merge revision joins both heads.
+#   - Revision id is 0028_merge_snapshot_intake (26 chars): alembic_version.version_num is VARCHAR(32), the
+#     longer first draft name (39 chars) failed on UPDATE alembic_version.
+#   - The branches are independent: main adds reports.template_snapshot (nullable JSONB, backfilled); the
+#     intake side creates intake_* tables and report_sources (foreign keys to reports.id only) and adds
+#     columns to its own tables. The merge upgrade/downgrade are empty.
+#   - `alembic downgrade -1` from the merge point is ambiguous in Alembic ("Ambiguous walk"); use an
+#     explicit target (e.g. 0017_report_intake_settings) or one parent revision.
+#
+# Acceptance:
+#   AC-1  alembic heads shows exactly one head.
+#   AC-2  alembic upgrade head works on a fresh database and on a database first upgraded to 0027.
+#   AC-3  frontend/src/generated/api-schema.ts matches npm run codegen (CI diff check).
