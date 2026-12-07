@@ -47,8 +47,9 @@ def test_unterminated_streams_do_not_make_the_scan_slow():
 
 
 def test_forbidden_names_are_found_outside_streams_only():
-    from app.services.pdf_safety import _raw_scan, _Unsafe
     import pytest
+
+    from app.services.pdf_safety import _raw_scan, _Unsafe
     _raw_scan(b'1 0 obj\nstream\n/JavaScript\nendstream\nendobj\n')  # inside a stream: not refused
     for data in (
         b'1 0 obj << /JavaScript 2 0 R >> endobj',
@@ -62,8 +63,9 @@ def test_forbidden_names_are_found_outside_streams_only():
 
 def test_receipt_hint_is_linear_on_many_blank_lines():
     import time
-    from app.services.email_intake import _receipt_type_hint
+
     from app import models
+    from app.services.email_intake import _receipt_type_hint
     start = time.monotonic()
     assert _receipt_type_hint('\n' * 200_000 + 'Preventive Maintenance\n') == models.ReportType.preventive_maintenance
     assert time.monotonic() - start < 5
