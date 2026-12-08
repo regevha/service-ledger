@@ -253,6 +253,8 @@
 
 /* Reports per instrument / model (Analytics): the trend table, with text columns that read left. */
 .count-view > .view-switch {
+  /* The phone rule that pins the Fields | Scan switch must not pin this one over the rows. */
+  position: static;
   width: fit-content;
   margin-bottom: 8px;
 }

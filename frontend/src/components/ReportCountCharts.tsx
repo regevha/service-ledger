@@ -37,6 +37,7 @@ export function ReportsPerInstrument({ rows, countLabel }: { rows: ReportCountBy
       label="Reports per instrument"
       table={
         <table className="trend-table count-table" data-testid="reports-per-instrument-table">
+          <caption className="sr-only">Reports per instrument, most first</caption>
           <thead>
             <tr>
               <th scope="col">Instrument</th>
@@ -97,6 +98,7 @@ export function ReportsPerModel({ rows, countLabel }: { rows: ReportCountByModel
       label="Reports per instrument model"
       table={
         <table className="trend-table count-table" data-testid="reports-per-model-table">
+          <caption className="sr-only">Reports per instrument model, most first</caption>
           <thead>
             <tr>
               <th scope="col">Model</th>

@@ -1,5 +1,6 @@
 import { test, expect } from './coverage';
 import { TIMEOUT } from './timeouts';
+import { deleteReports, seedReport } from './helpers/api';
 
 // The Analytics tab and the Reports tab use one filter bar (ReportFilterBar), so they offer the
 // same controls and mean the same by them.
@@ -46,7 +47,9 @@ test('Analytics: lab manager, search and status narrow the numbers', async ({ pa
   await expect(basis).toContainText('matching the filters');
 });
 
-test('Analytics shows report counts as tables first, with the bar charts one click away', async ({ page }) => {
+test('Analytics shows report counts as tables first, with the bar charts one click away', async ({ page, request }) => {
+  // At least one count above zero, so the order and the totals have something to get wrong.
+  const seeded = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-Counts-${Date.now()}`, finalize: true });
   await page.goto('/#/analytics');
   const instruments = page.getByTestId('reports-per-instrument-table');
   const models = page.getByTestId('reports-per-model-table');
@@ -61,18 +64,31 @@ test('Analytics shows report counts as tables first, with the bar charts one cli
   const sum = counts.reduce((a, b) => a + b, 0);
   await expect(instruments.locator('tfoot .count-num')).toHaveText(String(sum));
   expect(counts).toEqual([...counts].sort((a, b) => b - a));
+  expect(sum).toBeGreaterThan(0);
+
+  // The model table: its units add up to the instruments listed, its reports to the same total.
+  const units = (await models.locator('tbody td.count-num:first-of-type').allTextContents()).map(Number);
+  await expect(models.locator('tfoot .count-num').first()).toHaveText(String(counts.length));
+  expect(units.reduce((a, b) => a + b, 0)).toBe(counts.length);
+  await expect(models.locator('tfoot .count-num').last()).toHaveText(String(sum));
 
   // The chart shows the same numbers.
   const switchTo = page.getByRole('group', { name: 'Show reports per instrument as' });
   await switchTo.getByRole('button', { name: 'Chart' }).click();
-  await expect(page.getByTestId('reports-per-instrument-chart').locator('.count-bar')).toHaveCount(counts.length);
+  const bars = page.getByTestId('reports-per-instrument-chart').locator('.count-bar');
+  await expect(bars).toHaveCount(counts.length);
+  for (const [i, n] of counts.entries()) await expect(bars.nth(i)).toContainText(n > 0 ? String(n) : 'none');
   await expect(instruments).toHaveCount(0);
-  await page.getByRole('group', { name: 'Show reports per instrument model as' }).getByRole('button', { name: 'Chart' }).click();
+  const modelSwitch = page.getByRole('group', { name: 'Show reports per instrument model as' });
+  await modelSwitch.getByRole('button', { name: 'Chart' }).click();
   await expect(page.getByTestId('reports-per-model-chart')).toBeVisible();
+  await modelSwitch.getByRole('button', { name: 'Table' }).click();
   await switchTo.getByRole('button', { name: 'Table' }).click();
 
   // With the status filter changed, the titles and the column stop saying "Finalized".
   await page.getByTestId('analytics-filters').getByLabel('Status').selectOption('all');
   await expect(page.locator('.chart-title', { hasText: /^Reports per instrument$/ })).toBeVisible();
   await expect(instruments.getByRole('columnheader', { name: 'Reports', exact: true })).toBeVisible();
+  await expect(models.getByRole('columnheader', { name: 'Reports', exact: true })).toBeVisible();
+  await deleteReports(request, [seeded.reportId]);
 });

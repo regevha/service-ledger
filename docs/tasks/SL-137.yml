@@ -13,6 +13,7 @@ files_touched:
   - frontend/tests/e2e/analytics-shared-filters.spec.ts
   - frontend/tests/e2e/model-filter.spec.ts
   - frontend/tests/e2e/phone-polish3.spec.ts
+  - frontend/tests/e2e/accessibility.spec.ts
   - docs/tasks/SL-137.yml
 acceptance: [SL-137]
 # Acceptance (testable):
