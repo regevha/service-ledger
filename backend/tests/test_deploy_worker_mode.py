@@ -68,6 +68,14 @@ def test_app_mode_creates_the_alert_only_when_asked(tmp_path):
     done, calls = _run(tmp_path, WORKER_MODE="app", ALERT_EMAIL="ops@example.invalid")
     assert done.returncode == 0, done.stderr
     assert "monitor action-group create" in calls and "min Replicas > 0" in calls and "--window-size 24h" in calls
+    assert "ops@example.invalid" not in done.stdout + done.stderr  # the address goes to Azure only, not into the log
+
+
+def test_alert_email_is_ignored_with_a_warning_in_job_mode(tmp_path):
+    done, calls = _run(tmp_path, ALERT_EMAIL="ops@example.invalid")
+    assert done.returncode == 0, done.stderr
+    assert "ALERT_EMAIL is ignored" in done.stderr
+    assert "monitor" not in calls.replace("az monitor log-analytics", "")
 
 
 def test_unknown_mode_is_refused(tmp_path):

@@ -57,7 +57,7 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
       </nav>
       <div className="admin-body">
         {alwaysOnHours !== null && (
-          <div className="banner banner-crit" role="alert" data-testid="always-on-worker-notice">
+          <div className="banner banner-crit" role="status" data-testid="always-on-worker-notice">
             The always-on worker has been running for {alwaysOnHours} {alwaysOnHours === 1 ? 'hour' : 'hours'}. It bills continuously. Switch to the on-demand worker (<code>WORKER_MODE=job</code>) unless this is intended.
           </div>
         )}

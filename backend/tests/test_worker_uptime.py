@@ -146,3 +146,34 @@ def test_the_beat_thread_refreshes_the_file(monkeypatch):
     thread = worker._start_uptime_beat()
     assert ticked.wait(2)
     assert thread.daemon and beats
+
+
+def test_run_once_never_writes_the_uptime_file(client, clock, monkeypatch):
+    # The on-demand run is not an always-on worker: it must leave no state file behind.
+    from tests.conftest import TestSessionLocal
+
+    monkeypatch.setattr(worker, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(get_settings(), "worker_idle_exit_seconds", 0.0)
+    monkeypatch.setattr(get_settings(), "worker_trigger_min_interval_seconds", 0.0)
+    assert worker.run_once() == 0
+    assert not worker_uptime.state_file().exists()
+
+
+def test_run_forever_records_the_start_and_starts_the_beat(client, clock, monkeypatch):
+    from tests.conftest import TestSessionLocal
+
+    monkeypatch.setattr(worker, "SessionLocal", TestSessionLocal)
+    started = []
+    monkeypatch.setattr(worker, "_start_uptime_beat", lambda: started.append("beat"))
+
+    class Stop(Exception):
+        pass
+
+    def stop():
+        raise Stop
+
+    monkeypatch.setattr(worker, "_worker_tick", stop)
+    with pytest.raises(Stop):
+        worker.run_forever()
+    assert started == ["beat"]
+    assert worker_uptime.uptime_hours() == pytest.approx(0.0)

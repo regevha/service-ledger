@@ -46,7 +46,8 @@ acceptance: [SL-136]
 # looks "gone". The Azure Monitor alert (B2) has none of these limits.
 #
 # B2: documented az command block in deploy/azure/README.md (action group + metric alert min Replicas > 0 over
-# 24 h on the worker app) and an optional deploy.sh step guarded by ALERT_EMAIL (default off, app mode only).
+# 24 h window on the worker app; an "always-on worker exists" alert evaluated hourly, NOT a 24 h timer; behaviour not
+# verified) and an optional deploy.sh step guarded by ALERT_EMAIL (default off, app mode only).
 # The address is passed at run time, never stored. Cost Management budget is an optional backstop (data lags).
 #
 # Acceptance:

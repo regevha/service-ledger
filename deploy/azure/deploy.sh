@@ -34,8 +34,10 @@
 #                                  and the Admin screen warns after ALWAYS_ON_WORKER_WARN_HOURS).
 #                                  Email intake needs the poller to start the worker job; see
 #                                  deploy/azure/README.md.
-#   ALERT_EMAIL=<address>          WORKER_MODE=app only: also create the Azure Monitor alert that
-#                                  emails this address when the worker app has run for 24 hours
+#   ALERT_EMAIL=<address>          WORKER_MODE=app only: also create an Azure Monitor alert that
+#                                  emails this address while the always-on worker app exists
+#                                  (evaluated hourly; may fire within about an hour of creation;
+#                                  firing and resolving not verified on Azure)
 #                                  (off by default; the address is never stored in the repo; see
 #                                  deploy/azure/README.md, "Alert on an always-on worker").
 set -euo pipefail
@@ -47,6 +49,9 @@ LOCATION="${LOCATION:-westeurope}"
 INGRESS="${INGRESS:-internal}"
 WORKER_MODE="${WORKER_MODE:-job}"
 [[ "$WORKER_MODE" == "app" || "$WORKER_MODE" == "job" ]] || { echo "WORKER_MODE must be job (the default, on-demand) or app (always on)" >&2; exit 1; }
+if [[ "$WORKER_MODE" == "job" && -n "${ALERT_EMAIL:-}" ]]; then
+  echo "WARNING: ALERT_EMAIL is ignored with WORKER_MODE=job (the on-demand worker has no always-on app to alert on)." >&2
+fi
 if [[ "$WORKER_MODE" == "app" ]]; then
   echo "NOTE: WORKER_MODE=app is the always-on fallback. The worker bills continuously. WORKER_MODE=job (the default) bills only while it runs." >&2
 fi
@@ -367,13 +372,14 @@ else
   write_app_yaml "$TMP/worker.yaml" "worker" '["python","-m","app.worker"]' "activeRevisionsMode: Single" ""
   az containerapp create -g "$RG" -n "worker-$NAME" --yaml "$TMP/worker.yaml" -o none
   if [[ -n "${ALERT_EMAIL:-}" ]]; then
-    echo "== Alert: email $ALERT_EMAIL when the always-on worker has run for 24 hours"
+    echo "== Alert: creating an Azure Monitor alert with an email action (address not shown) for the always-on worker"
+    echo "   It is an 'always-on worker exists' alert, evaluated hourly: it may fire within about an hour and stays active while the worker keeps replicas above zero. Its exact behaviour is not verified; test it (deploy/azure/README.md)."
     # Same commands as deploy/azure/README.md, "Alert on an always-on worker". Needs Owner or Contributor on the
     # resource group. The address goes to Azure only; it is not written to any file.
     az monitor action-group create -g "$RG" -n "ag-$NAME-worker" --short-name slworker \
       --action email worker-owner "$ALERT_EMAIL" -o none
     az monitor metrics alert create -g "$RG" -n "alert-$NAME-worker-always-on" \
-      --description "The always-on worker app has had at least one replica for 24 hours. It bills continuously." \
+      --description "The always-on worker app has replicas above zero. It bills continuously." \
       --scopes "$(az containerapp show -g "$RG" -n "worker-$NAME" --query id -o tsv)" \
       --condition "min Replicas > 0" --window-size 24h --evaluation-frequency 1h --severity 2 \
       --action "ag-$NAME-worker" -o none
@@ -389,7 +395,7 @@ Done. Resource group: $RG
   Storage:   $STORAGE / share $SHARE (mounted at /data in the API and the worker)
   Registry:  $ACR_SERVER
   Live Claude: $LIVE
-Worker:    $( [[ "$WORKER_MODE" == "job" ]] && echo "on demand (jobs; billed only while they run)" || echo "ALWAYS ON (worker-$NAME bills continuously; WORKER_MODE=job is the cheaper default)" )
+  Worker:    $( [[ "$WORKER_MODE" == "job" ]] && echo "on demand (jobs; billed only while they run)" || echo "ALWAYS ON (worker-$NAME bills continuously; WORKER_MODE=job is the cheaper default)" )
 Next:
   1. Make sure the image exists: $IMAGE
   2. (The migration already ran; run it again after a new release with:
