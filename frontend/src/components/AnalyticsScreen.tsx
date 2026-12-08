@@ -17,7 +17,7 @@ import { ChartSection } from './ChartSection';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { LaborHoursChart } from './LaborHoursChart';
 import { PlaceCharts } from './PlaceCharts';
-import { ReportsPerInstrumentChart, ReportsPerModelChart } from './ReportCountCharts';
+import { ReportsPerInstrument, ReportsPerModel } from './ReportCountCharts';
 import { ReportFilterBar } from './ReportFilterBar';
 import { ModelComparisonSection } from './ModelComparison';
 import { FleetList, GROUPS, fleetRows, type FleetSelection, type GroupBy } from './FleetList';
@@ -419,11 +419,11 @@ export function AnalyticsScreen() {
               </ChartSection>
 
               <ChartSection title={`${filters.status ? 'Reports' : 'Finalized reports'} per instrument`}>
-                <ReportsPerInstrumentChart rows={data.report_counts_by_instrument ?? []} />
+                <ReportsPerInstrument rows={data.report_counts_by_instrument ?? []} countLabel={filters.status ? 'Reports' : 'Finalized reports'} />
               </ChartSection>
 
               <ChartSection title={`${filters.status ? 'Reports' : 'Finalized reports'} per instrument model`}>
-                <ReportsPerModelChart rows={data.report_counts_by_model ?? []} />
+                <ReportsPerModel rows={data.report_counts_by_model ?? []} countLabel={filters.status ? 'Reports' : 'Finalized reports'} />
               </ChartSection>
 
               <ChartSection title="By place (institute, building, room)">

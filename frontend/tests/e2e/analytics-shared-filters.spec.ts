@@ -46,17 +46,33 @@ test('Analytics: lab manager, search and status narrow the numbers', async ({ pa
   await expect(basis).toContainText('matching the filters');
 });
 
-test('Analytics shows reports per instrument and per instrument model as horizontal bar charts', async ({ page }) => {
+test('Analytics shows report counts as tables first, with the bar charts one click away', async ({ page }) => {
   await page.goto('/#/analytics');
-  const perInstrument = page.locator('.chart-section', { hasText: 'Finalized reports per instrument' }).first();
-  await expect(page.getByTestId('reports-per-instrument-chart')).toBeVisible({ timeout: TIMEOUT.ui });
-  // One horizontal bar per instrument (the seeded fleet has at least five).
-  expect(await page.locator('[data-testid="reports-per-instrument-chart"] .count-bar').count()).toBeGreaterThanOrEqual(5);
-  await expect(page.getByTestId('reports-per-model-chart')).toBeVisible();
-  await expect(page.locator('.chart-title', { hasText: 'Finalized reports per instrument model' })).toBeVisible();
-  await expect(perInstrument).toBeVisible();
+  const instruments = page.getByTestId('reports-per-instrument-table');
+  const models = page.getByTestId('reports-per-model-table');
+  await expect(instruments).toBeVisible({ timeout: TIMEOUT.ui });
+  await expect(models).toBeVisible();
+  await expect(page.getByTestId('reports-per-instrument-chart')).toHaveCount(0);
+  await expect(instruments.getByRole('columnheader', { name: 'Finalized reports' })).toBeVisible();
 
-  // With the status filter changed, the titles stop saying "Finalized".
+  // Every listed instrument has a row, also with 0 reports, and the total row is the sum.
+  const counts = (await instruments.locator('tbody .count-num').allTextContents()).map(Number);
+  expect(counts.length).toBeGreaterThanOrEqual(5);
+  const sum = counts.reduce((a, b) => a + b, 0);
+  await expect(instruments.locator('tfoot .count-num')).toHaveText(String(sum));
+  expect(counts).toEqual([...counts].sort((a, b) => b - a));
+
+  // The chart shows the same numbers.
+  const switchTo = page.getByRole('group', { name: 'Show reports per instrument as' });
+  await switchTo.getByRole('button', { name: 'Chart' }).click();
+  await expect(page.getByTestId('reports-per-instrument-chart').locator('.count-bar')).toHaveCount(counts.length);
+  await expect(instruments).toHaveCount(0);
+  await page.getByRole('group', { name: 'Show reports per instrument model as' }).getByRole('button', { name: 'Chart' }).click();
+  await expect(page.getByTestId('reports-per-model-chart')).toBeVisible();
+  await switchTo.getByRole('button', { name: 'Table' }).click();
+
+  // With the status filter changed, the titles and the column stop saying "Finalized".
   await page.getByTestId('analytics-filters').getByLabel('Status').selectOption('all');
   await expect(page.locator('.chart-title', { hasText: /^Reports per instrument$/ })).toBeVisible();
+  await expect(instruments.getByRole('columnheader', { name: 'Reports', exact: true })).toBeVisible();
 });

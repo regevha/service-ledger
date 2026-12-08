@@ -56,7 +56,8 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     const toggle = page.locator('.chart-toggle', { hasText: 'Finalized reports per instrument' }).first();
     await expect(toggle).toBeVisible({ timeout: TIMEOUT.ui });
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-    const row = page.locator('.bar-row').first();
+    await page.getByRole('group', { name: 'Show reports per instrument as' }).getByRole('button', { name: 'Chart' }).click();
+    const row = page.getByTestId('reports-per-instrument-chart').locator('.bar-row').first();
     await expect(row).toBeVisible();
     const [label, value, track] = await Promise.all([
       row.locator('.bar-row-label').boundingBox(),

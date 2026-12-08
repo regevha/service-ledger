@@ -251,6 +251,52 @@
   font-weight: 600;
 }
 
+/* Reports per instrument / model (Analytics): the trend table, with text columns that read left. */
+.count-view > .view-switch {
+  width: fit-content;
+  margin-bottom: 8px;
+}
+.count-table th,
+.count-table td,
+.count-table th:first-child {
+  text-align: left;
+  font-family: var(--font-ui);
+}
+.count-table tbody th {
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+  font-weight: 400;
+}
+.count-table .count-num {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.count-table tfoot th,
+.count-table tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+}
+.count-sub {
+  display: none;
+}
+@media (max-width: 620px) {
+  /* The name carries the model, institution and serial, so the count stays on screen. */
+  .count-table .count-wide {
+    display: none;
+  }
+  .count-table tbody th {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .count-sub {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+  }
+}
+
 .trend-single-point {
   display: flex;
   flex-direction: column;
