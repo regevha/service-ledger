@@ -31,6 +31,7 @@ from app.routers import (
     reports,
     saved_filters,
     translations,
+    worker_status,
 )
 from app.services.domain_errors import ConflictError, InvalidError, NotFoundError
 from app.services.instrument_types import ensure_default_types
@@ -164,6 +165,7 @@ app.include_router(translations.settings_router)
 app.include_router(analytics.router)
 app.include_router(home.router)
 app.include_router(accuracy.router)
+app.include_router(worker_status.router)
 
 
 @app.get("/health", tags=["meta"])

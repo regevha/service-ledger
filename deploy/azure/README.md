@@ -14,20 +14,65 @@ and it needs a first real run with the project owner watching.
 - Container registry, Container Apps environment, log workspace
 - A manual job that runs `alembic upgrade head`; the script starts it and waits for it to succeed before it creates the API and worker (after a new release, start it again by hand)
 - A manual job that seeds the demo instruments and the six report templates (`python -m app.seed_instruments`, then `python -m app.seed_templates`); `deploy.sh` runs it once, after the migration, and never again
-- The API app (`uvicorn app.main:app`, serving the built frontend and asking for the shared password) and the worker app (`python -m app.worker`), one replica each, always on (the worker polls)
+- The API app (`uvicorn app.main:app`, serving the built frontend and asking for the shared password) and the worker. By default (`WORKER_MODE=job`) the worker is two on-demand jobs that run only when there is work (below); with `WORKER_MODE=app` it is an app (`python -m app.worker`) that is always on and polls, which bills around the clock
 - Secrets (database URL, API key, registry password) as Container Apps secrets; nothing is written to a file in the repo
 
-### Worker as on-demand jobs (`WORKER_MODE=job`, optional, not yet run against real Azure)
+### The worker: on-demand by default (`WORKER_MODE=job`), always-on as a fallback (`WORKER_MODE=app`)
 
-By default the worker is an app that is always on and polls the job table. With `WORKER_MODE=job ./deploy/azure/deploy.sh <name>` there is no always-on worker; instead:
+Cost is the reason for the default: an always-on worker bills around the clock, an on-demand one only while it runs. `./deploy/azure/deploy.sh <name>` with no `WORKER_MODE` creates the on-demand worker. Regev reported on 2026-12-06 that an on-demand deployment works as expected; it has not been run against real Azure by the scripts' authors (see "What was not verified" below).
+
+On demand (`WORKER_MODE=job`, the default): there is no always-on worker; instead:
 
 - `job-worker-<name>`: a manual job running `python -m app.worker --once`. The API starts it (Azure REST call with the API's own managed identity, `WORKER_TRIGGER=azure_job`, `AZURE_WORKER_JOB_ID`) each time a job is queued: after a classify, extract or translate request, and after a prompt approval. It works the queue, waits 30 seconds for more (a classify is usually followed by an extract), and exits.
 - `job-sweep-<name>`: the same job on a schedule (every 15 minutes), the safety net when a start fails (for example the role below has not applied yet, or the Azure API is down). A run that finds nothing exits after the 30 seconds.
 - Only one run works the queue at a time (a Postgres advisory lock); a second run waits up to 10 seconds, then leaves the queue to the first.
 - The API's identity gets the Contributor role on the worker job only (not on the resource group). The person running `deploy.sh` needs the right to create role assignments on the subscription (Owner, or User Access Administrator). A new role can take a few minutes to apply.
 - Billing is per second while a run is working, so a few uploads a day cost close to nothing for the worker. The API and the database still run all the time.
+- Email intake needs the separate scheduled poller job (below) to start the worker job: give it the worker trigger settings and an identity allowed to start `job-worker-<name>`. Two separate jobs, two containers, neither running when idle.
 - `update.sh`, `set-secrets.sh`, `pause.sh`, `resume.sh` and `restore.sh` detect the mode by themselves. While paused, the scheduled job still fires every 15 minutes and fails against the stopped database; that is harmless. Look at runs with `az containerapp job execution list -g rg-<name> -n job-worker-<name> -o table`.
-- Switching an existing deployment between the two modes is not supported: `destroy.sh` and deploy again.
+
+Always on (`WORKER_MODE=app ./deploy/azure/deploy.sh <name>`, the fallback): `worker-<name>` is an app with one replica that polls the job table. It starts every job at once (no cold start), and it bills continuously. `deploy.sh` prints a one-line note about that, and the Admin screen shows a red notice once the worker has been up for more than `ALWAYS_ON_WORKER_WARN_HOURS` (default 24, set on the API app; the worker records its start time in the shared `/data/worker-state/always-on.json`). The notice is a hint, not a guarantee: it needs the API and the worker up, a restart starts the count again, and nobody is looking at Admin at night. The Azure Monitor alert below is the safety net.
+
+### Alert on an always-on worker (Azure Monitor)
+
+Only for `WORKER_MODE=app`. This is an out-of-app safety net, and it is an **"an always-on worker exists" alert evaluated hourly, not a 24-hour timer**. The condition below looks at the app's replica count over a 24-hour window and fires when the minimum is above 0. A metric alert only aggregates the datapoints that exist in its window, so it may fire within about an hour of creation, even for a worker that has been up for minutes. After that it stays active while the worker runs and keeps replicas above zero. **Its exact firing and resolving behaviour (including what happens when the app is deleted or scaled to zero) is not verified on Azure.** The 24-hour signal is the Admin notice (`ALWAYS_ON_WORKER_WARN_HOURS`); the alert is what still reaches you when nobody opens Admin.
+
+Who runs it: someone with Owner or Contributor on `rg-<name>`. The email address is passed at run time and is never stored in the repo (it is a public repo).
+
+Either let `deploy.sh` do it (off unless the variable is set; it is ignored with a warning when `WORKER_MODE=job`, and the address is not printed): `WORKER_MODE=app ALERT_EMAIL=<address> ./deploy/azure/deploy.sh <name>`, or run the same commands for an existing environment:
+
+```bash
+NAME=<name>; RG=rg-$NAME; ALERT_EMAIL=<address>          # type the address here; do not commit it
+az monitor action-group create -g "$RG" -n "ag-$NAME-worker" --short-name slworker \
+  --action email worker-owner "$ALERT_EMAIL"
+az monitor metrics alert create -g "$RG" -n "alert-$NAME-worker-always-on" \
+  --description "The always-on worker app has replicas above zero. It bills continuously." \
+  --scopes "$(az containerapp show -g "$RG" -n "worker-$NAME" --query id -o tsv)" \
+  --condition "min Replicas > 0" --window-size 24h --evaluation-frequency 1h --severity 2 \
+  --action "ag-$NAME-worker"
+```
+
+Test it on Azure before relying on it:
+
+1. Confirm the metric exists: `az monitor metrics list-definitions --resource <worker app id> -o table` (Container Apps list `Replicas`). If the command above is refused, start here.
+2. Use a short window to see it fire: `az monitor metrics alert update -g "$RG" -n "alert-$NAME-worker-always-on" --window-size 15m --evaluation-frequency 5m`, wait for the mail (a few minutes), then put back `--window-size 24h --evaluation-frequency 1h`.
+3. Check what happens when the worker is stopped or deleted: does the alert resolve, and is a "resolved" mail sent?
+4. To test the Admin notice instead, set `ALWAYS_ON_WORKER_WARN_HOURS=0.1` on the API app (`az containerapp update -g "$RG" -n "api-$NAME" --set-env-vars ALWAYS_ON_WORKER_WARN_HOURS=0.1`) and open Admin after 6 minutes; set it back afterwards.
+
+If the metric alert behaves differently from the above, a Log Analytics scheduled-query alert on the Container Apps logs or system logs (the environment writes to `log-<name>`) is the alternative. Remove the alert with `az monitor metrics alert delete` and `az monitor action-group delete` when the environment moves to on-demand (`destroy.sh` removes them with the resource group).
+
+Optional backstop: a Cost Management budget on `rg-<name>` (Cost Management, Budgets, scope the resource group, alert at 80% and 100%, recipients: the same address, entered in the portal). Cost data lags by many hours up to a day, so it protects the total bill, not the 24-hour case; it is not a replacement for the alert above.
+
+### Moving an existing always-on environment to on-demand
+
+An environment created with `WORKER_MODE=app` keeps working unchanged: `update.sh`, `pause.sh` and the rest detect the worker app. `deploy.sh` refuses to touch a running environment, so the move is manual. Two ways:
+
+1. Safest, costs a short outage: `./deploy/azure/backup.sh <name>`, `./deploy/azure/destroy.sh <name>`, `./deploy/azure/deploy.sh <name>` (on-demand now), then `./deploy/azure/restore.sh <name> <backup folder>` (the folder `backup.sh` printed). Nothing to hand-edit; the cost is the downtime and a new API address if the ingress name changes.
+2. In place (not run against Azure): (a) create `job-worker-<name>` and `job-sweep-<name>` with the same image, secrets, environment variables and `/data` mount as `worker-<name>`, as `write_job_yaml` in `deploy.sh` does (manual trigger with command `python -m app.worker --once`, and a schedule `*/15 * * * *`); (b) give the API app `WORKER_TRIGGER=azure_job` and `AZURE_WORKER_JOB_ID=<full resource id of job-worker-<name>>` (`az containerapp update ... --set-env-vars`); (c) turn on its system-assigned identity (`az containerapp identity assign --system-assigned`) and give it the Contributor role on that one job (`az role assignment create --assignee-object-id <principal id> --assignee-principal-type ServicePrincipal --role Contributor --scope <job id>`; allow a few minutes); (d) upload a test file, and look for a run in `az containerapp job execution list`; (e) only then delete the worker app: `az containerapp delete -g rg-<name> -n worker-<name> --yes`; (f) delete the always-on alert and action group if you created them; (g) if email intake is on, give the poller job the same `WORKER_TRIGGER` and `AZURE_WORKER_JOB_ID` settings and an identity allowed to start the job. Until (e) both workers exist and both would take jobs; that is safe (a job is claimed by one), but costs money.
+
+### What was not verified (worker mode, alert, migration)
+
+Nothing in this section was run against Azure by its author: that the Monitor alert is created and emails, that the `Replicas` metric behaves as assumed, the in-place migration steps, and the poller starting the on-demand worker. Regev's own on-demand deploy (2026-12-06) is the only real run.
 
 ## Email intake
 
@@ -147,7 +192,7 @@ ANTHROPIC_API_KEY=... ./deploy/azure/deploy.sh sl-test   # live Claude (environm
 ./deploy/azure/destroy.sh sl-test           # stop paying; deletes the database and attachments
 ```
 
-Optional: `LOCATION` (default `westeurope`, a decision for the project owner), `IMAGE_TAG`, `INGRESS`, `BUILD_IMAGE`.
+Optional: `LOCATION` (default `westeurope`, a decision for the project owner), `IMAGE_TAG`, `INGRESS`, `BUILD_IMAGE`, `WORKER_MODE` (`job`, the default, or `app`, always on and billed continuously; see above), `ALERT_EMAIL` (with `WORKER_MODE=app`: create the always-on-worker alert).
 
 **If a first run stops half way** (a build error, a timeout), fix the cause and run the same command again. It keeps what already exists (environment, storage and share, Postgres server and database, registry), sets a new database admin password (the earlier one was never stored), replaces the migration job and carries on. It refuses once `api-<name>` or `worker-<name>` exists: a running environment is changed only through `update.sh`, `set-secrets.sh` or `restore.sh`. If the API app was created but the worker was not, run `destroy.sh` and start again.
 

@@ -111,6 +111,14 @@ class Settings(BaseSettings):
             raise ValueError("PDF sandbox limits must be positive")
         return value
 
+    @field_validator("always_on_worker_warn_hours")
+    @classmethod
+    def _warn_hours_positive(cls, value: float) -> float:
+        # nan and inf pass a plain "<= 0" test, so check finiteness too.
+        if not (0 < value < 24 * 365):
+            raise ValueError("ALWAYS_ON_WORKER_WARN_HOURS must be greater than 0 and less than one year (8760)")
+        return value
+
     @field_validator("min_image_long_side", "min_image_short_side", "max_image_long_side", "max_image_pixels_total")
     @classmethod
     def _positive_image_limit(cls, v: int) -> int:
@@ -225,6 +233,10 @@ class Settings(BaseSettings):
     worker_trigger_min_interval_seconds: float = 3.0
     # Full Azure resource id of the worker job, /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.App/jobs/<name>.
     azure_worker_job_id: str = ""
+
+    # Warn (Admin screen, red notice) when the always-on worker (WORKER_MODE=app, python -m app.worker) has been up
+    # continuously for more than this many hours: it bills around the clock. Never shown with the on-demand worker.
+    always_on_worker_warn_hours: float = 24.0
 
     # Debug aid: before each live Claude call the job stops and the intake screen
     # shows the exact prompt; the person presses Send or Cancel. Off by default.

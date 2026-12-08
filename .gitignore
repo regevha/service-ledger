@@ -29,6 +29,7 @@ backend/test-results/
 backend/tests/storage/
 
 backend/storage/debug-claude/
+backend/storage/worker-state/
 
 # Backups taken by deploy/azure/backup.sh: real lab data, never commit
 /backups/

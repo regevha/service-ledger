@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -54,6 +55,7 @@ from app.services.serial_check import correct_serial_typos
 from app.services.text_reader import extract_text
 from app.services.translation import identifier_check, text_layer_hebrew_share
 from app.services.translation import translate as run_translate
+from app.services.worker_uptime import BEAT_INTERVAL_SECONDS, record_beat, record_start
 from app.trace import bound_job, configure_logging
 
 logger = logging.getLogger("app.worker")
@@ -443,6 +445,20 @@ def _periodic_retention() -> None:
         logger.exception("Job retention pass failed — will retry.")
 
 
+def _start_uptime_beat() -> threading.Thread:
+    """Refresh the uptime file every BEAT_INTERVAL_SECONDS from a daemon thread, so a long job in the
+    main loop does not make the worker look gone."""
+    stop = threading.Event()  # Event.wait rather than time.sleep: never set, it is only the timer
+
+    def run() -> None:
+        while not stop.wait(BEAT_INTERVAL_SECONDS):
+            record_beat()
+
+    thread = threading.Thread(target=run, name="uptime-beat", daemon=True)
+    thread.start()
+    return thread
+
+
 def run_forever() -> None:
     """The actual `python -m app.worker` entry point: one dedicated process,
     one dedicated session per iteration, polling forever (§3). A fresh
@@ -463,6 +479,8 @@ def run_forever() -> None:
     if recovered:
         logger.warning("Recovered %d job(s) left in-progress by a previous worker run.", recovered)
 
+    record_start()  # the Admin screen's "worker up for N hours" notice reads this
+    _start_uptime_beat()
     next_recovery = time.monotonic() + settings.worker_recovery_interval_seconds
     next_retention = time.monotonic()  # one pass right after startup
     while True:
