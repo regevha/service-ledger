@@ -235,16 +235,24 @@ def test_receipt_report_base_with_a_password(monkeypatch, url, expected):
     assert email_intake.receipt_report_base(settings) == expected
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    'BUG (low, request to backend-dev): receipt_report_base does not check the port the way '
-    'receipt_unsubscribe.unsubscribe_base does, so an invalid port gives a receipt link that cannot open. '
-    'Remove this marker when the port is validated.'))
 @pytest.mark.parametrize('url', ['https://app.example.org:99999', 'https://app.example.org:abc'])
 def test_receipt_report_base_refuses_an_invalid_port(monkeypatch, url):
     settings = get_settings()
     monkeypatch.setattr(settings, 'shared_password', 'synthetic-password')
     monkeypatch.setattr(settings, 'email_report_base_url', url)
     assert email_intake.receipt_report_base(settings) is None
+
+
+def test_receipt_report_base_refuses_an_invalid_port_on_loopback_too(monkeypatch):
+    settings = get_settings()
+    for name, value in {'shared_password': '', 'email_intake_enabled': True, 'email_mailbox': 'imap',
+                        'email_intake_local_no_auth': True, 'frontend_dist_dir': ''}.items():
+        monkeypatch.setattr(settings, name, value)
+    for url in ('http://127.0.0.1:99999', 'http://localhost:abc'):
+        monkeypatch.setattr(settings, 'email_report_base_url', url)
+        assert email_intake.receipt_report_base(settings) is None
+    monkeypatch.setattr(settings, 'email_report_base_url', 'http://127.0.0.1:5173')
+    assert email_intake.receipt_report_base(settings) == 'http://127.0.0.1:5173'
 
 
 def test_receipt_report_base_without_a_password_is_loopback_only(monkeypatch):

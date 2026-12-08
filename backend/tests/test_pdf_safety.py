@@ -185,23 +185,159 @@ def _nul_hidden_javascript():
     return raw.plain_pdf(page_extra=b'/AA << /O 4 0 R >>', more={4: action})
 
 
-def test_a_nul_after_a_name_gets_past_the_raw_scan():
-    """PDF white space includes NUL; the raw scan ends a name only at \\s or a delimiter, so it sees nothing here."""
-    pdf_safety._raw_scan(_nul_hidden_javascript())
+def test_a_nul_after_a_name_is_seen_by_the_raw_scan():
+    """PDF white space includes NUL; the raw scan ends a name at NUL as well as at the other white space."""
+    with pytest.raises(pdf_safety._Unsafe):
+        pdf_safety._raw_scan(_nul_hidden_javascript())
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    'BUG (request to backend-dev): pypdf keeps NUL inside a name token, so /JavaScript<NUL> and /JS<NUL> match '
-    'neither the raw scan nor the walk, while a viewer reads them as /JavaScript and /JS. Remove this marker '
-    'when pdf_safety refuses such a file.'))
 def test_javascript_hidden_behind_nul_bytes_is_refused():
     assert verdict(_nul_hidden_javascript()) == (UNSAFE, 'forbidden_name')
 
 
-@pytest.mark.xfail(strict=True, reason='same NUL bug, embedded-file stream form')
 def test_embedded_file_stream_hidden_behind_a_nul_byte_is_refused():
     embedded = b'<< /Type /EmbeddedFile\x00/Length 0 >>\nstream\n\nendstream'
     assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: embedded})) == (UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('white', [b'\x00', b'\t', b'\n', b'\x0c', b'\r', b' ', b'\x00\x00', b'\x00 \x00'])
+def test_every_white_space_byte_ends_a_forbidden_name_in_the_raw_scan(white):
+    for name in (b'/JavaScript', b'/JS', b'/EmbeddedFile', b'/Launch', b'/EF'):
+        with pytest.raises(pdf_safety._Unsafe):
+            pdf_safety._raw_scan(b'1 0 obj << /S ' + name + white + b'/X (y) >> endobj')
+        assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /K ' + name + white + b'>>'})) == (
+            UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('escape', [b'#00', b'#20', b'#09'])
+def test_an_escaped_white_space_byte_after_a_forbidden_name_is_refused(escape):
+    data = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /S /JavaScript' + escape + b' /K 1 >>'})
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+
+
+def test_a_hex_escaped_forbidden_name_is_refused_by_the_raw_scan_and_the_walk():
+    data = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /S /Java#53cript /#4aS (x) >>'})
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+    inside = raw.with_object_stream({4: b'<< /S /Java#53cript >>'}, page_extra=b'/AA 4 0 R')
+    assert verdict(inside) == (UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('body', [
+    b'<< /S /JavaScript\x00/JS\x00(x) >>',  # name value and key, NUL terminated
+    b'<< /JS\x00(x) >>',
+    b'<< /Type /EmbeddedFile\x00 /Length 0 >>',
+    b'<< /Launch\x00 1 >>',
+])
+def test_nul_terminated_names_inside_an_object_stream_are_refused_by_the_walk(body):
+    data = raw.with_object_stream({4: body}, page_extra=b'/AA 4 0 R')
+    pdf_safety._raw_scan(data)  # the raw scan cannot see inside the object stream; the walk must
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('body', [
+    b'<< /K 1 /EF\x005 0 R >>',  # pypdf glues the NUL and the next token: /EF<NUL>5
+    b'<< /K /EmbeddedFiles\x00true >>',
+    b'<< /S /JavaScript\x001 >>',
+    b'<< /S /JavaScript\x0012 >>',
+    b'<< /JS\x007 0 R >>',
+    b'<< /K [/JavaScript\x001] >>',
+    b'[/JavaScript\x001]',
+    b'<< /K /EmbeddedFile\x00x >>',
+    b'<< /Launch\x00true 1 >>',
+])
+def test_a_nul_glued_to_the_next_token_is_cut_at_the_first_nul_in_the_walk(body):
+    data = raw.with_object_stream({4: body}, page_extra=b'/AA 4 0 R')
+    status, detail = verdict(data)
+    # a NUL glued to a number leaves a dictionary pypdf calls damaged (`/EF<NUL>5 0 R` reads as key, 0, then "R")
+    assert status == UNSAFE and detail in ('forbidden_name', 'damaged_object')
+    assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: body})) == (UNSAFE, 'forbidden_name')
+
+
+@pytest.mark.parametrize('body', [
+    b'<< /EmbeddedFiles\x00true >>',  # a key with no value: pypdf logs, keeps the entries read so far
+    b'<< /K 1 /EF\x00true >>',
+    b'<< 1 2 /K 1 >>',  # a key that is not a name
+    b'<< /Type /Plain /Type /EmbeddedFile >>',  # equal keys: pypdf keeps the first, a viewer may take the last
+])
+def test_a_dictionary_pypdf_cannot_parse_is_refused_as_a_damaged_object(body):
+    inside = raw.with_object_stream({4: body}, page_extra=b'/AA 4 0 R')
+    assert verdict(inside) == (UNSAFE, 'damaged_object')
+    assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: body}))[0] == UNSAFE
+
+
+def test_a_well_formed_object_stream_with_several_objects_is_still_accepted():
+    inner = {4: b'<< /K 1 /L [1 2 (three)] >>', 5: b'<< /Nested << /A /B /C 4 0 R >> >>', 6: b'[ /Fit 3 0 R ]',
+             7: b'<< /Plain /Name#20With#20Space /Num -1.5 >>'}
+    data = raw.with_object_stream(inner, catalog_extra=b'/Extra 5 0 R /More 7 0 R', page_extra=b'/Annots 6 0 R')
+    assert verdict(data) == ('ok', None)
+
+
+def test_a_damaged_object_is_refused_even_when_nothing_else_is_wrong():
+    """pypdf warns about a damaged dictionary and goes on; the check treats that as a refusal, with a fixed detail."""
+    data = raw.plain_pdf(more={4: b'<< /K 1 /Broken >>'}, catalog_extra=b'/Extra 4 0 R')
+    assert verdict(data) == (UNSAFE, 'damaged_object')
+
+
+@pytest.mark.parametrize('disable', ['logger.disabled', 'logging.disable', 'level'])
+def test_logging_configuration_cannot_change_the_verdict_on_a_damaged_dictionary(monkeypatch, disable):
+    import logging
+    logger = logging.getLogger('pypdf.generic._data_structures')
+    if disable == 'logger.disabled':
+        monkeypatch.setattr(logger, 'disabled', True)
+    elif disable == 'level':
+        monkeypatch.setattr(logger, 'level', logging.CRITICAL)
+    else:
+        logging.disable(logging.CRITICAL)
+    try:
+        for body in (b'<< /K 1 /Broken >>', b'<< /Type /Plain /Type /Other >>', b'<< 1 2 /K 1 >>'):
+            data = raw.plain_pdf(more={4: body}, catalog_extra=b'/Extra 4 0 R')
+            assert verdict(data) == (UNSAFE, 'damaged_object')
+            inside = raw.with_object_stream({4: body}, catalog_extra=b'/Extra 4 0 R')
+            assert verdict(inside) == (UNSAFE, 'damaged_object')
+        assert check_pdf(raw.plain_pdf()).ok
+    finally:
+        logging.disable(logging.NOTSET)
+
+
+def test_check_pdf_gives_the_right_verdicts_when_run_in_two_threads_at_once():
+    from concurrent.futures import ThreadPoolExecutor
+    good = raw.plain_pdf()
+    good_objstm = raw.with_object_stream({4: b'<< /K 1 >>'})
+    bad = raw.with_object_stream({4: b'<< /K 1 /Broken >>'}, catalog_extra=b'/Extra 4 0 R')
+    script = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /S /JavaScript /JS (x) >>'})
+    cases = [(good, 'ok'), (bad, 'unsafe_pdf'), (good_objstm, 'ok'), (script, 'unsafe_pdf')] * 40
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda case: (check_pdf(case[0], max_bytes=10 ** 6).status, case[1]), cases))
+    assert all(got == want for got, want in results)
+
+
+def test_a_stream_without_length_or_without_endstream_stays_refused_under_strict_reading():
+    """Both were already refused before the strict re-read (the object loop raises); pinned so that stays true."""
+    no_length = raw.plain_pdf(more={4: b'<< >>\nstream\nabc\nendstream'}, catalog_extra=b'/Extra 4 0 R')
+    no_end = raw.plain_pdf(more={4: b'<< /Length 3 >>\nstream\nabc\n'}, catalog_extra=b'/Extra 4 0 R')
+    assert verdict(no_length) == (UNSAFE, 'damaged_object')
+    assert verdict(no_end) == (UNSAFE, 'damaged_object')
+
+
+def test_a_type_that_is_a_reference_to_the_embedded_file_name_is_refused():
+    data = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /Type 5 0 R /Length 0 >>\nstream\n\nendstream', 5: b'/Embedded#46ile'})
+    assert verdict(data) == (UNSAFE, 'forbidden_name')
+    inside = raw.with_object_stream({4: b'/EmbeddedFile'}, page_extra=b'/AA << /X 4 0 R >>')
+    assert verdict(inside) == (UNSAFE, 'forbidden_name')
+
+
+def test_an_open_action_with_a_nul_after_the_subtype_key_is_read_as_the_key():
+    goto = verdict(raw.with_object_stream({4: b'<< /S\x00 /GoTo /D [3 0 R /Fit] >>'}, catalog_extra=OPEN + b'4 0 R'))
+    assert goto == ('ok', None)
+    uri = verdict(raw.with_object_stream({4: b'<< /S\x00 /URI /URI (x) >>'}, catalog_extra=OPEN + b'4 0 R'))
+    assert uri == (UNSAFE, 'open_action')
+    both = verdict(raw.with_object_stream({4: b'<< /S /GoTo /S\x00 /URI >>'}, catalog_extra=OPEN + b'4 0 R'))
+    assert both == (UNSAFE, 'open_action')
+
+
+def test_a_nul_in_an_open_action_subtype_is_read_as_the_name_before_it():
+    data = raw.with_object_stream({4: b'<< /S /GoTo\x00x /D [3 0 R /Fit] >>'}, catalog_extra=OPEN + b'4 0 R')
+    assert verdict(data) == ('ok', None)  # /GoTo is the name a viewer reads, so it is a plain jump
 
 
 def test_embedded_file_stream_is_refused_by_the_walk_when_the_raw_scan_cannot_see_it():

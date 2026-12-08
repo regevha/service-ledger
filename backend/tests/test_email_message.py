@@ -127,12 +127,32 @@ def test_authentication_results_with_comments(header, expected):
     assert verdict(header) is expected
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    'BUG (request to backend-dev): _COMMENT removes only innermost "(...)" in one pass, so text after a nested '
-    'comment is read as a new clause. The text of a comment can contain sender-chosen characters (the MAIL FROM '
-    'address of a failed SPF check). Remove this marker when the nested comment is stripped as a whole.'))
 def test_a_nested_comment_cannot_start_a_forged_clause():
     assert not verdict('mx.test; dmarc=fail (a (b) ; dmarc=pass)')
+
+
+@pytest.mark.parametrize('header, expected', [
+    ('mx.test; dmarc=fail (a (b (c) ) ; dmarc=pass)', False),  # deeper nesting
+    ('mx.test; dmarc=fail (a (b) c (d) ; dmarc=pass)', False),  # several nested comments
+    ('mx.test; dmarc=fail (a \\) ; dmarc=pass)', False),  # an escaped ")" does not close the comment
+    ('mx.test; dmarc=fail (a \\( ; dmarc=pass)', False),  # an escaped "(" does not open one
+    ('mx.test; dmarc=fail (a \\\\) ; dmarc=pass', True),  # an escaped backslash, then the real close: the clause after it is real
+    ('mx.test; dmarc=pass (a (b) c)', True),  # a nested comment around a real pass is ignored
+    ('mx.test; dmarc=pass (a \\) b)', True),
+    ('mx.test; dmarc=fail (a (b ; dmarc=pass', False),  # unbalanced: still open at the end
+    ('mx.test; dmarc=pass (a (b)', False),  # fails closed even though a pass is visible
+    ('mx.test; dmarc=pass) ; dmarc=pass', False),  # a stray ")"
+    ('mx.test; dmarc=pass (a \\)', False),  # the only ")" is escaped, so the comment never closes
+    ('mx.test; dmarc=fail header.i="a;b"; dmarc=pass', True),  # a ";" inside a quoted string is not a separator
+    ('mx.test; dmarc=fail header.i="x; dmarc=pass"', False),
+    ('mx.test; dmarc=fail header.i="x; dmarc=pass', False),  # an open quote fails closed
+])
+def test_comment_edge_cases_nesting_escapes_and_unbalanced(header, expected):
+    assert verdict(header) is expected
+
+
+def test_an_unbalanced_header_stops_the_search_it_does_not_fall_through_to_a_lower_header():
+    assert not verdict('mx.test; dmarc=pass (open', 'mx.test; dmarc=pass')
 
 
 def test_verification_state_reaches_the_parsed_message():
@@ -237,3 +257,28 @@ def test_the_part_limit_stops_the_walk_and_says_so():
     assert result.parts_limit_reached
     assert len(result.attachments) < MAX_PARTS
     assert not parse_message(b'From: a@example.org\n\nbody\n').parts_limit_reached
+
+
+@pytest.mark.parametrize('header, expected', [
+    # quoted text cannot inject a property; the real signer is evil.invalid, the From domain is example.org
+    ('mx.test; dkim=pass header.i="a header.d=example.org "@evil.invalid header.s=s', False),
+    ('mx.test; spf=pass smtp.mailfrom="a smtp.mailfrom=y@example.org "@evil.invalid', False),
+    ('mx.test; dkim=pass header.i=@evil.invalid reason="header.d=example.org"', False),
+    ('mx.test; dkim=pass header.d=evil.invalid header.d=example.org', False),  # the first occurrence counts
+    # legitimate quoted text still works
+    ('mx.test; dkim=pass reason="good signature; header.d=other.invalid" header.d=example.org', True),
+    ('mx.test; dkim=pass header.i="@example.org" header.d="example.org"', True),
+    ('mx.test; spf=pass smtp.mailfrom="bounce"@example.org', True),
+    ('mx.test; spf=pass smtp.mailfrom="a b"@evil.invalid', False),
+])
+def test_quoted_text_cannot_inject_a_property(header, expected):
+    assert verdict(header) is expected
+
+
+def test_an_unbalanced_header_of_an_untrusted_server_is_skipped_not_fatal():
+    good = 'mx.test; dmarc=pass'
+    assert verdict('evil.invalid; dmarc=fail (open', good)  # untrusted and malformed: ignored
+    assert verdict('evil.invalid; dmarc=fail "open', good)
+    assert verdict('evil.invalid; dmarc=fail )', good)
+    assert not verdict('mx.test; dmarc=pass (open', good)  # trusted and malformed: fails closed
+    assert not verdict('mx.test; dmarc=pass )', good)

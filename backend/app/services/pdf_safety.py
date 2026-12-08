@@ -82,7 +82,9 @@ FORBIDDEN_NAMES = frozenset(
 # Named, ImportData, ...) is refused. A bare destination array is fine.
 SAFE_OPEN_ACTIONS = frozenset({"/GoTo"})
 
-_NAME_END = rb"(?=[\s()<>\[\]{}/%]|$)"
+# A name ends at PDF white space (NUL, TAB, LF, FF, CR, SP) or a delimiter. `\s` covers every white-space
+# byte but NUL, which a viewer treats as white space and which pypdf keeps inside the name token.
+_NAME_END = rb"(?=[\s\x00()<>\[\]{}/%]|$)"
 _RAW_FORBIDDEN = re.compile(
     rb"/(?:JavaScript|JS|Launch|EmbeddedFiles?|EF|FileAttachment|RichMedia|XFA|GoToE)"
     + _NAME_END
@@ -102,6 +104,12 @@ class PdfVerdict:
     @property
     def ok(self) -> bool:
         return self.status == "ok"
+
+
+def _name(value: Any) -> str:
+    """A name as a viewer reads it. NUL is PDF white space, so it ends a name, but pypdf keeps it inside the token
+    and glues the next characters on (`/EF<NUL>5`). The name is cut at the first NUL."""
+    return str(value).split("\x00", 1)[0]
 
 
 class _Unsafe(Exception):
@@ -193,13 +201,23 @@ def _object_numbers(reader: PdfReader) -> list[int]:
 def _walk_all_objects(reader: PdfReader, deadline: float) -> None:
     seen: set[int] = set()
     roots: list[Any] = [reader.trailer]
-    for number in _object_numbers(reader):
-        if time.monotonic() > deadline:
-            raise _Unsafe("too_slow")
-        try:
-            roots.append(IndirectObject(number, 0, reader).get_object())
-        except Exception:  # noqa: BLE001 - one bad object: the file is damaged
-            raise _Unsafe("damaged_object") from None
+    numbers = _object_numbers(reader)
+    # Non-strict pypdf logs a damaged dictionary (a key with no value, a key that is not a name, the same key
+    # twice) and keeps only the entries read so far; the walk would never see the rest, a lenient viewer might.
+    # So every object is read again in strict mode, where such a dictionary raises. Reading is lenient again
+    # afterwards, for the page tree and the pages.
+    reader.resolved_objects.clear()
+    reader.strict = True
+    try:
+        for number in numbers:
+            if time.monotonic() > deadline:
+                raise _Unsafe("too_slow")
+            try:
+                roots.append(IndirectObject(number, 0, reader).get_object())
+            except Exception:  # noqa: BLE001 - one bad object: the file is damaged
+                raise _Unsafe("damaged_object") from None
+    finally:
+        reader.strict = False
     for root in roots:
         _walk(root, 0, seen, deadline)
 
@@ -219,7 +237,7 @@ def _walk(node: Any, depth: int, seen: set[int], deadline: float) -> None:
         except Exception:  # noqa: BLE001
             raise _Unsafe("damaged_object") from None
     if isinstance(node, NameObject):
-        if str(node) in FORBIDDEN_NAMES:
+        if _name(node) in FORBIDDEN_NAMES:
             raise _Unsafe("forbidden_name")
         return
     if isinstance(node, ArrayObject):
@@ -227,12 +245,14 @@ def _walk(node: Any, depth: int, seen: set[int], deadline: float) -> None:
             _walk(item, depth + 1, seen, deadline)
         return
     if isinstance(node, DictionaryObject):  # includes StreamObject
-        if isinstance(node, StreamObject) and node.get("/Type") == "/EmbeddedFile":
-            raise _Unsafe("forbidden_name")
+        is_stream = isinstance(node, StreamObject)
         for key, value in node.items():
-            if str(key) in FORBIDDEN_NAMES:
+            name = _name(key)
+            if name in FORBIDDEN_NAMES:
                 raise _Unsafe("forbidden_name")
-            if str(key) == "/OpenAction":
+            if is_stream and name == "/Type" and _name(value) == "/EmbeddedFile":
+                raise _Unsafe("forbidden_name")
+            if name == "/OpenAction":
                 _check_open_action(value)
             _walk(value, depth + 1, seen, deadline)
 
@@ -242,6 +262,7 @@ def _check_open_action(value: Any) -> None:
     if isinstance(resolved, ArrayObject):
         return  # a plain destination: "open at this page"
     if isinstance(resolved, DictionaryObject):
-        if str(resolved.get("/S", "")) in SAFE_OPEN_ACTIONS:
+        actions = [_name(value) for key, value in resolved.items() if _name(key) == "/S"]
+        if actions and all(action in SAFE_OPEN_ACTIONS for action in actions):
             return
     raise _Unsafe("open_action")

@@ -27,6 +27,20 @@ senders and only PDFs; everything else is recorded and dropped.
    The byte scan for stream bodies and the receipt-hint patterns are linear in the file size
    (a regex that rescans per match can be made to run for hours on a crafted file and cannot be
    interrupted by the time budget).
+   A name ends at any PDF white-space byte (NUL, TAB, LF, FF, CR, SP) or a delimiter. NUL is white space to a
+   viewer but pypdf keeps it inside the name token (and glues the next characters on), so the raw scan ends names
+   at NUL and the object walk cuts names at the first NUL (`/JavaScript<NUL>/JS<NUL>(code)` and `/EF<NUL>5` are
+   refused). `#xx` escapes are decoded first.
+   A file is also refused (`damaged_object`) when pypdf could not parse a whole dictionary and kept only part of it
+   (a key without a value, a key that is not a name, the same key twice), in plain objects and in object streams:
+   the walk would not see the rest, and a lenient viewer might. Non-strict pypdf only logs these, so after opening
+   the file the check clears pypdf's object cache and reads every object again with `strict` on, where they raise
+   (independent of logging configuration and of threads), then goes back to lenient reads for the page tree. A
+   stream without `/Length` or `endstream` is refused too (it was before). A `/Type` or `/S` key with a NUL after it is read
+   as the key (`/S<NUL> /GoTo` is a plain jump).
+   `Authentication-Results` comments are stripped as RFC 5322 comments (nesting, `\(` and `\)`); unbalanced
+   parentheses or quotes in the trusted server's header count as a failed verification. Quoted strings are never
+   read for properties (`header.d`, `smtp.mailfrom`); the first occurrence of a property wins.
 6. Relevance check without a model call; unsure files wait in the held list.
 7. Held files are served as an attachment only (`Content-Disposition: attachment`, `nosniff`, `no-store`; there is no
    `inline` option and no in-browser PDF view); the stored name is a random UUID. The admin judges a held file from page
