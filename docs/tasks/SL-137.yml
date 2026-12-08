@@ -21,4 +21,5 @@ acceptance: [SL-137]
 #  2. Per instrument: instrument, model, institution, serial number, count. Per model: model, units, count.
 #  3. Rows are sorted by count, then name; zero rows are listed; a total row is shown.
 #  4. Tables and charts show the same numbers and follow the filters; the heading follows the status filter.
-#  5. Looked at in the running app at desktop and phone width, light and dark.
+#  5. The count stays on screen at any width; reports with no instrument are said to be left out.
+#  6. Looked at in the running app at desktop and phone width, light and dark.

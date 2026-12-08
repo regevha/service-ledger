@@ -419,11 +419,11 @@ export function AnalyticsScreen() {
               </ChartSection>
 
               <ChartSection title={`${filters.status ? 'Reports' : 'Finalized reports'} per instrument`}>
-                <ReportsPerInstrument rows={data.report_counts_by_instrument ?? []} countLabel={filters.status ? 'Reports' : 'Finalized reports'} />
+                <ReportsPerInstrument rows={data.report_counts_by_instrument ?? []} countLabel={filters.status ? 'Reports' : 'Finalized reports'} matching={data.finalized_report_count ?? 0} />
               </ChartSection>
 
               <ChartSection title={`${filters.status ? 'Reports' : 'Finalized reports'} per instrument model`}>
-                <ReportsPerModel rows={data.report_counts_by_model ?? []} countLabel={filters.status ? 'Reports' : 'Finalized reports'} />
+                <ReportsPerModel rows={data.report_counts_by_model ?? []} countLabel={filters.status ? 'Reports' : 'Finalized reports'} matching={data.finalized_report_count ?? 0} />
               </ChartSection>
 
               <ChartSection title="By place (institute, building, room)">

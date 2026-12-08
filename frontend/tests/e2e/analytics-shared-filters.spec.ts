@@ -92,3 +92,25 @@ test('Analytics shows report counts as tables first, with the bar charts one cli
   await expect(models.getByRole('columnheader', { name: 'Reports', exact: true })).toBeVisible();
   await deleteReports(request, [seeded.reportId]);
 });
+
+test('Analytics report counts stay on screen with long names, and say which reports no row holds', async ({ page }) => {
+  // A long name and serial, and two matching reports with no instrument: neither is in the seeded data.
+  await page.route('**/analytics/fleet**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const first = body.report_counts_by_instrument[0];
+    first.name = 'Spectral analyzer in the shared basement room';
+    first.model = 'SpectralAnalyzerExtendedConfiguration';
+    first.serial_number = 'SN000000000000000000000000';
+    body.finalized_report_count += 2;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/#/analytics');
+  const region = page.getByRole('region', { name: 'Reports per instrument, as a table' });
+  await expect(region).toBeVisible({ timeout: TIMEOUT.ui });
+  for (const width of [1280, 1100, 1024, 900, 768, 621]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => region.evaluate((el) => el.scrollWidth - el.clientWidth), { message: `no sideways scroll at ${width}px` }).toBe(0);
+  }
+  await expect(page.getByText('2 reports have no instrument and are not counted here.')).toHaveCount(2);
+});
