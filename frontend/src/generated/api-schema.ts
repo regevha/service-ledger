@@ -2241,12 +2241,60 @@ export interface components {
             /** Oldest Created At */
             oldest_created_at: string | null;
         };
+        /**
+         * ImportChoices
+         * @description Per item, keyed by natural key. A missing item means reuse.
+         */
+        ImportChoices: {
+            /** Types */
+            types?: {
+                [key: string]: "reuse" | "replace";
+            };
+            /** Manufacturers */
+            manufacturers?: {
+                [key: string]: "reuse" | "replace";
+            };
+            /** Models */
+            models?: {
+                [key: string]: "reuse" | "replace";
+            };
+        };
+        /** ImportItem */
+        ImportItem: {
+            /** Key */
+            key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "new" | "same" | "different" | "blocked";
+            /** Before */
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            /** Incoming */
+            incoming: {
+                [key: string]: unknown;
+            };
+            /** Used By */
+            used_by?: number[];
+        };
+        /** ImportItems */
+        ImportItems: {
+            /** Types */
+            types?: components["schemas"]["ImportItem"][];
+            /** Manufacturers */
+            manufacturers?: components["schemas"]["ImportItem"][];
+            /** Models */
+            models?: components["schemas"]["ImportItem"][];
+        };
         /** ImportPreview */
         ImportPreview: {
             /** Revision */
             revision: string;
             /** Rows */
             rows: components["schemas"]["ImportRow"][];
+            items: components["schemas"]["ImportItems"];
         };
         /** ImportRequest */
         ImportRequest: {
@@ -2255,6 +2303,7 @@ export interface components {
             revision: string;
             /** Selected */
             selected: number[];
+            choices?: components["schemas"]["ImportChoices"];
         };
         /** ImportResult */
         ImportResult: {
@@ -2262,6 +2311,26 @@ export interface components {
             created: number;
             /** Updated */
             updated: number;
+            /**
+             * Types Created
+             * @default 0
+             */
+            types_created: number;
+            /**
+             * Manufacturers Created
+             * @default 0
+             */
+            manufacturers_created: number;
+            /**
+             * Models Created
+             * @default 0
+             */
+            models_created: number;
+            /**
+             * Replaced
+             * @default 0
+             */
+            replaced: number;
         };
         /** ImportRow */
         ImportRow: {
@@ -2274,6 +2343,10 @@ export interface components {
             action: "create" | "update" | "unchanged";
             /** Before Fields */
             before_fields?: components["schemas"]["TemplateFieldIn"][] | null;
+            /** Needs */
+            needs?: components["schemas"]["ItemRef"][];
+            /** Blocked By */
+            blocked_by?: components["schemas"]["ItemRef"][];
         };
         /** InstrumentCreate */
         InstrumentCreate: {
@@ -2591,6 +2664,16 @@ export interface components {
             };
             source: components["schemas"]["ReportSourceOut"] | null;
         };
+        /** ItemRef */
+        ItemRef: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "type" | "manufacturer" | "model";
+            /** Key */
+            key: string;
+        };
         /**
          * ItemSchemaColumn
          * @description One column of an object[] field's row shape. A *list* of these, not a
@@ -2608,6 +2691,13 @@ export interface components {
             /** Name */
             name: string;
             type: components["schemas"]["TemplateFieldType"];
+        };
+        /** MakerDefinition */
+        MakerDefinition: {
+            /** Name */
+            name: string;
+            /** Aliases */
+            aliases?: string[];
         };
         /** ManufacturerCreate */
         ManufacturerCreate: {
@@ -2661,6 +2751,17 @@ export interface components {
             units: components["schemas"]["UnitComparisonOut"][];
             /** Trend Fields */
             trend_fields: components["schemas"]["TrendFieldOut"][];
+        };
+        /** ModelDefinition */
+        ModelDefinition: {
+            /** Name */
+            name: string;
+            /** Instrument Type */
+            instrument_type: string;
+            /** Manufacturer */
+            manufacturer?: string | null;
+            /** Service Interval Months */
+            service_interval_months?: number | null;
         };
         /** ModelFaultCategoryOut */
         ModelFaultCategoryOut: {
@@ -3482,7 +3583,11 @@ export interface components {
             /** Matched */
             matched: boolean;
         };
-        /** TemplateBundle */
+        /**
+         * TemplateBundle
+         * @description Version 2 adds the instrument types, makers and models the templates reference. Version 1 files
+         *     read as version 2 with empty lists.
+         */
         TemplateBundle: {
             /**
              * Format
@@ -3491,9 +3596,15 @@ export interface components {
             format: "service-ledger-report-templates";
             /**
              * Version
-             * @constant
+             * @enum {integer}
              */
-            version: 1;
+            version: 1 | 2;
+            /** Instrument Types */
+            instrument_types?: components["schemas"]["TypeDefinition"][];
+            /** Manufacturers */
+            manufacturers?: components["schemas"]["MakerDefinition"][];
+            /** Models */
+            models?: components["schemas"]["ModelDefinition"][];
             /** Templates */
             templates: components["schemas"]["TemplateDefinition"][];
         };
@@ -3842,6 +3953,13 @@ export interface components {
             value: number | {
                 [key: string]: number;
             };
+        };
+        /** TypeDefinition */
+        TypeDefinition: {
+            /** Key */
+            key: string;
+            /** Display Name */
+            display_name: string;
         };
         /**
          * UnitComparisonOut
