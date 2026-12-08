@@ -15,7 +15,7 @@ files_touched:
   - docs/features/email-intake/ATTACHMENT_SECURITY.md
   - docs/tasks/SL-135.yml
 acceptance: [SL-135]
-# Follow-up (PR #420): dictionaries pypdf cannot parse are refused (damaged_object); /S<NUL> key read as /S.
+# Follow-up (PR #420): dictionaries pypdf cannot parse are refused (damaged_object) by a strict re-read of every object; /S<NUL> key read as /S.
 # Why: SL-134 found three bugs and pinned each as xfail(strict=True).
 #   1 HIGH   pdf_safety: /JavaScript<NUL>/JS<NUL>(code) and /Type /EmbeddedFile<NUL> passed check_pdf.
 #   2 MEDIUM authentication_verdict: a nested comment let sender text start a forged "dmarc=pass" clause.

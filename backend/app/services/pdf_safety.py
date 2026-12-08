@@ -30,7 +30,6 @@ from __future__ import annotations
 import io
 import logging
 import re
-import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -113,37 +112,6 @@ def _name(value: Any) -> str:
     return str(value).split("\x00", 1)[0]
 
 
-class _DictionaryDamage(logging.Handler):
-    """Notes that pypdf gave up on part of a dictionary in this thread.
-
-    In non-strict mode pypdf logs a warning from `pypdf.generic._data_structures` and carries on with the
-    entries read so far (or with the first of two equal keys). The rest of the dictionary is then invisible to
-    the walk, while a lenient viewer may still read it, so the file is refused instead (`damaged_object`)."""
-
-    LOGGER = "pypdf.generic._data_structures"
-
-    def __init__(self) -> None:
-        super().__init__(logging.WARNING)
-        self.thread = threading.get_ident()
-        self.hit = False
-        self._logger = logging.getLogger(self.LOGGER)
-        self._level = self._logger.level
-
-    def emit(self, record: logging.LogRecord) -> None:
-        if record.thread == self.thread:  # a check running in another thread is not ours
-            self.hit = True
-
-    def __enter__(self) -> "_DictionaryDamage":
-        if self._logger.getEffectiveLevel() > logging.WARNING:
-            self._logger.setLevel(logging.WARNING)
-        self._logger.addHandler(self)
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        self._logger.removeHandler(self)
-        self._logger.setLevel(self._level)
-
-
 class _Unsafe(Exception):
     """Internal: carries a fixed detail code."""
 
@@ -173,23 +141,20 @@ def _check(data: bytes, max_bytes: int | None) -> PdfVerdict:
         raise _Unsafe("truncated")
     _raw_scan(data)
 
-    with _DictionaryDamage() as damage:
-        reader = PdfReader(io.BytesIO(data), strict=False)
-        if reader.is_encrypted or "/Encrypt" in reader.trailer:
-            raise _Unsafe("encrypted")
+    reader = PdfReader(io.BytesIO(data), strict=False)
+    if reader.is_encrypted or "/Encrypt" in reader.trailer:
+        raise _Unsafe("encrypted")
 
-        _walk_all_objects(reader, deadline)
+    _walk_all_objects(reader, deadline)
 
-        pages = len(reader.pages)
-        if pages < 1:
-            raise _Unsafe("no_pages")
-        if pages > MAX_PAGES:
-            raise _Unsafe("too_many_pages")
-        first = reader.pages[0]
-        if not isinstance(first, DictionaryObject):
-            raise _Unsafe("unreadable_page")
-    if damage.hit:
-        raise _Unsafe("damaged_object")
+    pages = len(reader.pages)
+    if pages < 1:
+        raise _Unsafe("no_pages")
+    if pages > MAX_PAGES:
+        raise _Unsafe("too_many_pages")
+    first = reader.pages[0]
+    if not isinstance(first, DictionaryObject):
+        raise _Unsafe("unreadable_page")
     return PdfVerdict("ok", pages, None)
 
 
@@ -236,13 +201,23 @@ def _object_numbers(reader: PdfReader) -> list[int]:
 def _walk_all_objects(reader: PdfReader, deadline: float) -> None:
     seen: set[int] = set()
     roots: list[Any] = [reader.trailer]
-    for number in _object_numbers(reader):
-        if time.monotonic() > deadline:
-            raise _Unsafe("too_slow")
-        try:
-            roots.append(IndirectObject(number, 0, reader).get_object())
-        except Exception:  # noqa: BLE001 - one bad object: the file is damaged
-            raise _Unsafe("damaged_object") from None
+    numbers = _object_numbers(reader)
+    # Non-strict pypdf logs a damaged dictionary (a key with no value, a key that is not a name, the same key
+    # twice) and keeps only the entries read so far; the walk would never see the rest, a lenient viewer might.
+    # So every object is read again in strict mode, where such a dictionary raises. Reading is lenient again
+    # afterwards, for the page tree and the pages.
+    reader.resolved_objects.clear()
+    reader.strict = True
+    try:
+        for number in numbers:
+            if time.monotonic() > deadline:
+                raise _Unsafe("too_slow")
+            try:
+                roots.append(IndirectObject(number, 0, reader).get_object())
+            except Exception:  # noqa: BLE001 - one bad object: the file is damaged
+                raise _Unsafe("damaged_object") from None
+    finally:
+        reader.strict = False
     for root in roots:
         _walk(root, 0, seen, deadline)
 

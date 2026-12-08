@@ -247,7 +247,9 @@ def test_nul_terminated_names_inside_an_object_stream_are_refused_by_the_walk(bo
 ])
 def test_a_nul_glued_to_the_next_token_is_cut_at_the_first_nul_in_the_walk(body):
     data = raw.with_object_stream({4: body}, page_extra=b'/AA 4 0 R')
-    assert verdict(data) == (UNSAFE, 'forbidden_name')
+    status, detail = verdict(data)
+    # a NUL glued to a number leaves a dictionary pypdf calls damaged (`/EF<NUL>5 0 R` reads as key, 0, then "R")
+    assert status == UNSAFE and detail in ('forbidden_name', 'damaged_object')
     assert verdict(raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: body})) == (UNSAFE, 'forbidden_name')
 
 
@@ -276,26 +278,45 @@ def test_a_damaged_object_is_refused_even_when_nothing_else_is_wrong():
     assert verdict(data) == (UNSAFE, 'damaged_object')
 
 
-def test_the_damage_note_is_per_thread_and_leaves_pypdf_logging_alone():
+@pytest.mark.parametrize('disable', ['logger.disabled', 'logging.disable', 'level'])
+def test_logging_configuration_cannot_change_the_verdict_on_a_damaged_dictionary(monkeypatch, disable):
     import logging
     logger = logging.getLogger('pypdf.generic._data_structures')
-    handlers, level = list(logger.handlers), logger.level
-    assert check_pdf(raw.plain_pdf()).ok
-    assert (list(logger.handlers), logger.level) == (handlers, level)
-    other = logging.LogRecord('pypdf.generic._data_structures', logging.WARNING, __file__, 1, 'x', None, None)
-    other.thread = -1
-    with pdf_safety._DictionaryDamage() as damage:
-        damage.handle(other)
-    assert not damage.hit  # a warning from another thread does not refuse this file
+    if disable == 'logger.disabled':
+        monkeypatch.setattr(logger, 'disabled', True)
+    elif disable == 'level':
+        monkeypatch.setattr(logger, 'level', logging.CRITICAL)
+    else:
+        logging.disable(logging.CRITICAL)
+    try:
+        for body in (b'<< /K 1 /Broken >>', b'<< /Type /Plain /Type /Other >>', b'<< 1 2 /K 1 >>'):
+            data = raw.plain_pdf(more={4: body}, catalog_extra=b'/Extra 4 0 R')
+            assert verdict(data) == (UNSAFE, 'damaged_object')
+            inside = raw.with_object_stream({4: body}, catalog_extra=b'/Extra 4 0 R')
+            assert verdict(inside) == (UNSAFE, 'damaged_object')
+        assert check_pdf(raw.plain_pdf()).ok
+    finally:
+        logging.disable(logging.NOTSET)
 
 
-def test_a_logger_level_above_warning_does_not_hide_the_damage(monkeypatch):
-    import logging
-    logger = logging.getLogger('pypdf.generic._data_structures')
-    monkeypatch.setattr(logger, 'level', logging.CRITICAL)
-    data = raw.plain_pdf(more={4: b'<< /K 1 /Broken >>'}, catalog_extra=b'/Extra 4 0 R')
-    assert verdict(data) == (UNSAFE, 'damaged_object')
-    assert logger.level == logging.CRITICAL  # put back afterwards
+def test_check_pdf_gives_the_right_verdicts_when_run_in_two_threads_at_once():
+    from concurrent.futures import ThreadPoolExecutor
+    good = raw.plain_pdf()
+    good_objstm = raw.with_object_stream({4: b'<< /K 1 >>'})
+    bad = raw.with_object_stream({4: b'<< /K 1 /Broken >>'}, catalog_extra=b'/Extra 4 0 R')
+    script = raw.plain_pdf(page_extra=b'/AA 4 0 R', more={4: b'<< /S /JavaScript /JS (x) >>'})
+    cases = [(good, 'ok'), (bad, 'unsafe_pdf'), (good_objstm, 'ok'), (script, 'unsafe_pdf')] * 40
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda case: (check_pdf(case[0], max_bytes=10 ** 6).status, case[1]), cases))
+    assert all(got == want for got, want in results)
+
+
+def test_a_stream_without_length_or_without_endstream_stays_refused_under_strict_reading():
+    """Both were already refused before the strict re-read (the object loop raises); pinned so that stays true."""
+    no_length = raw.plain_pdf(more={4: b'<< >>\nstream\nabc\nendstream'}, catalog_extra=b'/Extra 4 0 R')
+    no_end = raw.plain_pdf(more={4: b'<< /Length 3 >>\nstream\nabc\n'}, catalog_extra=b'/Extra 4 0 R')
+    assert verdict(no_length) == (UNSAFE, 'damaged_object')
+    assert verdict(no_end) == (UNSAFE, 'damaged_object')
 
 
 def test_a_type_that_is_a_reference_to_the_embedded_file_name_is_refused():
@@ -311,7 +332,7 @@ def test_an_open_action_with_a_nul_after_the_subtype_key_is_read_as_the_key():
     uri = verdict(raw.with_object_stream({4: b'<< /S\x00 /URI /URI (x) >>'}, catalog_extra=OPEN + b'4 0 R'))
     assert uri == (UNSAFE, 'open_action')
     both = verdict(raw.with_object_stream({4: b'<< /S /GoTo /S\x00 /URI >>'}, catalog_extra=OPEN + b'4 0 R'))
-    assert both[0] == UNSAFE
+    assert both == (UNSAFE, 'open_action')
 
 
 def test_a_nul_in_an_open_action_subtype_is_read_as_the_name_before_it():

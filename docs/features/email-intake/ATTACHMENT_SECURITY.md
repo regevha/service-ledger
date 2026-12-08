@@ -33,7 +33,10 @@ senders and only PDFs; everything else is recorded and dropped.
    refused). `#xx` escapes are decoded first.
    A file is also refused (`damaged_object`) when pypdf could not parse a whole dictionary and kept only part of it
    (a key without a value, a key that is not a name, the same key twice), in plain objects and in object streams:
-   the walk would not see the rest, and a lenient viewer might. A `/Type` or `/S` key with a NUL after it is read
+   the walk would not see the rest, and a lenient viewer might. Non-strict pypdf only logs these, so after opening
+   the file the check clears pypdf's object cache and reads every object again with `strict` on, where they raise
+   (independent of logging configuration and of threads), then goes back to lenient reads for the page tree. A
+   stream without `/Length` or `endstream` is refused too (it was before). A `/Type` or `/S` key with a NUL after it is read
    as the key (`/S<NUL> /GoTo` is a plain jump).
    `Authentication-Results` comments are stripped as RFC 5322 comments (nesting, `\(` and `\)`); unbalanced
    parentheses or quotes in the trusted server's header count as a failed verification. Quoted strings are never
