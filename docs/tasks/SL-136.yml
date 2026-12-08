@@ -1,0 +1,60 @@
+id: SL-136
+title: "On-demand worker is the Azure default; warn when an always-on worker runs too long"
+owner: backend-dev          # backend, deploy scripts and docs, and the small Admin notice (same branch)
+branch: SL-136-on-demand-default
+wave: R1
+depends_on: [SL-111]
+migration: false
+files_touched:
+  - deploy/azure/deploy.sh                          # WORKER_MODE defaults to job; app prints a cost note; optional ALERT_EMAIL step
+  - deploy/azure/README.md                          # default, fallback, alert commands, budget backstop, moving an environment
+  - backend/app/config.py                           # always_on_worker_warn_hours + validator
+  - backend/app/services/worker_uptime.py           # new: the worker's start/beat file and the uptime reading
+  - backend/app/routers/worker_status.py            # new: GET /admin/worker-status
+  - backend/app/main.py                             # include the router
+  - backend/app/worker.py                           # run_forever records start and a once-a-minute beat
+  - backend/.env.example
+  - backend/README.md
+  - .gitignore                                      # backend/storage/worker-state/
+  - backend/tests/test_worker_uptime.py             # new
+  - backend/tests/test_deploy_worker_mode.py        # new: deploy.sh against a stand-in az
+  - frontend/src/api/workerStatus.ts                # new
+  - frontend/src/api/index.ts
+  - frontend/src/components/AdminScreen.tsx
+  - frontend/src/workerStatus.test.ts               # new
+  - frontend/src/generated/api-schema.ts            # regenerated with npm run codegen, not hand edited
+  - docs/tasks/SL-136.yml
+acceptance: [SL-136]
+# Source: project doc claude/task-on-demand-default-and-always-on-warning.md (decisions by Regev, 2026-12-07/08).
+#
+# Decisions (final): on-demand (WORKER_MODE=job) is the default in deploy.sh; WORKER_MODE=app stays as a
+# labelled fallback; the Admin screen warns after ALWAYS_ON_WORKER_WARN_HOURS (default 24) of always-on
+# uptime; an Azure Monitor alert is the reliable layer.
+#
+# Design (B1), smallest that works, NO migration:
+#   - extraction_jobs.heartbeat_at (#280) is per job and only set while a job runs, so it cannot say how long
+#     the worker process has been up, and a worker with no job leaves no trace there. Not used.
+#   - run_forever (the always-on loop only; run_once, the on-demand run, never writes it) writes
+#     <attachments folder>/../worker-state/always-on.json {started_at, beat_at}, and a daemon thread refreshes
+#     beat_at every 60 s. On Azure that is /data/worker-state, on the Azure Files share both apps mount (the
+#     debug log already lives next to the attachments folder the same way).
+#   - GET /admin/worker-status: mode (always_on when WORKER_TRIGGER=none, otherwise on_demand), the uptime in
+#     hours (null in on-demand mode or when the beat is older than 5 minutes), the threshold, warning.
+#   - AdminScreen shows the red banner above the section body; a failed status call shows nothing.
+# Limits: process uptime, not billing time (a restart or new revision resets it); needs the API and the worker
+# to share the folder; reports nothing while the API is down or nobody opens Admin; a worker whose beat stops
+# looks "gone". The Azure Monitor alert (B2) has none of these limits.
+#
+# B2: documented az command block in deploy/azure/README.md (action group + metric alert min Replicas > 0 over
+# 24 h on the worker app) and an optional deploy.sh step guarded by ALERT_EMAIL (default off, app mode only).
+# The address is passed at run time, never stored. Cost Management budget is an optional backstop (data lags).
+#
+# Acceptance:
+#   AC-1  deploy.sh with no WORKER_MODE creates job-worker and job-sweep, not worker-<name>; WORKER_MODE=app
+#         creates the app and prints a cost note (tests/test_deploy_worker_mode.py, stand-in az).
+#   AC-2  Uptime above the threshold: GET /admin/worker-status has warning=true and the Admin screen shows the
+#         red notice; below, exactly at, or in on-demand mode: no notice (patched clock in test_worker_uptime.py,
+#         frontend/src/workerStatus.test.ts, real-app look at desktop and phone width, light and dark).
+#   AC-3  Docs agree: deploy/azure/README.md, deploy.sh header, backend/README.md, backend/.env.example.
+#   AC-4  NOT verified until run on Azure: the alert emails, the `Replicas` metric and 24 h window behave as
+#         assumed, the in-place move of an existing always-on environment, the poller starting the worker job.

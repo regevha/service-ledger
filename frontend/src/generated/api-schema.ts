@@ -1586,6 +1586,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/worker-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Worker Status */
+        get: operations["get_worker_status_admin_worker_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -3885,6 +3902,20 @@ export interface components {
             h: number;
             /** Line */
             line: number;
+        };
+        /** WorkerStatus */
+        WorkerStatus: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "always_on" | "on_demand";
+            /** Always On Uptime Hours */
+            always_on_uptime_hours: number | null;
+            /** Warn After Hours */
+            warn_after_hours: number;
+            /** Warning */
+            warning: boolean;
         };
     };
     responses: never;
@@ -6892,6 +6923,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_worker_status_admin_worker_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerStatus"];
                 };
             };
         };

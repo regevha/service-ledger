@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { countReports, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
+import { alwaysOnWarningHours, countReports, getWorkerStatus, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { useTheme } from '../theme';
 import { DateInput } from './DateInput';
@@ -26,6 +26,12 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
     const files = await listHeldFiles();
     if (!isCancelled()) setHeldCount(files.length);
   }, [], '');
+  const [alwaysOnHours, setAlwaysOnHours] = useState<number | null>(null);
+  useAsyncEffect(async (isCancelled) => {
+    // A failed status call just means no notice: the Azure Monitor alert is the safety net, not this screen.
+    const hours = alwaysOnWarningHours(await getWorkerStatus().catch(() => null));
+    if (!isCancelled()) setAlwaysOnHours(hours);
+  }, [], '');
   const current: Section = section === 'email' || section.startsWith('email/') ? 'email' : SECTIONS.find((s) => s === section) ?? 'export';
   return (
     <div className="admin-screen" data-testid="admin-screen">
@@ -50,6 +56,11 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
         </button>
       </nav>
       <div className="admin-body">
+        {alwaysOnHours !== null && (
+          <div className="banner banner-crit" role="alert" data-testid="always-on-worker-notice">
+            The always-on worker has been running for {alwaysOnHours} {alwaysOnHours === 1 ? 'hour' : 'hours'}. It bills continuously. Switch to the on-demand worker (<code>WORKER_MODE=job</code>) unless this is intended.
+          </div>
+        )}
         {current === 'email' ? (
           <EmailIntakeScreen section={section} onHeldCount={setHeldCount} />
         ) : current === 'aliases' ? (

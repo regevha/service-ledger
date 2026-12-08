@@ -4,7 +4,8 @@
 #   Azure Database for PostgreSQL (Flexible Server), a storage account with an
 #   Azure Files share for attachments, a container registry, a Container Apps
 #   environment, a one-off migration job (run and awaited before the apps are created), a one-off seed job (the
-#   demo instruments and templates, run once, also before the apps), the API app and the worker app. The apps
+#   demo instruments and templates, run once, also before the apps), the API app and the worker (on-demand jobs by
+#   default; WORKER_MODE=app makes it an always-on app). The apps
 #   never seed on startup (SEED_ON_STARTUP=false), so what a person deletes or edits stays that way.
 #
 # The image (backend/Dockerfile) carries the API, the worker code and the built
@@ -24,12 +25,19 @@
 #   IMAGE_TAG=latest
 #   BUILD_IMAGE=1                  build the frontend (npm) and then the image in
 #                                  the registry from backend/Dockerfile
-#   WORKER_MODE=app|job            app (default): the worker is an always-on app that polls
-#                                  the job table. job: no always-on worker; the API starts a
-#                                  Container Apps job (python -m app.worker --once) each time
-#                                  a job is queued, and a scheduled job every 15 minutes picks
-#                                  up anything a failed start left behind. Billed only while it
-#                                  runs. Not yet run against real Azure.
+#   WORKER_MODE=job|app            job (default): the on-demand worker. No always-on worker; the
+#                                  API starts a Container Apps job (python -m app.worker --once)
+#                                  each time a job is queued, and a scheduled job every 15 minutes
+#                                  picks up anything a failed start left behind. Billed only while
+#                                  it runs. app: the fallback, an always-on worker app that polls
+#                                  the job table. It bills around the clock (a notice is printed,
+#                                  and the Admin screen warns after ALWAYS_ON_WORKER_WARN_HOURS).
+#                                  Email intake needs the poller to start the worker job; see
+#                                  deploy/azure/README.md.
+#   ALERT_EMAIL=<address>          WORKER_MODE=app only: also create the Azure Monitor alert that
+#                                  emails this address when the worker app has run for 24 hours
+#                                  (off by default; the address is never stored in the repo; see
+#                                  deploy/azure/README.md, "Alert on an always-on worker").
 set -euo pipefail
 
 NAME="${1:?usage: deploy.sh <name>   (lowercase letters, digits, hyphens; 3-14 chars)}"
@@ -37,8 +45,12 @@ NAME="${1:?usage: deploy.sh <name>   (lowercase letters, digits, hyphens; 3-14 c
 
 LOCATION="${LOCATION:-westeurope}"
 INGRESS="${INGRESS:-internal}"
-WORKER_MODE="${WORKER_MODE:-app}"
-[[ "$WORKER_MODE" == "app" || "$WORKER_MODE" == "job" ]] || { echo "WORKER_MODE must be app or job" >&2; exit 1; }
+WORKER_MODE="${WORKER_MODE:-job}"
+[[ "$WORKER_MODE" == "app" || "$WORKER_MODE" == "job" ]] || { echo "WORKER_MODE must be job (the default, on-demand) or app (always on)" >&2; exit 1; }
+if [[ "$WORKER_MODE" == "app" ]]; then
+  echo "NOTE: WORKER_MODE=app is the always-on fallback. The worker bills continuously. WORKER_MODE=job (the default) bills only while it runs." >&2
+fi
+
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 RG="rg-$NAME"
 SUB_SHORT="$(az account show --query id -o tsv | tr -d '-' | cut -c1-6)"
@@ -354,6 +366,20 @@ if [[ "$WORKER_MODE" == "job" ]]; then
 else
   write_app_yaml "$TMP/worker.yaml" "worker" '["python","-m","app.worker"]' "activeRevisionsMode: Single" ""
   az containerapp create -g "$RG" -n "worker-$NAME" --yaml "$TMP/worker.yaml" -o none
+  if [[ -n "${ALERT_EMAIL:-}" ]]; then
+    echo "== Alert: email $ALERT_EMAIL when the always-on worker has run for 24 hours"
+    # Same commands as deploy/azure/README.md, "Alert on an always-on worker". Needs Owner or Contributor on the
+    # resource group. The address goes to Azure only; it is not written to any file.
+    az monitor action-group create -g "$RG" -n "ag-$NAME-worker" --short-name slworker \
+      --action email worker-owner "$ALERT_EMAIL" -o none
+    az monitor metrics alert create -g "$RG" -n "alert-$NAME-worker-always-on" \
+      --description "The always-on worker app has had at least one replica for 24 hours. It bills continuously." \
+      --scopes "$(az containerapp show -g "$RG" -n "worker-$NAME" --query id -o tsv)" \
+      --condition "min Replicas > 0" --window-size 24h --evaluation-frequency 1h --severity 2 \
+      --action "ag-$NAME-worker" -o none
+  else
+    echo "   (no ALERT_EMAIL: no Azure Monitor alert was created; see deploy/azure/README.md, 'Alert on an always-on worker')"
+  fi
 fi
 
 cat <<DONE
@@ -363,6 +389,7 @@ Done. Resource group: $RG
   Storage:   $STORAGE / share $SHARE (mounted at /data in the API and the worker)
   Registry:  $ACR_SERVER
   Live Claude: $LIVE
+Worker:    $( [[ "$WORKER_MODE" == "job" ]] && echo "on demand (jobs; billed only while they run)" || echo "ALWAYS ON (worker-$NAME bills continuously; WORKER_MODE=job is the cheaper default)" )
 Next:
   1. Make sure the image exists: $IMAGE
   2. (The migration already ran; run it again after a new release with:
