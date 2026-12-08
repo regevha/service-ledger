@@ -666,3 +666,14 @@ button.fleet-row:hover {
   border-radius: 2px;
   padding: 0 1px;
 }
+.template-import-dialog .template-dependencies ul {
+  padding-left: 18px;
+}
+.template-dependency-state {
+  font-size: 0.85em;
+  color: var(--text-muted, var(--text));
+}
+.template-dependency-state.blocked {
+  color: var(--crit);
+  font-weight: 600;
+}

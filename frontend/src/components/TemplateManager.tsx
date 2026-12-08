@@ -8,7 +8,21 @@ import { TemplateCompareScreen } from './TemplateCompare';
 import { REPORT_TYPE_LABEL } from '../labels';
 import type { TemplateRequest } from '../templateRequest';
 import { TemplateFormScreen } from './template/TemplateFormScreen';
-import { exportTemplateFile, TemplateImportDialog } from './TemplateTransfer';
+import { exportTemplateFile, TemplateImportDialog, type ImportResult } from './TemplateTransfer';
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+function importSummary(result: ImportResult) {
+  const templates = `Added ${result.created} and updated ${result.updated} template(s).`;
+  const added = ([
+    [result.types_created, 'instrument type'], [result.manufacturers_created, 'maker'], [result.models_created, 'model'],
+  ] as const).flatMap(([n, noun]) => (n ? [count(n, noun)] : []));
+  const parts = [
+    ...(added.length ? [`added ${added.length > 1 ? `${added.slice(0, -1).join(', ')} and ${added.at(-1)}` : added[0]}`] : []),
+    ...(result.replaced ? [`replaced ${count(result.replaced, 'item')}`] : []),
+  ];
+  return parts.length ? `${templates} Also ${parts.join('; ')}.` : templates;
+}
 
 /**
  * The Templates tab: CRUD for report_templates rows, replacing "edit
@@ -218,9 +232,9 @@ export function TemplateManagerScreen({
         <TemplateImportDialog
           typeNames={typeNames}
           onClose={() => setImportOpen(false)}
-          onImported={({ created, updated }) => {
+          onImported={(result) => {
             setImportOpen(false);
-            setTransferResult(`Added ${created} and updated ${updated} template(s).`);
+            setTransferResult(importSummary(result));
             reload();
           }}
         />

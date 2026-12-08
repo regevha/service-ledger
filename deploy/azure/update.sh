@@ -74,7 +74,7 @@ echo "   migration succeeded"
 
 echo "== Rolling the API and the worker to the new image"
 # SEED_ON_STARTUP=false is set in the same update as the image, so the new revision never seeds: a template or
-# instrument deleted in the app must not come back, and an edited template must not be overwritten. (Environments
+# instrument deleted in the app must not come back (seeding is insert-only, so edits are safe either way). (Environments
 # created before this setting existed get it here; --set-env-vars keeps every other variable.) This is
 # configuration; nothing is seeded by this script. deploy.sh seeded once, at the first deploy.
 az containerapp update -g "$RG" -n "api-$NAME" --image "$IMAGE" --set-env-vars SEED_ON_STARTUP=false -o none
