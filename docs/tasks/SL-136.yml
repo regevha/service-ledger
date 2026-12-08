@@ -10,6 +10,7 @@ files_touched:
   - deploy/azure/README.md                          # default, fallback, alert commands, budget backstop, moving an environment
   - backend/app/config.py                           # always_on_worker_warn_hours + validator
   - backend/app/services/worker_uptime.py           # new: the worker's start/beat file and the uptime reading
+  - backend/tests/test_race_conditions.py           # run_forever test stubs the new uptime start/beat so it writes no file
   - backend/app/routers/worker_status.py            # new: GET /admin/worker-status
   - backend/app/main.py                             # include the router
   - backend/app/worker.py                           # run_forever records start and a once-a-minute beat
