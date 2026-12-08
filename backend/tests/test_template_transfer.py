@@ -24,7 +24,7 @@ def test_template_export_and_import_preserve_identity(client):
     selected_export = client.post(f"{url}/transfer/export", json={"ids": [original["id"]]})
     assert selected_export.status_code == 200
     exported = selected_export.json()
-    assert exported["version"] == 1
+    assert exported["version"] == 2
     assert len(exported["templates"]) == 1
     assert "id" not in exported["templates"][0]
     assert len(client.post(f"{url}/transfer/export", json={}).json()["templates"]) == count + 2
@@ -38,7 +38,7 @@ def test_template_export_and_import_preserve_identity(client):
     result = client.post(f"{url}/transfer/import", json={
         "bundle": incoming, "revision": preview["revision"], "selected": [0, 1, 2]
     })
-    assert result.json() == {"created": 1, "updated": 1}
+    assert (result.json()["created"], result.json()["updated"]) == (1, 1)
     updated = client.get(f"{url}/{original['id']}").json()
     assert updated["field_schema"]["fields"][0]["name"] == "Updated voltage"
     assert client.get(f"{url}/{other['id']}").json() == other
@@ -51,7 +51,7 @@ def test_import_rejects_bad_versions_duplicate_keys_and_unknown_types(client):
     url = "/report-templates/transfer/preview"
     before = client.get("/report-templates/all").json()
     item = definition(None)
-    assert client.post(url, json={**bundle(item), "version": 2}).status_code == 422
+    assert client.post(url, json={**bundle(item), "version": 3}).status_code == 422
     assert client.post(url, json=bundle(item, item)).status_code == 422
     assert client.post(url, json=bundle({**item, "instrument_type": "unknown-synthetic-type"})).status_code == 422
     assert client.get("/report-templates/all").json() == before
@@ -66,9 +66,8 @@ def test_import_can_skip_existing_updates_and_rejects_invalid_selection(client):
     payload = {"bundle": incoming, "revision": preview["revision"]}
     assert client.post(f"{url}/transfer/import", json={**payload, "selected": [0, 9]}).status_code == 422
     assert len(client.get(f"{url}/all").json()) == count + 1
-    assert client.post(f"{url}/transfer/import", json={**payload, "selected": [1]}).json() == {
-        "created": 1, "updated": 0,
-    }
+    result = client.post(f"{url}/transfer/import", json={**payload, "selected": [1]}).json()
+    assert (result["created"], result["updated"]) == (1, 0)
     assert client.get(f"{url}/{existing['id']}").json() == existing
 
 
@@ -84,13 +83,13 @@ def test_import_update_keeps_existing_report_snapshot_and_new_reports_get_new_fi
             json={"bundle": payload, "revision": data["revision"], "selected": [0]},
         )
         assert result.status_code == 200, result.text
-        return data["rows"][0]["action"], result.json()
+        return data["rows"][0]["action"], result.json()["created"], result.json()["updated"]
 
     instruments = client.get("/instruments").json()
     instrument = next(i for i in instruments if i["instrument_type"] == DEFAULT_INSTRUMENT_TYPE_KEY)
     brand = "Synthetic transfer history"
     initial = definition(brand)
-    assert import_bundle(bundle(initial)) == ("create", {"created": 1, "updated": 0})
+    assert import_bundle(bundle(initial)) == ("create", 1, 0)
     template = next(t for t in client.get(f"{url}/all").json() if t["model"] == brand)
 
     def create_report():
@@ -109,7 +108,7 @@ def test_import_update_keeps_existing_report_snapshot_and_new_reports_get_new_fi
     assert fields.status_code == 200, fields.text
 
     changed = {**initial, "fields": [{"name": "Voltage", "type": "text"}, {"name": "Notes", "type": "text"}]}
-    assert import_bundle(bundle(changed)) == ("update", {"created": 0, "updated": 1})
+    assert import_bundle(bundle(changed)) == ("update", 0, 1)
     new_id = create_report()
 
     old = client.get(f"/reports/{old_id}").json()

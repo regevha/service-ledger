@@ -14,7 +14,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.models import DEFAULT_INSTRUMENT_TYPE_KEY, Report, ReportTemplate, ReportType
+from app.models import DEFAULT_INSTRUMENT_TYPE_KEY, ReportTemplate, ReportType
 
 # Checked against four real BD Care EU Work Order Service Reports — two
 # LSRFortessa repairs, a FACSAria III repair, and a FACSDiscover S8 repair —
@@ -253,20 +253,13 @@ TEMPLATE_ROWS: list[tuple[ReportType, str | None, list[dict]]] = [
 ]
 
 
-def seed(db: Session, *, prune_obsolete: bool = True) -> list[ReportTemplate]:
-    """Upserts every row in TEMPLATE_ROWS, then removes any report_templates
-    row for a report_type covered here that isn't in the current desired set
-    — e.g. the three old per-model preventive_maintenance rows a v0.12
-    redesign left behind. reports.template_id -> report_templates.id has no
-    ondelete (models.py), so it defaults to RESTRICT, and
-    ReportTemplate.reports is passive_deletes=True — the DB itself would
-    reject deleting a stale row some existing Report still points at, so
-    such a row is left in place (and its report keeps its template_id
-    exactly as before) rather than crashing the whole seed run over it; this
-    is a dev/eval-scale convenience (§1), not a migration tool."""
-    desired = {(rt, model) for rt, model, _ in TEMPLATE_ROWS}
-    covered_report_types = {rt for rt, _, _ in TEMPLATE_ROWS}
-
+def seed(db: Session, *, prune_obsolete: bool = False) -> list[ReportTemplate]:
+    """Inserts every row in TEMPLATE_ROWS that is missing and returns the rows for
+    TEMPLATE_ROWS (inserted or already there). Insert-only: a row that exists is
+    never overwritten and no row is ever deleted, so a template someone edited or
+    imported (see services/template_transfer.py) survives SEED_ON_STARTUP. A change
+    to a field list here reaches a new database only; an existing one is edited in the
+    app or imported. `prune_obsolete` is kept for old callers and does nothing."""
     created = []
     for report_type, model, fields in TEMPLATE_ROWS:
         existing = (
@@ -279,7 +272,6 @@ def seed(db: Session, *, prune_obsolete: bool = True) -> list[ReportTemplate]:
             .one_or_none()
         )
         if existing:
-            existing.field_schema = {"fields": fields}
             created.append(existing)
             continue
         row = ReportTemplate(
@@ -290,47 +282,16 @@ def seed(db: Session, *, prune_obsolete: bool = True) -> list[ReportTemplate]:
         )
         db.add(row)
         created.append(row)
-    db.flush()
-
-    if not prune_obsolete:
-        db.commit()
-        for row in created:
-            db.refresh(row)
-        return created
-
-    stale_candidates = [
-        row
-        for row in db.query(ReportTemplate)
-        .filter(ReportTemplate.instrument_type == DEFAULT_INSTRUMENT_TYPE_KEY, ReportTemplate.report_type.in_(covered_report_types))
-        .all()
-        if (row.report_type, row.model) not in desired
-    ]
-    # A stale row some existing Report still points at can't actually be
-    # deleted (see this function's docstring) — skip it instead of letting
-    # db.commit() below crash the whole seed run with an unhandled
-    # IntegrityError. Previously seen in practice: a leftover per-model row
-    # with a finalized report attached to it.
-    referenced_template_ids = {tid for (tid,) in db.query(Report.template_id).filter(Report.template_id.isnot(None)).all()}
-    stale = [row for row in stale_candidates if row.id not in referenced_template_ids]
-    skipped = [row for row in stale_candidates if row.id in referenced_template_ids]
-    for row in stale:
-        db.delete(row)
-
     db.commit()
     for row in created:
         db.refresh(row)
-    if skipped:
-        print(
-            f"Left {len(skipped)} stale report_templates row(s) in place — still referenced by an existing report: "
-            + ", ".join(f"{row.report_type.value}/{row.model or '(any)'}" for row in skipped)
-        )
     return created
 
 
 if __name__ == "__main__":
     with SessionLocal() as session:
         rows = seed(session)
-        print(f"Seeded/updated {len(rows)} report_templates rows:")
+        print(f"Seeded {len(rows)} report_templates rows:")
         for row in rows:
             print(f"  - {row.report_type.value:26s} model={row.model or '(any)'}")
         # Field aliases are part of the same first-run setup (idempotent).

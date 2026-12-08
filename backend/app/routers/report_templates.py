@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -128,19 +129,40 @@ def list_sample_scans(
 
 
 
-@router.post("/report-templates/transfer/export", response_model=transfer.TemplateBundle)
+class CappedBodyRoute(APIRoute):
+    """Refuses a body that declares more than the 5 MB the dialog allows, before FastAPI reads it."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def capped(request: Request):
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > transfer.MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="The template file is too large. The limit is 5 MB.")
+            return await handler(request)
+
+        return capped
+
+
+transfer_router = APIRouter(route_class=CappedBodyRoute)
+
+
+@transfer_router.post("/report-templates/transfer/export", response_model=transfer.TemplateBundle)
 def export_template_bundle(payload: transfer.ExportRequest, db: Session = Depends(get_db)):
     return transfer.export_bundle(db, payload)
 
 
-@router.post("/report-templates/transfer/preview", response_model=transfer.ImportPreview)
+@transfer_router.post("/report-templates/transfer/preview", response_model=transfer.ImportPreview)
 def preview_template_bundle(payload: transfer.TemplateBundle, db: Session = Depends(get_db)):
     return transfer.preview_import(db, payload)
 
 
-@router.post("/report-templates/transfer/import", response_model=transfer.ImportResult)
+@transfer_router.post("/report-templates/transfer/import", response_model=transfer.ImportResult)
 def import_template_bundle(payload: transfer.ImportRequest, db: Session = Depends(get_db)):
     return transfer.apply_import(db, payload)
+
+
+router.include_router(transfer_router)
 
 
 @router.get("/report-templates/{template_id}", response_model=schemas.ReportTemplateOut)

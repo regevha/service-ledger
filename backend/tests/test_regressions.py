@@ -238,7 +238,7 @@ def test_deleting_a_referenced_template_is_refused_by_the_database_not_nulled(se
         assert fresh.get(models.Report, report.id).template_id == template.id
 
 
-def test_seed_templates_skips_a_stale_row_that_a_report_still_uses(seeded, capsys):
+def test_seed_templates_never_deletes_a_row_a_report_uses(seeded):
     db = seeded
     stale = models.ReportTemplate(
         instrument_type="flow_cytometer",
@@ -251,10 +251,9 @@ def test_seed_templates_skips_a_stale_row_that_a_report_still_uses(seeded, capsy
     db.add(models.Report(template_id=stale.id, status=models.ReportStatus.finalized))
     db.commit()
 
-    seed_templates.seed(db)  # used to crash with IntegrityError
+    seed_templates.seed(db)  # insert-only: used to crash with IntegrityError when it pruned
 
     assert db.get(models.ReportTemplate, stale.id) is not None
-    assert "LeftoverModel" in capsys.readouterr().out
 
 
 # ---------- analytics, PDF, ordering ----------
