@@ -204,29 +204,30 @@ def _apply(db: Session, request: ImportRequest) -> ImportResult:
             )
         needed.update((ref.kind, ref.key) for ref in row.needs)
     items.check_choices(plan, request.choices, needed)
-    result = ImportResult(created=0, updated=0)
-    counts = items.apply_items(db, plan, request.choices, needed)
-    result.types_created = counts["types_created"]
-    result.manufacturers_created = counts["manufacturers_created"]
-    result.models_created = counts["models_created"]
-    result.replaced = counts["replaced"]
-    for index in sorted(selected):
-        info = preview.rows[index]
-        template = request.bundle.templates[index]
-        if info.action == "unchanged":
-            continue
-        if info.action == "update":
-            existing[_key(template)].field_schema = _fields(template)
-            result.updated += 1
-        else:
-            db.add(models.ReportTemplate(
-                instrument_type=template.instrument_type,
-                report_type=template.report_type,
-                model=template.model,
-                field_schema=_fields(template),
-            ))
-            result.created += 1
+    # The flushes inside can hit a creation race too, not only the commit.
     try:
+        result = ImportResult(created=0, updated=0)
+        counts = items.apply_items(db, plan, request.choices, needed)
+        result.types_created = counts["types_created"]
+        result.manufacturers_created = counts["manufacturers_created"]
+        result.models_created = counts["models_created"]
+        result.replaced = counts["replaced"]
+        for index in sorted(selected):
+            info = preview.rows[index]
+            template = request.bundle.templates[index]
+            if info.action == "unchanged":
+                continue
+            if info.action == "update":
+                existing[_key(template)].field_schema = _fields(template)
+                result.updated += 1
+            else:
+                db.add(models.ReportTemplate(
+                    instrument_type=template.instrument_type,
+                    report_type=template.report_type,
+                    model=template.model,
+                    field_schema=_fields(template),
+                ))
+                result.created += 1
         db.commit()
     except IntegrityError as exc:
         db.rollback()

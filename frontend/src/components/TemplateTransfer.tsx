@@ -22,7 +22,7 @@ type Preview = {
   items: { types: Item[]; manufacturers: Item[]; models: Item[] };
 };
 type Choices = { types: Record<string, 'replace'>; manufacturers: Record<string, 'replace'>; models: Record<string, 'replace'> };
-type ImportResult = {
+export type ImportResult = {
   created: number; updated: number; types_created?: number; manufacturers_created?: number;
   models_created?: number; replaced?: number;
 };
@@ -38,6 +38,16 @@ function describe(kind: Kind, values: Record<string, unknown> | null) {
   if (kind === 'type') return text(values.display_name);
   if (kind === 'manufacturer') return `${text(values.name)} (aliases: ${text(values.aliases)})`;
   return `type ${text(values.instrument_type)}, maker ${text(values.manufacturer)}, service interval ${text(values.service_interval_months)} months`;
+}
+
+function replaceNote(kind: Kind, item: Item) {
+  if (kind === 'manufacturer') return ' (adds the missing aliases)';
+  if (kind !== 'model') return '';
+  const name = (value: unknown) => String(value ?? '').trim().toLowerCase();
+  if (name(item.before?.manufacturer) === name(item.incoming.manufacturer)) return '';
+  return item.incoming.manufacturer
+    ? ' (instruments of this model take the new maker)'
+    : ' (instruments of this model are left with no maker)';
 }
 
 function blockedReason(kind: Kind) {
@@ -156,7 +166,7 @@ export function TemplateImportDialog({
                         {' '}Keep the existing one</label>{' '}
                       <label><input type="radio" name={`choice-${kind}-${item.key}`} checked={replacing}
                         onChange={() => setChoices({ ...choices, [group]: { ...choices[group], [item.key]: 'replace' } })} />
-                        {' '}Replace with the file's{kind === 'manufacturer' ? ' (adds the missing aliases)' : ''}</label>
+                        {' '}Replace with the file's{replaceNote(kind, item)}</label>
                     </div>
                   </>
                 )}
@@ -214,7 +224,7 @@ export function TemplateImportDialog({
                           ? [...selected, row.index] : selected.filter((i) => i !== row.index))} />
                       {' '}{kind}: {label(template)}
                     </label>
-                    {adds.length > 0 && <p>Also adds: {adds.map((ref) => refName(plan.preview, ref)).join(', ')}.</p>}
+                    {!blocked && adds.length > 0 && <p>Also adds: {adds.map((ref) => refName(plan.preview, ref)).join(', ')}.</p>}
                     {blocked && (
                       <p role="note">Cannot be imported: needs {row.blocked_by.map((ref) => refName(plan.preview, ref)).join(', ')}, which cannot be imported.</p>
                     )}

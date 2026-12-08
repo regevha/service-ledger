@@ -674,6 +674,6 @@ button.fleet-row:hover {
   color: var(--text-muted, var(--text));
 }
 .template-dependency-state.blocked {
-  color: var(--danger, var(--text));
+  color: var(--crit);
   font-weight: 600;
 }

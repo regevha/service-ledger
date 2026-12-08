@@ -132,7 +132,7 @@ test('imports a v2 file that adds a new type, maker and model, then the template
   await expect(dialog.getByText('New: will be added')).toHaveCount(3);
   await expect(dialog.getByRole('checkbox', { name: /Add:/ })).toBeChecked();
   await dialog.getByRole('button', { name: 'Import selected (1)' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText('Added 1 and updated 0 template(s).');
+  await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText('Added 1 and updated 0 template(s). Also added 1 instrument type, 1 maker and 1 model.');
   const types = await okJson<{ key: string; display_name: string }[]>(await request.get(API_BASE + '/instrument-types'), 'List types');
   expect(types.find((t) => t.key === key)?.display_name).toBe(`Synthetic type ${stamp}`);
   const makers = await okJson<{ name: string; aliases: string[] }[]>(await request.get(API_BASE + '/manufacturers'), 'List makers');
@@ -174,9 +174,29 @@ test('different maker shows reuse/replace, default reuse; blocked item disables 
 
   await makerItem.getByRole('radio', { name: /Replace with the file/ }).check();
   await dialog.getByRole('button', { name: 'Import selected (1)' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText('Added 1 and updated 0 template(s).');
+  await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText('Added 1 and updated 0 template(s). Also added 1 model; replaced 1 item.');
   const makers = await okJson<{ name: string; aliases: string[] }[]>(await request.get(API_BASE + '/manufacturers'), 'List makers');
   expect(makers.find((m) => m.name === maker)?.aliases).toEqual([`EM${stamp}`]);
   const types = await okJson<{ key: string }[]>(await request.get(API_BASE + '/instrument-types'), 'List types');
   expect(types.some((t) => t.key === newKey)).toBe(false);
+});
+
+test('replacing a model with another maker says what happens to its instruments', async ({ page, request }) => {
+  const stamp = Date.now();
+  const name = `Moved Model ${stamp}`;
+  const before = `Old Maker ${stamp}`;
+  const after = `New Maker ${stamp}`;
+  await okJson(await request.post(API_BASE + '/manufacturers', { data: { name: before, aliases: [] } }), 'Create maker');
+  await okJson(await request.post(API_BASE + '/instrument-models', {
+    data: { name, instrument_type: 'flow_cytometer', manufacturer: before },
+  }), 'Create model');
+  await page.goto('/#/templates');
+  await transferActionOn(page, 'Import templates');
+  await loadFile(page, v2({
+    manufacturers: [{ name: after, aliases: [] }],
+    models: [{ name, instrument_type: 'flow_cytometer', manufacturer: after, service_interval_months: null }],
+    templates: [template('flow_cytometer', name, 'moved_field')],
+  }));
+  const dialog = page.getByRole('dialog', { name: 'Import templates' });
+  await expect(dialog.getByRole('radio', { name: /instruments of this model take the new maker/ })).not.toBeChecked();
 });

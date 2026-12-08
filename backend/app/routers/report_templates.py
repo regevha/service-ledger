@@ -130,16 +130,35 @@ def list_sample_scans(
 
 
 class CappedBodyRoute(APIRoute):
-    """Refuses a body that declares more than the 5 MB the dialog allows, before FastAPI reads it."""
+    """Refuses a body over the 5 MB the dialog allows, whether or not it declares its size."""
 
     def get_route_handler(self):
         handler = super().get_route_handler()
 
         async def capped(request: Request):
+            too_large = HTTPException(status_code=413, detail="The template file is too large. The limit is 5 MB.")
             declared = request.headers.get("content-length", "")
             if declared.isdigit() and int(declared) > transfer.MAX_BODY_BYTES:
-                raise HTTPException(status_code=413, detail="The template file is too large. The limit is 5 MB.")
-            return await handler(request)
+                raise too_large
+            # A chunked request declares no size, so count what arrives and stop at the limit.
+            chunks: list[bytes] = []
+            size = 0
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > transfer.MAX_BODY_BYTES:
+                    raise too_large
+                chunks.append(chunk)
+            body = b"".join(chunks)
+            replayed = False
+
+            async def receive():
+                nonlocal replayed
+                if replayed:
+                    return await request.receive()
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+
+            return await handler(Request(request.scope, receive))
 
         return capped
 

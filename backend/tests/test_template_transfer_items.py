@@ -2,6 +2,8 @@
 All names are invented."""
 from __future__ import annotations
 
+import json
+
 import pytest
 from sqlalchemy.exc import IntegrityError
 
@@ -242,6 +244,8 @@ def test_replace_model_with_other_type_is_blocked(client):
 
 
 def test_choices_for_unneeded_new_or_same_items_are_422(client):
+    # Refused: "replace" on an item that is new, the same or unneeded, an unknown key and an unknown value.
+    # An explicit "reuse" on an item that is in the file is accepted and is not checked here.
     data = full_bundle()
     before = snapshot_tables()
     assert do_import(client, data, choices={"types": {"syn_scope": "replace"}}).status_code == 422  # new
@@ -318,6 +322,52 @@ def test_failure_midway_rolls_back_everything(client, monkeypatch):
     monkeypatch.undo()
     assert response.status_code == 409
     assert snapshot_tables() == before
+
+
+def test_race_on_the_model_insert_is_409_and_rolls_back(client, monkeypatch):
+    data = full_bundle()
+    before = snapshot_tables()
+    revision = preview(client, data)["revision"]
+    from sqlalchemy.orm import Session
+
+    original = Session.flush
+
+    def failing(self, *args, **kwargs):
+        if any(isinstance(o, models.InstrumentModel) for o in self.new):
+            raise IntegrityError("insert", {}, Exception("injected"))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "flush", failing)
+    response = client.post(f"{URL}/import", json={"bundle": data, "revision": revision, "selected": [0]})
+    monkeypatch.undo()
+    assert response.status_code == 409
+    assert snapshot_tables() == before
+
+
+@pytest.mark.parametrize("step", ["preview", "import"])
+def test_oversize_chunked_body_is_413(client, step):
+    def body():
+        for _ in range(6):
+            yield b" " * (1024 * 1024)
+        yield b"{}"
+
+    before = snapshot_tables()
+    response = client.post(f"{URL}/{step}", content=body(), headers={"content-type": "application/json"})
+    assert response.status_code == 413
+    assert snapshot_tables() == before
+
+
+def test_chunked_file_under_the_cap_previews_and_imports(client):
+    def send(step, payload):
+        raw = json.dumps(payload).encode()
+        parts = (raw[i:i + 64] for i in range(0, len(raw), 64))
+        return client.post(f"{URL}/{step}", content=parts, headers={"content-type": "application/json"})
+
+    previewed = send("preview", full_bundle())
+    assert previewed.status_code == 200, previewed.text
+    imported = send("import", {"bundle": full_bundle(), "revision": previewed.json()["revision"], "selected": [0]})
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["created"] == 1
 
 
 def test_import_twice_is_idempotent(client):

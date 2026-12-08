@@ -1,9 +1,9 @@
 id: SL-132
 title: "Template export/import carries instrument type, manufacturer and model records"
 owner: lead
-branch: SL-132-template-transfer-dependencies   # cut from nir/template-import-export-on-history
+branch: SL-132-template-transfer
 wave: T1
-depends_on: []   # code depends on #410 (and #409 under it); do not start before #410 is final or agree to rebase
+depends_on: []   # builds on #409 and #410, both merged
 migration: false
 files_touched:
   - backend/app/services/template_transfer.py
@@ -18,6 +18,9 @@ files_touched:
   - backend/tests/test_template_transfer_seeding.py        # new
   - backend/tests/test_seed_template_options.py            # adjust if it asserts overwrite (it did not; unchanged)
   - backend/tests/test_regressions.py                      # stale-row seed test: seed no longer prunes (added during build)
+  - backend/app/config.py                                  # review fix: seeding comment
+  - deploy/azure/README.md                                 # review fix: seeding is insert-only
+  - frontend/src/components/TemplateManager.tsx            # review fix: import result message
   - frontend/src/components/TemplateTransfer.tsx
   - frontend/src/generated/api-schema.ts                   # regenerated, not hand-edited
   - frontend/src/styles/03-analytics-tables.css            # only if the dependency list needs it
