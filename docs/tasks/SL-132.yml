@@ -16,7 +16,8 @@ files_touched:
   - backend/tests/test_template_transfer.py                # update the v2-rejected test (now v3); add cases
   - backend/tests/test_template_transfer_items.py          # new
   - backend/tests/test_template_transfer_seeding.py        # new
-  - backend/tests/test_seed_template_options.py            # adjust if it asserts overwrite
+  - backend/tests/test_seed_template_options.py            # adjust if it asserts overwrite (it did not; unchanged)
+  - backend/tests/test_regressions.py                      # stale-row seed test: seed no longer prunes (added during build)
   - frontend/src/components/TemplateTransfer.tsx
   - frontend/src/generated/api-schema.ts                   # regenerated, not hand-edited
   - frontend/src/styles/03-analytics-tables.css            # only if the dependency list needs it
