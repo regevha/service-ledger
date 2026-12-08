@@ -20,6 +20,8 @@ files_touched:
   - backend/tests/test_regressions.py                      # stale-row seed test: seed no longer prunes (added during build)
   - backend/app/config.py                                  # review fix: seeding comment
   - deploy/azure/README.md                                 # review fix: seeding is insert-only
+  - deploy/azure/deploy.sh                                 # review fix: comment only
+  - deploy/azure/update.sh                                 # review fix: comment only
   - frontend/src/components/TemplateManager.tsx            # review fix: import result message
   - frontend/src/components/TemplateTransfer.tsx
   - frontend/src/generated/api-schema.ts                   # regenerated, not hand-edited

@@ -213,7 +213,7 @@ The value comes from `ANTHROPIC_API_KEY` / `SHARED_PASSWORD` if set, otherwise y
 The apps run with `SEED_ON_STARTUP=false`, so starting the API (an update, a restart, `resume.sh`, a new replica, after `restore.sh`) never seeds. A demo template or instrument you delete in the app stays deleted, and an edit to one of the six seeded templates stays. (Without this setting the API seeds on every start: it re-inserts anything missing. Seeding never overwrites or deletes a template.)
 
 Consequences to know:
-- A change to the seeded templates in the code (a new field, new notes) does **not** reach an existing environment by itself. Seeding is insert-only, so only a new database gets it. In an existing environment make the change in the Templates tab, with a template export and import, or with a migration. Starting the seed job on purpose (below) only re-creates deleted demo instruments and templates.
+- A change to the seeded templates in the code (a new field, new notes) does **not** reach an existing environment by itself. Seeding is insert-only, so only a new database gets it. In an existing environment make the change in the Templates tab, with a template export and import, or with a migration. Starting the seed job on purpose (below) only adds back what is missing: demo instruments, templates and field alias groups.
 - If you delete the generic "any model" template of a report type, a model without a template of its own reaches a dead end at intake; nothing re-creates it.
 
 To seed again on purpose: `az containerapp job start -g rg-<name> -n job-seed-<name>` (`update.sh` keeps that job on the current image). Environments created before this change have no such job; `update.sh` still sets `SEED_ON_STARTUP=false` on their apps.

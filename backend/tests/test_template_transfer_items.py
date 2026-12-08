@@ -2,12 +2,15 @@
 All names are invented."""
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
+from fastapi import HTTPException, Request
 from sqlalchemy.exc import IntegrityError
 
 from app import models
+from app.routers import report_templates
 from tests.conftest import TestSessionLocal
 
 URL = "/report-templates/transfer"
@@ -355,6 +358,19 @@ def test_oversize_chunked_body_is_413(client, step):
     response = client.post(f"{URL}/{step}", content=body(), headers={"content-type": "application/json"})
     assert response.status_code == 413
     assert snapshot_tables() == before
+
+
+def test_upload_cut_off_midway_is_400(client):
+    messages = [{"type": "http.request", "body": b"{", "more_body": True}, {"type": "http.disconnect"}]
+
+    async def receive():
+        return messages.pop(0)
+
+    route = next(r for r in report_templates.transfer_router.routes if r.path.endswith("/preview"))
+    scope = {"type": "http", "method": "POST", "path": route.path, "headers": [], "query_string": b""}
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(route.get_route_handler()(Request(scope, receive)))
+    assert caught.value.status_code == 400
 
 
 def test_chunked_file_under_the_cap_previews_and_imports(client):

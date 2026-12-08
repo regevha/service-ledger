@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
+from starlette.requests import ClientDisconnect
 
 from app import models, schemas
 from app.db import get_db
@@ -143,11 +144,14 @@ class CappedBodyRoute(APIRoute):
             # A chunked request declares no size, so count what arrives and stop at the limit.
             chunks: list[bytes] = []
             size = 0
-            async for chunk in request.stream():
-                size += len(chunk)
-                if size > transfer.MAX_BODY_BYTES:
-                    raise too_large
-                chunks.append(chunk)
+            try:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > transfer.MAX_BODY_BYTES:
+                        raise too_large
+                    chunks.append(chunk)
+            except ClientDisconnect as exc:
+                raise HTTPException(status_code=400, detail="The upload stopped before it finished.") from exc
             body = b"".join(chunks)
             replayed = False
 

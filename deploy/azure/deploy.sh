@@ -300,7 +300,7 @@ echo "   migration succeeded"
 
 # Seed the demo fleet and the six report templates ONCE, here, and never again. The apps run with
 # SEED_ON_STARTUP=false, so an update, restart or resume does not bring back a template or instrument that was
-# deleted, nor overwrite an edited template. (deploy.sh refuses to run when the apps exist, so reaching this point
+# deleted (seeding is insert-only and never overwrites one). (deploy.sh refuses to run when the apps exist, so reaching this point
 # means a new environment, or one that stopped half way; the seed is idempotent, so repeating it then is safe.)
 # The job stays as a manual job: to seed again on purpose, start it by hand (see the README).
 echo "== One-off seed job (demo instruments and templates, first deploy only)"
