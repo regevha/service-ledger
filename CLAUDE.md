@@ -9,6 +9,9 @@ The session is the **lead/orchestrator**: it delegates, keeps the plan current, 
 - One lead session per repo, enforced by hooks (`.claude/settings.json`, `scripts/team/lead_lock.py`; details in `docs/team/process.md`). The session-start hook says who holds the lock.
 - Any change to the repo is made by the session holding the lock (directly or through agents, per the token budget). Take it first: `python3 scripts/team/lead_lock.py acquire --purpose "..."`. Without it, only answer and investigate; never work around the push/merge block.
 
+## Which playbook wins
+- `docs/team/lead.md` and `docs/team/lessons.md` are the shared core playbook, synced from agents-team-v1 (do not hand-edit them). Where they differ from this file or `docs/team/process.md` (task IDs `SL-nn` instead of `Tnn`, paths `backend/` and `frontend/` instead of `server/` and `web/`, 3 fix loops instead of 1, the `dependabot/` branch exemption), this file and `process.md` win.
+
 ## Rules every agent follows
 - Work only on your task, in your own worktree and branch (`SL-nn-...`), inside your spec's `files_touched`. Need another file: report it as a request. Never edit another agent's area.
 - Commit locally, never push. Use your own throwaway database (`service_ledger_<task>_<role>`) and ports when you need them, and clean both up. The shared test database and the Playwright ports are used by one agent at a time, as the lead says.
