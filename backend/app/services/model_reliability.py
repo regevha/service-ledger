@@ -22,6 +22,7 @@ from app.services.analytics import (
     _labor_hours_of,
     compute_fleet_analytics,
 )
+from app.services.downtime import report_slots
 from app.services.field_values import as_choice_list
 
 MIN_REPAIRS = 3
@@ -50,6 +51,8 @@ def compute_model_reliability(db: Session, model_id: uuid.UUID) -> schemas.Model
     # category -> instrument id -> number of repairs
     categories: dict[str, dict[uuid.UUID, int]] = defaultdict(lambda: defaultdict(int))
     without_date = with_category = 0
+    slots_by_unit: dict[uuid.UUID, set] = defaultdict(set)
+    with_downtime = 0
     hours: list[float] = []
     for report in repairs:
         count_by_unit[report.instrument_id] += 1
@@ -57,6 +60,10 @@ def compute_model_reliability(db: Session, model_id: uuid.UUID) -> schemas.Model
             without_date += 1
         else:
             dates_by_unit[report.instrument_id].append(report.report_date)
+        slots = report_slots(report)
+        if slots is not None:
+            with_downtime += 1
+            slots_by_unit[report.instrument_id] |= slots  # a half day in two overlapping repairs counts once
         fields = report.extracted_fields or {}
         chosen = as_choice_list(fields.get("fault_category"))
         if chosen:
@@ -108,7 +115,25 @@ def compute_model_reliability(db: Session, model_id: uuid.UUID) -> schemas.Model
         avg_labor_hours=mean(hours) if hours and enough else None,
         repairs_with_labor_hours=len(hours),
         total_labor_hours=sum(hours),
+        repairs_with_downtime=with_downtime,
+        downtime_months=_downtime_months(slots_by_unit),
         units=unit_rows,
         fault_categories=fault_rows,
         parts=fleet.parts_replaced[:TOP_PARTS],
     )
+
+
+def _downtime_months(slots_by_unit: dict[uuid.UUID, set]) -> list[schemas.ModelDowntimeMonthOut]:
+    per_month: dict[tuple[int, int], int] = defaultdict(int)
+    for slots in slots_by_unit.values():
+        for day, _half in slots:
+            per_month[(day.year, day.month)] += 1
+    if not per_month:
+        return []
+    year, month = min(per_month)
+    last = max(per_month)
+    out = []
+    while (year, month) <= last:
+        out.append(schemas.ModelDowntimeMonthOut(month=f"{year:04d}-{month:02d}", working_days=0.5 * per_month.get((year, month), 0)))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out

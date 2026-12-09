@@ -1,0 +1,18 @@
+id: SL-139
+title: "Downtime charts: monthly combined downtime for a model"
+owner: lead
+branch: SL-139-downtime-charts
+wave: T1
+depends_on: [SL-138]
+mode: team
+migration: false
+files_touched:
+  - backend/app/services/downtime.py
+  - backend/app/services/model_reliability.py
+  - backend/app/schemas/instrument_models.py
+  - backend/tests/test_model_downtime.py
+  - frontend/src/generated/api-schema.ts
+  - docs/tasks/SL-139.yml
+  - docs/tasks/SL-139-backend.md
+acceptance: [SL-139]
+# Acceptance: spec-downtime-tracking-sl137.md (project doc), model page chart. The frontend agent adds its own files.
