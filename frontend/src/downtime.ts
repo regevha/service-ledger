@@ -49,3 +49,38 @@ export function downtimePayload(entry: DowntimeEntry) {
 export function formatWorkingDays(days: number): string {
   return `${days} working ${days === 1 ? 'day' : 'days'}`;
 }
+
+/** A repair shows a downtime bar only when it has both the number and the day the fault was noticed. */
+export function hasDowntimeBar(r: {
+  fault_noticed_date?: string | null;
+  downtime_working_days?: number | null;
+}): r is { fault_noticed_date: string; downtime_working_days: number } {
+  return !!r.fault_noticed_date && r.downtime_working_days !== null && r.downtime_working_days !== undefined;
+}
+
+/** The longest run of months the model chart shows (ten years). */
+export const MAX_DOWNTIME_MONTHS = 120;
+
+export interface DowntimeMonth {
+  month: string;
+  working_days: number;
+}
+
+/** The most recent `max` months, and whether older ones were left out. */
+export function capDowntimeMonths(months: DowntimeMonth[], max: number = MAX_DOWNTIME_MONTHS) {
+  return months.length > max ? { shown: months.slice(months.length - max), cut: true } : { shown: months, cut: false };
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-03" becomes "Mar 2026". */
+export function formatMonth(month: string): string {
+  const [y, m] = month.split('-');
+  return `${MONTH_NAMES[Number(m) - 1] ?? m} ${y}`;
+}
+
+/** Bar geometry on a day axis: the bar runs from the fault day to the service day, never narrower than `minWidth`. */
+export function barExtent(startX: number, endX: number, minWidth: number): { x: number; width: number } {
+  const width = Math.max(minWidth, endX - startX);
+  return { x: startX, width };
+}

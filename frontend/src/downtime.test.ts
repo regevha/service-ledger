@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downtimeOf, downtimePayload, formatWorkingDays, sameDowntime } from './downtime';
+import { barExtent, capDowntimeMonths, downtimeOf, downtimePayload, formatMonth, formatWorkingDays, hasDowntimeBar, sameDowntime } from './downtime';
 import { reviewSnapshot } from './reviewSnapshot';
 
 describe('formatWorkingDays', () => {
@@ -61,5 +61,29 @@ describe('reviewSnapshot with downtime', () => {
   it('is equal for equal values and when no date makes the halves meaningless', () => {
     expect(reviewSnapshot({}, null, { ...base })).toBe(reviewSnapshot({}, null, { ...base }));
     expect(reviewSnapshot({}, null, { faultDate: null, faultHalf: 'pm', endHalf: 'am' })).toBe(reviewSnapshot({}, null));
+  });
+});
+
+describe('downtime chart helpers', () => {
+  it('shows a bar only with a fault date and a number', () => {
+    expect(hasDowntimeBar({ fault_noticed_date: '2026-01-05', downtime_working_days: 0 })).toBe(true);
+    expect(hasDowntimeBar({ fault_noticed_date: '2026-01-05', downtime_working_days: null })).toBe(false);
+    expect(hasDowntimeBar({ fault_noticed_date: null, downtime_working_days: 2 })).toBe(false);
+    expect(hasDowntimeBar({})).toBe(false);
+  });
+  it('keeps the latest 120 months of a long span', () => {
+    const months = Array.from({ length: 130 }, (_, i) => ({ month: `m${i}`, working_days: i }));
+    const { shown, cut } = capDowntimeMonths(months);
+    expect(cut).toBe(true);
+    expect(shown).toHaveLength(120);
+    expect(shown[0].month).toBe('m10');
+    expect(capDowntimeMonths(months.slice(0, 120)).cut).toBe(false);
+  });
+  it('names months', () => {
+    expect(formatMonth('2026-03')).toBe('Mar 2026');
+  });
+  it('gives a same-day bar a minimum width', () => {
+    expect(barExtent(10, 10, 8)).toEqual({ x: 10, width: 8 });
+    expect(barExtent(10, 50, 8)).toEqual({ x: 10, width: 40 });
   });
 });

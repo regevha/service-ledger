@@ -191,6 +191,9 @@ export interface ReportListItem {
   report_type: ReportType | null;
   technician_name: string | null;
   report_date: string | null;
+  /** Repairs: the day the fault was noticed, and the working days down (null when unknown, which is not zero). */
+  fault_noticed_date?: string | null;
+  downtime_working_days?: number | null;
   created_at: string;
   finalized_at: string | null;
   /** Only when the list was searched: an excerpt around the first match (matched runs are the found words), and the field it came from. */
