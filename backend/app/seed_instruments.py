@@ -1,5 +1,6 @@
 """Seeds the fixed fleet in scope for MVP (spec §1): three BD instruments, plus
-the Cytek Aurora and CytoFLEX S from the Hebrew service reports.
+the Cytek Aurora and CytoFLEX S (both shaped on the Hebrew service reports; every
+serial, institution and distributor name here is invented).
 
 Serial numbers match the ones already used across the architecture spec's
 demos (new-report-demo.html, repair-review-demo.html) so a technician poking
@@ -15,12 +16,12 @@ from app.services.instrument_types import ensure_default_types
 from app.services.manufacturers import ensure_default_makers
 
 INSTRUMENTS = [
-    {"name": "FACSAria III", "model": "FACSAria III", "manufacturer": "BD", "serial_number": "P648282B3003", "institution": "Demo Institution", "location": "Core Lab"},
+    {"name": "FACSAria III", "model": "FACSAria III", "manufacturer": "BD", "serial_number": "P900001A0003", "institution": "Demo Institution", "location": "Core Lab"},
     {
         "name": "LSRFortessa",
         "model": "LSRFortessa",
         "manufacturer": "BD",
-        "serial_number": "R647794E6092",
+        "serial_number": "R900002A0092",
         "institution": "Demo Institution",
         "location": "Core Lab",
     },
@@ -28,7 +29,7 @@ INSTRUMENTS = [
         "name": "FACSDiscover S8",
         "model": "FACSDiscover S8",
         "manufacturer": "BD",
-        "serial_number": "MP6651580000057",
+        "serial_number": "MP9000030000057",
         "institution": "Demo Institution",
         "location": "Core Lab",
     },
@@ -40,40 +41,47 @@ INSTRUMENTS = [
         "name": "Cytek Aurora",
         "model": "Cytek Aurora",
         "manufacturer": "Cytek Biosciences",
-        "distributor": "almog diagnostic",
-        "serial_number": "Y1033",
-        "institution": "Bar-Ilan University",
-        "location": "Room 205",
+        "distributor": "sigma diagnostics",
+        "serial_number": "Y9004",
+        "institution": "Alpha University",
+        "location": "Room 101",
     },
     {
         "name": "CytoFLEX S",
         "model": "CytoFLEX S",
         "manufacturer": "Beckman Coulter",
-        "distributor": "Rhenium",
-        "serial_number": "102579",
-        "institution": "Bar-Ilan University",
-        "location": "Room C767",
+        "distributor": "Omega Distribution",
+        "serial_number": "900005",
+        "institution": "Alpha University",
+        "location": "Room C100",
     },
 ]
 
-# The first versions of this seed used made-up serials for the Aria and the S8.
+# The first versions of this seed used other serials for the instruments below.
 # A database seeded back then still has them: seed() renames those rows to the
-# real serials in place (same row, so its reports stay attached) rather than
+# current serials in place (same row, so its reports stay attached) rather than
 # adding second units of each model next to them — two units of one model stop
 # a document being assigned by model alone (services/classification.py).
-LEGACY_DEMO_SERIALS = {"A47291": "P648282B3003", "S80019": "MP6651580000057"}
+LEGACY_DEMO_SERIALS = {"A47291": "P900001A0003", "S80019": "MP9000030000057"}
+
+# Databases seeded by earlier versions of this repository may hold the serials of real
+# instruments. Those rows are real units with real reports and are never renamed:
+# seeding only inserts, so only a new database gets the invented fleet below.
+
+
+def _rename_serial(db: Session, row: Instrument, new: str) -> None:
+    if db.query(Instrument).filter(Instrument.serial_number == new).one_or_none() is not None:
+        # The new unit was already added by hand: leave both rather than
+        # merge two rows that may each have their own reports.
+        return
+    row.serial_number = new
 
 
 def _migrate_legacy_serials(db: Session) -> None:
     for old, new in LEGACY_DEMO_SERIALS.items():
         legacy = db.query(Instrument).filter(Instrument.serial_number == old).one_or_none()
-        if legacy is None:
-            continue
-        if db.query(Instrument).filter(Instrument.serial_number == new).one_or_none() is not None:
-            # The real unit was already added by hand: leave both rather than
-            # merge two rows that may each have their own reports.
-            continue
-        legacy.serial_number = new
+        if legacy is not None:
+            _rename_serial(db, legacy, new)
     db.flush()
 
 
