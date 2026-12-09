@@ -66,10 +66,13 @@ describe('reviewSnapshot with downtime', () => {
 
 describe('downtime chart helpers', () => {
   it('shows a bar only with a fault date and a number', () => {
-    expect(hasDowntimeBar({ fault_noticed_date: '2026-01-05', downtime_working_days: 0 })).toBe(true);
-    expect(hasDowntimeBar({ fault_noticed_date: '2026-01-05', downtime_working_days: null })).toBe(false);
-    expect(hasDowntimeBar({ fault_noticed_date: null, downtime_working_days: 2 })).toBe(false);
+    expect(hasDowntimeBar({ status: 'finalized', fault_noticed_date: '2026-01-05', downtime_working_days: 0 })).toBe(true);
+    expect(hasDowntimeBar({ status: 'finalized', fault_noticed_date: '2026-01-05', downtime_working_days: null })).toBe(false);
+    expect(hasDowntimeBar({ status: 'finalized', fault_noticed_date: null, downtime_working_days: 2 })).toBe(false);
     expect(hasDowntimeBar({})).toBe(false);
+    // Only finalized repairs count.
+    expect(hasDowntimeBar({ status: 'in_review', fault_noticed_date: '2026-01-05', downtime_working_days: 3 })).toBe(false);
+    expect(hasDowntimeBar({ status: 'draft', fault_noticed_date: '2026-01-05', downtime_working_days: 3 })).toBe(false);
   });
   it('keeps the latest 120 months of a long span', () => {
     const months = Array.from({ length: 130 }, (_, i) => ({ month: `m${i}`, working_days: i }));

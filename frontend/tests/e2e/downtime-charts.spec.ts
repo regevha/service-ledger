@@ -1,11 +1,25 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
-import { API_BASE, okJson, seedReport } from './helpers/api';
+import { API_BASE, deleteReports, okJson, seedReport } from './helpers/api';
 import { openTrendFold } from './helpers/ui';
 
 // Downtime charts (SL-139): the instrument's Work dates timeline draws a bar for a repair with downtime and
 // its table has a Downtime column (blank when unknown); the model page has a monthly Downtime table and chart
 // that say how many repairs they could count. The working week is Sunday to Thursday (Friday morning only).
+
+// What each test makes, removed afterwards: reports, units, templates and the model records.
+const made = { reports: [] as string[], instruments: [] as string[], templates: [] as string[], models: [] as string[] };
+
+test.afterEach(async ({ request }) => {
+  await deleteReports(request, made.reports.splice(0));
+  for (const id of made.instruments.splice(0)) await request.delete(`${API_BASE}/instruments/${id}`);
+  for (const id of made.templates.splice(0)) await request.delete(`${API_BASE}/report-templates/${id}`);
+  const names = made.models.splice(0);
+  if (names.length) {
+    const models = await okJson<{ id: string; name: string }[]>(await request.get(`${API_BASE}/instrument-models`), 'list models');
+    for (const m of models.filter((x) => names.includes(x.name))) await request.delete(`${API_BASE}/instrument-models/${m.id}`);
+  }
+});
 
 async function setup(request: APIRequestContext, model: string) {
   const unit = await okJson<{ id: string }>(
@@ -20,11 +34,14 @@ async function setup(request: APIRequestContext, model: string) {
     }),
     'create template'
   );
+  made.instruments.push(unit.id);
+  made.templates.push(template.id);
+  made.models.push(model);
   return { instrumentId: unit.id, templateId: template.id };
 }
 
 /** A finalized repair; with a fault date it is entered before the report is finalized. */
-async function repair(request: APIRequestContext, s: { instrumentId: string; templateId: string }, day: string, fault: string | null) {
+async function repair(request: APIRequestContext, s: { instrumentId: string; templateId: string }, day: string, fault: string | null, finalize = true) {
   const { reportId } = await seedReport(request, {
     instrumentId: s.instrumentId,
     templateId: s.templateId,
@@ -34,8 +51,9 @@ async function repair(request: APIRequestContext, s: { instrumentId: string; tem
     fields: { labor_hours: 2 },
     reportDate: day,
   });
+  made.reports.push(reportId);
   if (fault) await okJson(await request.patch(`${API_BASE}/reports/${reportId}/fields`, { data: { fault_noticed_date: fault } }), 'set fault date');
-  await okJson(await request.post(`${API_BASE}/reports/${reportId}/finalize`), 'finalize');
+  if (finalize) await okJson(await request.post(`${API_BASE}/reports/${reportId}/finalize`), 'finalize');
 }
 
 async function seedFourRepairs(request: APIRequestContext, model: string) {
@@ -113,4 +131,35 @@ test('the instrument Work dates timeline draws a bar for downtime, and its table
   await page.getByTestId('timeline-bar').first().click();
   await expect(page.getByTestId('timeline-card')).toContainText('Down 3 working days');
   await expect(page.getByTestId('timeline-open')).toBeVisible();
+});
+
+test('an unfinished repair stays a dot with a blank downtime, and a bar starting before the first service date is not cut', async ({ page, request }) => {
+  const model = `E2E-DownEarly-${Date.now()}`;
+  const s = await setup(request, model);
+  await repair(request, s, '2026-03-12', '2026-02-10'); // fault a month before the service
+  await repair(request, s, '2026-03-20', '2026-03-18', false); // still in review: the figure does not count yet
+
+  await page.goto('/#/new');
+  await page.getByTestId('tab-reports').click();
+  await page.getByLabel('Instrument', { exact: true }).selectOption(s.instrumentId);
+  await page.click('button:has-text("View instrument details")');
+  await expect(page.locator('.trend-section')).toBeVisible();
+  await openTrendFold(page);
+  await page.getByLabel('Field to chart').selectOption({ label: 'Work dates (timeline)' });
+
+  const cells = page.getByTestId('downtime-cell');
+  await expect(cells).toHaveCount(2);
+  await expect(cells.nth(0)).not.toHaveText('');
+  await expect(cells.nth(1)).toHaveText('');
+
+  await page.locator('.trend-section').getByRole('button', { name: 'Timeline', exact: true }).click();
+  await expect(page.getByTestId('timeline-bar')).toHaveCount(1);
+  await expect(page.getByTestId('timeline-dot')).toHaveCount(1);
+  // The axis starts before the fault date, so the bar begins inside the plot (the plot's left edge is x = 24).
+  const x = Number(await page.getByTestId('timeline-bar').getAttribute('x'));
+  expect(x).toBeGreaterThan(24);
+
+  // The in-review dot opens a card without a downtime line.
+  await page.getByTestId('timeline-dot').click();
+  await expect(page.getByTestId('timeline-card')).not.toContainText('Down ');
 });

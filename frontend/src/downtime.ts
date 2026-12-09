@@ -50,12 +50,13 @@ export function formatWorkingDays(days: number): string {
   return `${days} working ${days === 1 ? 'day' : 'days'}`;
 }
 
-/** A repair shows a downtime bar only when it has both the number and the day the fault was noticed. */
+/** A repair shows a downtime bar only when it is finalized and has both the number and the day the fault was noticed. */
 export function hasDowntimeBar(r: {
+  status?: string;
   fault_noticed_date?: string | null;
   downtime_working_days?: number | null;
-}): r is { fault_noticed_date: string; downtime_working_days: number } {
-  return !!r.fault_noticed_date && r.downtime_working_days !== null && r.downtime_working_days !== undefined;
+}): r is { status: 'finalized'; fault_noticed_date: string; downtime_working_days: number } {
+  return r.status === 'finalized' && !!r.fault_noticed_date && r.downtime_working_days !== null && r.downtime_working_days !== undefined;
 }
 
 /** The longest run of months the model chart shows (ten years). */

@@ -110,6 +110,10 @@ export function WorkTimeline({
   );
   const undated = reports.length - dated.length;
 
+  // A finalized repair with downtime spans the days from the fault to the service; the rest sit on their one day.
+  const startDay = (r: Dated) => (hasDowntimeBar(r) ? Math.min(dayNumber(r.fault_noticed_date), dayNumber(r.report_date)) : dayNumber(r.report_date));
+  const endDay = (r: Dated) => dayNumber(r.report_date);
+
   // Colors follow the report type, in a fixed order, so a type never changes color as the data does.
   const typeKeys = Object.keys(REPORT_TYPE_LABEL);
   const colorOf = reportTypeColor;
@@ -118,7 +122,8 @@ export function WorkTimeline({
 
   // The whole range: from a few days before the first report to a few days after the last one.
   const hasData = dated.length > 0;
-  const first = hasData ? dayNumber(dated[0].report_date) : 0;
+  // A bar can begin before the first service date, so the range starts at the earliest bar start.
+  const first = hasData ? Math.min(...dated.map(startDay)) : 0;
   const last = hasData ? dayNumber(dated[dated.length - 1].report_date) : 0;
   const pad = Math.max(3, Math.round((last - first) * 0.04));
   const fullFrom = first - pad;
@@ -164,9 +169,6 @@ export function WorkTimeline({
   const plotW = width - MARGIN.left - MARGIN.right;
   const xAt = (day: number) => MARGIN.left + ((day - from) / span) * plotW;
 
-  // A repair with downtime spans the days from the fault to the service; the rest sit on their one day.
-  const startDay = (r: Dated) => (hasDowntimeBar(r) ? Math.min(dayNumber(r.fault_noticed_date), dayNumber(r.report_date)) : dayNumber(r.report_date));
-  const endDay = (r: Dated) => dayNumber(r.report_date);
 
   // Only the markers that touch the window are drawn.
   const visible = dated
@@ -395,7 +397,7 @@ export function WorkTimeline({
                       {r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}
                     </span>
                   </td>
-                  <td data-testid="downtime-cell">{r.downtime_working_days ?? ''}</td>
+                  <td data-testid="downtime-cell">{r.status === 'finalized' ? (r.downtime_working_days ?? '') : ''}</td>
                   <td>{r.technician_name ?? '—'}</td>
                   <td>{STATUS_LABEL[r.status]}</td>
                 </tr>
