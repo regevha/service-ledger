@@ -31,6 +31,7 @@ files_touched:
   - frontend/src/components/review/DowntimeFields.tsx
   - frontend/src/styles/13-downtime-entry.css
   - frontend/tests/e2e/downtime-entry.spec.ts
+  - frontend/tests/e2e/csv-export-content.spec.ts
   - docs/tasks/SL-138.yml
   - docs/tasks/SL-138.md
 acceptance: [SL-138]
