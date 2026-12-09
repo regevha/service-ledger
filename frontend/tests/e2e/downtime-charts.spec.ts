@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
 import { API_BASE, okJson, seedReport } from './helpers/api';
 import { openTrendFold } from './helpers/ui';
