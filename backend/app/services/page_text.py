@@ -13,6 +13,7 @@ then still lets a person draw a box and type the name.
 """
 from __future__ import annotations
 
+import io
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,40 @@ from pathlib import Path
 # pdfium is not thread-safe: two requests using it at once (the page image and the page's words are
 # fetched together) can corrupt its heap and kill the server. Every pdfium use in a request holds this.
 PDFIUM_LOCK = threading.RLock()
+
+# The largest page bitmap accepted by the PDF preview endpoints.
+MAX_RENDER_PIXELS = 25_000_000
+
+
+class PdfRenderError(Exception):
+    """The stored PDF or the requested page could not be rendered."""
+
+
+def render_pdf_page(path: Path, page: int, width: int) -> bytes:
+    """Render one 1-based page to PNG using bounded bitmap dimensions."""
+    import pypdfium2 as pdfium
+
+    try:
+        with PDFIUM_LOCK:
+            pdf = pdfium.PdfDocument(str(path))
+            try:
+                if not 1 <= page <= len(pdf):
+                    raise IndexError("Page not found")
+                pdf.init_forms()  # Include filled form values when rendering.
+                pdf_page = pdf[page - 1]
+                page_w, page_h = pdf_page.get_size()
+                if page_w <= 0 or page_h <= 0:
+                    raise PdfRenderError("Invalid page size")
+                # Leave room for rounding when the output is limited by area.
+                scale = min(width / page_w, (0.98 * MAX_RENDER_PIXELS / (page_w * page_h)) ** 0.5)
+                image = pdf_page.render(scale=scale, may_draw_forms=True).to_pil().convert("RGB")
+            finally:
+                pdf.close()
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+    except (OSError, pdfium.PdfiumError) as exc:
+        raise PdfRenderError("Could not render the stored PDF") from exc
 
 # A gap wider than this many character heights starts a new word, so two
 # columns that sit on one line ("Laser delay      Range") are not one word.

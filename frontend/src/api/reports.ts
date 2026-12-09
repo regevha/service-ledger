@@ -115,7 +115,14 @@ export function updateReportFields(
   reportId: string,
   // report_date: the service-visit date. Extraction fills it in from the
   // document; the review screen sends it back as corrected (null clears it).
-  payload: { extracted_fields?: Record<string, unknown>; report_date?: string | null }
+  // fault_noticed_date / fault_noticed_half / service_end_half: repair reports only; nulls clear them.
+  payload: {
+    extracted_fields?: Record<string, unknown>;
+    report_date?: string | null;
+    fault_noticed_date?: string | null;
+    fault_noticed_half?: 'am' | 'pm' | null;
+    service_end_half?: 'am' | 'pm' | null;
+  }
 ): Promise<Report> {
   return apiFetch(`/reports/${reportId}/fields`, { method: 'PATCH', body: JSON.stringify(payload) });
 }

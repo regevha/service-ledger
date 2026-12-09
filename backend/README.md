@@ -59,7 +59,7 @@ python -m app.tools.list_places                # read-only: institutes, building
 ```
 backend/
   app/
-    main.py               FastAPI app, router wiring, dev-seed on startup
+    main.py               FastAPI app, router wiring, dev-seed on startup (off when SEED_ON_STARTUP=false, as on Azure)
     config.py              Settings (DB URL, confidence thresholds, worker poll interval, live-Claude switch)
     db.py                   SQLAlchemy engine/session
     models.py               §5 data model, field-for-field (extraction_jobs now one row per stage — kind + error_message)
@@ -184,7 +184,16 @@ uvicorn app.main:app --reload
 # 202 immediately, but nothing ever picks it up: reports stay stuck in
 # "draft"/"classified" forever.
 python -m app.worker
+
+# Or, instead of a worker that polls forever, let the API start a short run each time a
+# job is queued (the run drains the queue, waits WORKER_IDLE_EXIT_SECONDS for more, exits):
+#   WORKER_TRIGGER=local uvicorn app.main:app --reload     # no separate worker terminal needed
+# `python -m app.worker --once` does one such run by hand. WORKER_TRIGGER=azure_job starts an
+# Azure Container Apps job instead (deploy/azure/README.md). On Azure the on-demand worker is the default
+# (WORKER_MODE=job); the always-on `python -m app.worker` is the fallback (WORKER_MODE=app).
 ```
+
+`ALWAYS_ON_WORKER_WARN_HOURS` (default `24`, must be above 0): with the always-on worker (`python -m app.worker`, `WORKER_TRIGGER=none`), Admin shows a red notice once the worker has been up for more than this many hours, because it bills around the clock on Azure. The worker records its start time and a beat about once a minute in `<attachments folder>/../worker-state/always-on.json`; `GET /admin/worker-status` reads it (`mode`, `always_on_uptime_hours`, `warn_after_hours`, `warning`). Nothing is shown with the on-demand worker, and nothing when the worker is gone (no beat for 5 minutes). A restart starts the count again, so this is a hint; the Azure Monitor alert in `deploy/azure/README.md` is the safety net.
 
 Run the tests (against a separate `service_ledger_test` database — see
 `tests/conftest.py`; `USE_LIVE_CLAUDE` force-set to
@@ -444,6 +453,15 @@ file's own leading bytes rather than the client's content type (415 otherwise;
 and a picture as an `image` block. The page count of a PDF is not checked, so a
 document over the API's page limit fails as an ordinary job error.
 
+Email PDFs are checked and read in a sandboxed child process (`app/services/pdf_sandbox.py`, child in
+`app/tools/pdf_check_child.py`): empty environment, empty working directory, CPU, memory, open-file and
+file-size limits set by the child before pypdf is imported, a wall-clock timeout, and any failure refuses the file
+as `check_failed`. Settings: `PDF_SANDBOX_TIMEOUT_SECONDS` (20), `PDF_SANDBOX_CPU_SECONDS` (15),
+`PDF_SANDBOX_MEMORY_BYTES` (384 MiB), `PDF_SANDBOX_MAX_OPEN_FILES` (64), `PDF_SANDBOX_MAX_OUTPUT_BYTES` (4 MiB).
+The held-file page preview renders in a child too (`app/tools/pdf_render_child.py`, `pdf_sandbox.render_page`): extra settings
+`PDF_SANDBOX_RENDER_MEMORY_BYTES` (1 GiB), `PDF_SANDBOX_MAX_IMAGE_BYTES` (16 MiB) and `PDF_SANDBOX_MAX_CONCURRENT` (2 children at
+once); held files are downloaded as an attachment only. Linux only (WSL, CI, Azure); elsewhere email PDFs are refused. Details: `docs/features/email-intake/ATTACHMENT_SECURITY.md`.
+
 The routers (`app/routers/attachments.py`) catch both error types: instead
 of a bare 500 with no trace of what was attempted, `classify`/`extract`
 return `502` with the error message, and — this is the part that actually
@@ -537,3 +555,8 @@ PDFs for exactly this kind of check — see their docstrings.
   — two LSRFortessa repairs, a FACSAria III repair, and a FACSDiscover S8
   repair all map cleanly with zero schema changes, making it the only
   template checked against every model in scope (§5, §12).
+
+## Email intake demo
+
+See the [email intake demo and Gmail setup](../docs/features/email-intake/DEMO.md)
+for the folder inbox, dedicated Gmail account, and independent poller.

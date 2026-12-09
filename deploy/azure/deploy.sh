@@ -3,7 +3,10 @@
 # claude/proposal-azure-deployment.md). Creates, in one resource group:
 #   Azure Database for PostgreSQL (Flexible Server), a storage account with an
 #   Azure Files share for attachments, a container registry, a Container Apps
-#   environment, a one-off migration job (run and awaited before the apps are created), the API app and the worker app.
+#   environment, a one-off migration job (run and awaited before the apps are created), a one-off seed job (the
+#   demo instruments and templates, run once, also before the apps), the API app and the worker (on-demand jobs by
+#   default; WORKER_MODE=app makes it an always-on app). The apps
+#   never seed on startup (SEED_ON_STARTUP=false), so what a person deletes or edits stays that way.
 #
 # The image (backend/Dockerfile) carries the API, the worker code and the built
 # frontend. The API asks for one shared password (HTTP Basic, SHARED_PASSWORD);
@@ -22,6 +25,21 @@
 #   IMAGE_TAG=latest
 #   BUILD_IMAGE=1                  build the frontend (npm) and then the image in
 #                                  the registry from backend/Dockerfile
+#   WORKER_MODE=job|app            job (default): the on-demand worker. No always-on worker; the
+#                                  API starts a Container Apps job (python -m app.worker --once)
+#                                  each time a job is queued, and a scheduled job every 15 minutes
+#                                  picks up anything a failed start left behind. Billed only while
+#                                  it runs. app: the fallback, an always-on worker app that polls
+#                                  the job table. It bills around the clock (a notice is printed,
+#                                  and the Admin screen warns after ALWAYS_ON_WORKER_WARN_HOURS).
+#                                  Email intake needs the poller to start the worker job; see
+#                                  deploy/azure/README.md.
+#   ALERT_EMAIL=<address>          WORKER_MODE=app only: also create an Azure Monitor alert that
+#                                  emails this address while the always-on worker app exists
+#                                  (evaluated hourly; may fire within about an hour of creation;
+#                                  firing and resolving not verified on Azure)
+#                                  (off by default; the address is never stored in the repo; see
+#                                  deploy/azure/README.md, "Alert on an always-on worker").
 set -euo pipefail
 
 NAME="${1:?usage: deploy.sh <name>   (lowercase letters, digits, hyphens; 3-14 chars)}"
@@ -29,6 +47,15 @@ NAME="${1:?usage: deploy.sh <name>   (lowercase letters, digits, hyphens; 3-14 c
 
 LOCATION="${LOCATION:-westeurope}"
 INGRESS="${INGRESS:-internal}"
+WORKER_MODE="${WORKER_MODE:-job}"
+[[ "$WORKER_MODE" == "app" || "$WORKER_MODE" == "job" ]] || { echo "WORKER_MODE must be job (the default, on-demand) or app (always on)" >&2; exit 1; }
+if [[ "$WORKER_MODE" == "job" && -n "${ALERT_EMAIL:-}" ]]; then
+  echo "WARNING: ALERT_EMAIL is ignored with WORKER_MODE=job (the on-demand worker has no always-on app to alert on)." >&2
+fi
+if [[ "$WORKER_MODE" == "app" ]]; then
+  echo "NOTE: WORKER_MODE=app is the always-on fallback. The worker bills continuously. WORKER_MODE=job (the default) bills only while it runs." >&2
+fi
+
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 RG="rg-$NAME"
 SUB_SHORT="$(az account show --query id -o tsv | tr -d '-' | cut -c1-6)"
@@ -41,6 +68,9 @@ PG_DB="service_ledger"
 SHARE="attachments"
 ENV_NAME="cae-$NAME"
 LAW="log-$NAME"
+SUB_ID="$(az account show --query id -o tsv)"
+WORKER_JOB="job-worker-$NAME"; SWEEP_JOB="job-sweep-$NAME"
+WORKER_JOB_ID="/subscriptions/$SUB_ID/resourceGroups/$RG/providers/Microsoft.App/jobs/$WORKER_JOB"
 
 # Re-running resumes a first deploy that stopped half way: steps whose resource
 # already exists are skipped. It never touches a deployment that is running
@@ -185,6 +215,7 @@ properties:
           - { name: ANTHROPIC_API_KEY, secretRef: anthropic-key }
           - { name: USE_LIVE_CLAUDE, value: "$LIVE" }
           - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+          - { name: SEED_ON_STARTUP, value: "false" }
 $5
         volumeMounts:
           - { volumeName: attachments, mountPath: /data }
@@ -196,17 +227,99 @@ $5
 YAML
 }
 
+# The on-demand worker (WORKER_MODE=job): the same image and settings as the worker app, but a job
+# that runs `python -m app.worker --once` and exits. Two of them: one started by the API when a job is
+# queued, one on a schedule as the safety net. Volumes again need YAML.
+write_job_yaml() {  # $1 file  $2 container name  $3 trigger lines (yaml, indented 4 spaces)
+cat > "$1" <<YAML
+location: $LOCATION
+properties:
+  environmentId: $(az containerapp env show -g "$RG" -n "$ENV_NAME" --query id -o tsv)
+  configuration:
+$3
+    replicaTimeout: 1800
+    replicaRetryLimit: 0
+    registries:
+      - server: $ACR_SERVER
+        username: $ACR_USER
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: "$ACR_PASS"
+      - name: database-url
+        value: "$DATABASE_URL"
+      - name: anthropic-key
+        value: "${ANTHROPIC_API_KEY:-unset}"
+  template:
+    containers:
+      - name: $2
+        image: $IMAGE
+        command: ["python","-m","app.worker","--once"]
+        resources: { cpu: 0.5, memory: 1Gi }
+        env:
+          - { name: DATABASE_URL, secretRef: database-url }
+          - { name: ANTHROPIC_API_KEY, secretRef: anthropic-key }
+          - { name: USE_LIVE_CLAUDE, value: "$LIVE" }
+          - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+        volumeMounts:
+          - { volumeName: attachments, mountPath: /data }
+    volumes:
+      - name: attachments
+        storageType: AzureFile
+        storageName: attachments
+YAML
+}
+
+# The migration job (alembic upgrade head). It needs the same storage settings as the API and the worker:
+# migration 0016 (relative attachment paths) finds the scans through ATTACHMENT_STORAGE_DIR, and without the
+# mount and the variable it counts every row as outside the storage root, changes nothing, and still reports
+# success. update.sh applies the same settings to a job that was created without them.
+write_migrate_job_yaml() {  # $1 file
+cat > "$1" <<YAML
+location: $LOCATION
+properties:
+  environmentId: $(az containerapp env show -g "$RG" -n "$ENV_NAME" --query id -o tsv)
+  configuration:
+    triggerType: Manual
+    manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+    replicaTimeout: 600
+    replicaRetryLimit: 1
+    registries:
+      - server: $ACR_SERVER
+        username: $ACR_USER
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: "$ACR_PASS"
+      - name: database-url
+        value: "$DATABASE_URL"
+  template:
+    containers:
+      - name: job-migrate-$NAME
+        image: $IMAGE
+        command: ["alembic"]
+        args: ["upgrade", "head"]
+        resources: { cpu: 0.5, memory: 1Gi }
+        env:
+          - { name: DATABASE_URL, secretRef: database-url }
+          - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+        volumeMounts:
+          - { volumeName: attachments, mountPath: /data }
+    volumes:
+      - name: attachments
+        storageType: AzureFile
+        storageName: attachments
+YAML
+}
+
 echo "== One-off migration job (alembic upgrade head)"
 if exists az containerapp job show -g "$RG" -n "job-migrate-$NAME"; then
   # It holds the old database password; recreating it is simpler than patching it, and it keeps no data.
   echo "   replacing the migration job left by an earlier run"
   az containerapp job delete -g "$RG" -n "job-migrate-$NAME" --yes -o none
 fi
-az containerapp job create -g "$RG" -n "job-migrate-$NAME" --environment "$ENV_NAME" \
-  --trigger-type Manual --replica-timeout 600 --replica-retry-limit 1 \
-  --image "$IMAGE" --registry-server "$ACR_SERVER" --registry-username "$ACR_USER" --registry-password "$ACR_PASS" \
-  --secrets "database-url=$DATABASE_URL" --env-vars "DATABASE_URL=secretref:database-url" \
-  --command "alembic" --args "upgrade" "head" --cpu 0.5 --memory 1Gi -o none
+write_migrate_job_yaml "$TMP/migrate-job.yaml"
+az containerapp job create -g "$RG" -n "job-migrate-$NAME" --yaml "$TMP/migrate-job.yaml" -o none
 # Run the migration now and wait for it, so the API never starts against an empty
 # database (it seeds the fleet on startup and would crash-loop without the tables).
 echo "   running the migration and waiting for it..."
@@ -224,25 +337,110 @@ if [[ "$STATUS" != "Succeeded" ]]; then
 fi
 echo "   migration succeeded"
 
-echo "== API app (ingress: $INGRESS) and worker app"
+# Seed the demo fleet and the six report templates ONCE, here, and never again. The apps run with
+# SEED_ON_STARTUP=false, so an update, restart or resume does not bring back a template or instrument that was
+# deleted (seeding is insert-only and never overwrites one). (deploy.sh refuses to run when the apps exist, so reaching this point
+# means a new environment, or one that stopped half way; the seed is idempotent, so repeating it then is safe.)
+# The job stays as a manual job: to seed again on purpose, start it by hand (see the README).
+echo "== One-off seed job (demo instruments and templates, first deploy only)"
+if exists az containerapp job show -g "$RG" -n "job-seed-$NAME"; then
+  echo "   replacing the seed job left by an earlier run"
+  az containerapp job delete -g "$RG" -n "job-seed-$NAME" --yes -o none
+fi
+az containerapp job create -g "$RG" -n "job-seed-$NAME" --environment "$ENV_NAME" \
+  --trigger-type Manual --replica-timeout 600 --replica-retry-limit 1 \
+  --image "$IMAGE" --registry-server "$ACR_SERVER" --registry-username "$ACR_USER" --registry-password "$ACR_PASS" \
+  --secrets "database-url=$DATABASE_URL" --env-vars "DATABASE_URL=secretref:database-url" \
+  --command "sh" --args "-c" "python -m app.seed_instruments && python -m app.seed_templates" --cpu 0.5 --memory 1Gi -o none
+echo "   running the seed and waiting for it..."
+az containerapp job start -g "$RG" -n "job-seed-$NAME" -o none
+STATUS=""
+for _ in $(seq 1 30); do
+  STATUS="$(az containerapp job execution list -g "$RG" -n "job-seed-$NAME" --query '[0].properties.status' -o tsv 2>/dev/null || true)"
+  [[ "$STATUS" == "Succeeded" || "$STATUS" == "Failed" ]] && break
+  sleep 10
+done
+if [[ "$STATUS" != "Succeeded" ]]; then
+  echo "The seed did not succeed (status: ${STATUS:-unknown}). Nothing else was started. See the job log:" >&2
+  echo "  az containerapp job logs show -g $RG -n job-seed-$NAME --container job-seed-$NAME" >&2
+  exit 1
+fi
+echo "   seed succeeded"
+
+echo "== API app (ingress: $INGRESS) and worker ($WORKER_MODE)"
 if [[ "$INGRESS" == "external" ]]; then INGRESS_YAML="ingress: { external: true, targetPort: 8000, allowInsecure: false }"; else INGRESS_YAML="ingress: { external: false, targetPort: 8000, allowInsecure: false }"; fi
-write_app_yaml "$TMP/api.yaml" "api" '["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log"]' "$INGRESS_YAML" "          - { name: SHARED_PASSWORD, secretRef: shared-password }"
-write_app_yaml "$TMP/worker.yaml" "worker" '["python","-m","app.worker"]' "activeRevisionsMode: Single" ""
+API_ENV="          - { name: SHARED_PASSWORD, secretRef: shared-password }"
+if [[ "$WORKER_MODE" == "job" ]]; then
+  # The jobs come first: the API's settings name the worker job, and the API's identity is allowed to start only that job.
+  for job in "$WORKER_JOB" "$SWEEP_JOB"; do
+    if exists az containerapp job show -g "$RG" -n "$job"; then
+      echo "   replacing $job left by an earlier run"
+      az containerapp job delete -g "$RG" -n "$job" --yes -o none
+    fi
+  done
+  write_job_yaml "$TMP/worker-job.yaml" "worker" "    triggerType: Manual
+    manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }"
+  write_job_yaml "$TMP/sweep-job.yaml" "worker" "    triggerType: Schedule
+    scheduleTriggerConfig: { cronExpression: \"*/15 * * * *\", parallelism: 1, replicaCompletionCount: 1 }"
+  az containerapp job create -g "$RG" -n "$WORKER_JOB" --yaml "$TMP/worker-job.yaml" -o none
+  az containerapp job create -g "$RG" -n "$SWEEP_JOB" --yaml "$TMP/sweep-job.yaml" -o none
+  API_ENV="$API_ENV
+          - { name: WORKER_TRIGGER, value: azure_job }
+          - { name: AZURE_WORKER_JOB_ID, value: \"$WORKER_JOB_ID\" }"
+fi
+write_app_yaml "$TMP/api.yaml" "api" '["python","-m","uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-access-log"]' "$INGRESS_YAML" "$API_ENV"
 az containerapp create -g "$RG" -n "api-$NAME" --yaml "$TMP/api.yaml" -o none
-az containerapp create -g "$RG" -n "worker-$NAME" --yaml "$TMP/worker.yaml" -o none
+if [[ "$WORKER_MODE" == "job" ]]; then
+  echo "== Letting the API start the worker job (managed identity, Contributor on that one job only)"
+  az containerapp identity assign -g "$RG" -n "api-$NAME" --system-assigned -o none
+  PRINCIPAL_ID="$(az containerapp show -g "$RG" -n "api-$NAME" --query identity.principalId -o tsv)"
+  # A just-created identity can take a minute to replicate ("PrincipalNotFound"), so try for about a minute.
+  ROLE_OK=0
+  for _ in $(seq 1 8); do
+    if az role assignment create --assignee-object-id "$PRINCIPAL_ID" --assignee-principal-type ServicePrincipal \
+         --role Contributor --scope "$WORKER_JOB_ID" -o none 2>/dev/null; then ROLE_OK=1; break; fi
+    sleep 8
+  done
+  if [[ "$ROLE_OK" != "1" ]]; then
+    echo "Could not give the API the right to start $WORKER_JOB. The apps and jobs exist; run this by hand, then uploads start the worker:" >&2
+    echo "  az role assignment create --assignee-object-id $PRINCIPAL_ID --assignee-principal-type ServicePrincipal --role Contributor --scope $WORKER_JOB_ID" >&2
+    exit 1
+  fi
+  echo "   (a new role can take a few minutes to apply; until then a start fails and the scheduled job picks the work up)"
+else
+  write_app_yaml "$TMP/worker.yaml" "worker" '["python","-m","app.worker"]' "activeRevisionsMode: Single" ""
+  az containerapp create -g "$RG" -n "worker-$NAME" --yaml "$TMP/worker.yaml" -o none
+  if [[ -n "${ALERT_EMAIL:-}" ]]; then
+    echo "== Alert: creating an Azure Monitor alert with an email action (address not shown) for the always-on worker"
+    echo "   It is an 'always-on worker exists' alert, evaluated hourly: it may fire within about an hour and stays active while the worker keeps replicas above zero. Its exact behaviour is not verified; test it (deploy/azure/README.md)."
+    # Same commands as deploy/azure/README.md, "Alert on an always-on worker". Needs Owner or Contributor on the
+    # resource group. The address goes to Azure only; it is not written to any file.
+    az monitor action-group create -g "$RG" -n "ag-$NAME-worker" --short-name slworker \
+      --action email worker-owner "$ALERT_EMAIL" -o none
+    az monitor metrics alert create -g "$RG" -n "alert-$NAME-worker-always-on" \
+      --description "The always-on worker app has replicas above zero. It bills continuously." \
+      --scopes "$(az containerapp show -g "$RG" -n "worker-$NAME" --query id -o tsv)" \
+      --condition "min Replicas > 0" --window-size 24h --evaluation-frequency 1h --severity 2 \
+      --action "ag-$NAME-worker" -o none
+  else
+    echo "   (no ALERT_EMAIL: no Azure Monitor alert was created; see deploy/azure/README.md, 'Alert on an always-on worker')"
+  fi
+fi
 
 cat <<DONE
 
 Done. Resource group: $RG
   Postgres:  $PG.postgres.database.azure.com   (admin $PG_ADMIN; the password is stored only as a Container Apps secret)
-  Storage:   $STORAGE / share $SHARE (mounted at /data in both apps)
+  Storage:   $STORAGE / share $SHARE (mounted at /data in the API and the worker)
   Registry:  $ACR_SERVER
   Live Claude: $LIVE
+  Worker:    $( [[ "$WORKER_MODE" == "job" ]] && echo "on demand (jobs; billed only while they run)" || echo "ALWAYS ON (worker-$NAME bills continuously; WORKER_MODE=job is the cheaper default)" )
 Next:
   1. Make sure the image exists: $IMAGE
   2. (The migration already ran; run it again after a new release with:
       az containerapp job start -g $RG -n job-migrate-$NAME)
   3. Check the API log:           az containerapp logs show -g $RG -n api-$NAME --follow
+  3b. (WORKER_MODE=job) worker runs: az containerapp job execution list -g $RG -n $WORKER_JOB -o table
   4. Stop paying when finished:   ./deploy/azure/destroy.sh $NAME
 DONE
 if [[ "$INGRESS" == "external" ]]; then

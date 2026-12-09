@@ -293,6 +293,62 @@ button.fleet-row:hover {
 
 /* ---------- Template management ---------- */
 
+
+.template-export-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.template-export-toolbar p {
+  margin: 0;
+  color: var(--text-muted);
+}
+.template-export-toolbar .section-title-actions {
+  flex-wrap: wrap;
+}
+.template-export-choice {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+.template-export-choice input {
+  margin: 0;
+  width: 1em;
+  height: 1em;
+}
+.template-row-actions[inert] {
+  opacity: 0.4;
+}
+.template-import-dialog {
+  width: min(640px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.template-import-dialog::backdrop {
+  background: rgb(0 0 0 / 46%);
+}
+.template-import-dialog input[type="file"] {
+  max-width: 100%;
+}
+.template-import-dialog li {
+  margin-bottom: 8px;
+}
+
 .template-table {
   display: flex;
   flex-direction: column;
@@ -609,4 +665,15 @@ button.fleet-row:hover {
   color: var(--text);
   border-radius: 2px;
   padding: 0 1px;
+}
+.template-import-dialog .template-dependencies ul {
+  padding-left: 18px;
+}
+.template-dependency-state {
+  font-size: 0.85em;
+  color: var(--text-muted, var(--text));
+}
+.template-dependency-state.blocked {
+  color: var(--crit);
+  font-weight: 600;
 }

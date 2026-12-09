@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app import schemas, seed_instruments, seed_templates
 from app.config import get_settings
@@ -17,6 +18,8 @@ from app.routers import (
     accuracy,
     analytics,
     attachments,
+    email_intake,
+    email_unsubscribe,
     field_aliases,
     home,
     instrument_models,
@@ -28,6 +31,7 @@ from app.routers import (
     reports,
     saved_filters,
     translations,
+    worker_status,
 )
 from app.services.domain_errors import ConflictError, InvalidError, NotFoundError
 from app.services.instrument_types import ensure_default_types
@@ -35,6 +39,19 @@ from app.services.manufacturers import ensure_default_makers
 from app.services.places import PlaceTextError
 from app.shared_password import SharedPasswordMiddleware
 from app.trace import configure_logging
+
+
+def run_startup_seeds(db: Session, seed_demo_data: bool) -> None:
+    """The default instrument types and makers are part of how the app works, so they are always ensured. The
+    demo fleet and the six templates are seeded only when SEED_ON_STARTUP is on (see config.py): where it is
+    off, anything a person deleted or edited stays that way."""
+    ensure_default_types(db)
+    ensure_default_makers(db)
+    if seed_demo_data:
+        seed_instruments.seed(db)
+        seed_templates.seed(db, prune_obsolete=False)
+    else:
+        logger.info("SEED_ON_STARTUP is off: the demo instruments and templates were not seeded.")
 
 
 @asynccontextmanager
@@ -46,10 +63,7 @@ async def lifespan(app: FastAPI):
     if (warning := get_settings().stub_mode_warning):
         logger.warning(warning)
     with SessionLocal() as db:
-        ensure_default_types(db)
-        ensure_default_makers(db)
-        seed_instruments.seed(db)
-        seed_templates.seed(db)
+        run_startup_seeds(db, get_settings().seed_on_startup)
     yield
 
 
@@ -74,11 +88,12 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Total-Count"],
+    expose_headers=["X-Total-Count", "X-Held-Preview-Key"],
 )
 
 # Added after CORS, so it is the outermost layer: nothing, not even a preflight
-# or an error page, is answered before the password check (except /health).
+# or an error page, is answered before the password check. Health probes
+# and the configured token-based receipt confirmation route are exceptions.
 app.add_middleware(SharedPasswordMiddleware)
 # Outermost of all: every request gets an id and a log line, including a refused one.
 app.add_middleware(RequestTraceMiddleware)
@@ -143,10 +158,14 @@ app.include_router(reports.router)
 app.include_router(saved_filters.router)
 app.include_router(field_aliases.router)
 app.include_router(attachments.router)
+app.include_router(email_intake.router)
+app.include_router(email_unsubscribe.router)
 app.include_router(translations.router)
+app.include_router(translations.settings_router)
 app.include_router(analytics.router)
 app.include_router(home.router)
 app.include_router(accuracy.router)
+app.include_router(worker_status.router)
 
 
 @app.get("/health", tags=["meta"])

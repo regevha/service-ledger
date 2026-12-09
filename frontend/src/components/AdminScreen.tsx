@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import { countReports, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
+import { alwaysOnWarningHours, countReports, getWorkerStatus, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { useTheme } from '../theme';
 import { DateInput } from './DateInput';
 import { AccuracyScreen } from './AccuracyScreen';
+import { getEmailIntakeStatus, listHeldFiles } from '../api/emailIntake';
+import { useAsyncEffect } from '../hooks/useAsyncEffect';
+import { EmailIntakeScreen } from './email/EmailIntakeScreen';
 import { FieldAliasManagerScreen } from './FieldAliasManager';
+import { TranslationReviewSettings } from './TranslationReviewSettings';
 
-type Section = 'export' | 'aliases' | 'appearance' | 'accuracy';
-const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy'];
+type Section = 'export' | 'aliases' | 'appearance' | 'accuracy' | 'email' | 'translation-review';
+const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy', 'translation-review', 'email'];
 
 /**
  * Admin: housekeeping that is not part of the daily flow. Data export (the CSV that used to sit on the
@@ -15,7 +19,20 @@ const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy'];
  * after #/admin/, so a section can be bookmarked.
  */
 export function AdminScreen({ section, onSection, instruments }: { section: string; onSection: (s: string) => void; instruments: Instrument[] }) {
-  const current: Section = SECTIONS.find((s) => s === section) ?? 'export';
+  const [heldCount, setHeldCount] = useState<number | null>(null);
+  useAsyncEffect(async (isCancelled) => {
+    const status = await getEmailIntakeStatus();
+    if (!status.enabled || isCancelled()) return;
+    const files = await listHeldFiles();
+    if (!isCancelled()) setHeldCount(files.length);
+  }, [], '');
+  const [alwaysOnHours, setAlwaysOnHours] = useState<number | null>(null);
+  useAsyncEffect(async (isCancelled) => {
+    // A failed status call just means no notice: the Azure Monitor alert is the safety net, not this screen.
+    const hours = alwaysOnWarningHours(await getWorkerStatus().catch(() => null));
+    if (!isCancelled()) setAlwaysOnHours(hours);
+  }, [], '');
+  const current: Section = section === 'email' || section.startsWith('email/') ? 'email' : SECTIONS.find((s) => s === section) ?? 'export';
   return (
     <div className="admin-screen" data-testid="admin-screen">
       <nav className="admin-nav" aria-label="Admin sections">
@@ -28,15 +45,30 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
         <button type="button" className={`admin-nav-item ${current === 'aliases' ? 'active' : ''}`} aria-current={current === 'aliases' ? 'page' : undefined} onClick={() => onSection('aliases')}>
           Field aliases
         </button>
+        <button type="button" className={`admin-nav-item ${current === 'email' ? 'active' : ''}`} aria-current={current === 'email' ? 'page' : undefined} onClick={() => onSection('email')}>
+          Email intake{heldCount ? <><span className="status-pill ei-count" aria-hidden="true">{heldCount}</span><span className="sr-only"> ({heldCount} files to check)</span></> : null}
+        </button>
         <button type="button" className={`admin-nav-item ${current === 'appearance' ? 'active' : ''}`} aria-current={current === 'appearance' ? 'page' : undefined} onClick={() => onSection('appearance')}>
           Appearance
         </button>
+        <button type="button" className={`admin-nav-item ${current === 'translation-review' ? 'active' : ''}`} aria-current={current === 'translation-review' ? 'page' : undefined} onClick={() => onSection('translation-review')}>
+          Translation review
+        </button>
       </nav>
       <div className="admin-body">
-        {current === 'aliases' ? (
+        {alwaysOnHours !== null && (
+          <div className="banner banner-crit" role="status" data-testid="always-on-worker-notice">
+            The always-on worker has been running for {alwaysOnHours} {alwaysOnHours === 1 ? 'hour' : 'hours'}. It bills continuously. Switch to the on-demand worker (<code>WORKER_MODE=job</code>) unless this is intended.
+          </div>
+        )}
+        {current === 'email' ? (
+          <EmailIntakeScreen section={section} onHeldCount={setHeldCount} />
+        ) : current === 'aliases' ? (
           <FieldAliasManagerScreen onBack={() => onSection('')} />
         ) : current === 'appearance' ? (
           <Appearance />
+        ) : current === 'translation-review' ? (
+          <TranslationReviewSettings />
         ) : current === 'accuracy' ? (
           <AccuracyScreen />
         ) : (

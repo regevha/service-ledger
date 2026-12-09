@@ -1,3 +1,4 @@
+import { SourceLine } from './email/SourceLine';
 import { showToast } from '../toast';
 import { useEffect, useState } from 'react';
 import {
@@ -7,7 +8,6 @@ import {
   finalizeReport,
   getReport,
   getReportDuplicates,
-  getReportTemplate,
   reportPdfUrl,
   updateReportFields,
   type Instrument,
@@ -23,6 +23,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useConfirmLeave, useNavigationGuard } from '../navigationGuard';
 import { reviewSnapshot } from '../reviewSnapshot';
+import { downtimeOf, downtimePayload, EMPTY_DOWNTIME, sameDowntime, type DowntimeEntry } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
 import { RowMenu } from './RowMenu';
 import { SearchMatches } from './SearchMatches';
@@ -51,6 +52,7 @@ export function ReportDetailScreen({
   onViewInstrument,
   fieldConfidenceThreshold,
   highlight,
+  onContinue,
 }: {
   item: ReportListItem;
   instruments: Instrument[];
@@ -63,11 +65,14 @@ export function ReportDetailScreen({
   fieldConfidenceThreshold: number;
   /** The free-text search this report was opened from; its matches are shown highlighted above the fields. */
   highlight?: string;
+  onContinue?: (reportId: string) => void;
 }) {
+  const [reload, setReload] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [template, setTemplate] = useState<ReportTemplate | null>(null);
   const [fields, setFields] = useState<Record<string, unknown>>({});
   const [reportDate, setReportDate] = useState<string | null>(null);
+  const [downtime, setDowntime] = useState<DowntimeEntry>(EMPTY_DOWNTIME);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const phone = useMediaQuery('(max-width: 620px)');
@@ -85,7 +90,8 @@ export function ReportDetailScreen({
   // screen itself, so a failure keeps the form and the scan view where they were.
   const [saving, setSaving] = useState<'save' | 'finalize' | null>(null);
   const [saveError, setSaveError] = useState<{ message: string; finalize: boolean } | null>(null);
-  const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate) !== savedSnapshot;
+  const isRepair = template?.report_type === 'repair';
+  const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
   const confirmLeave = useConfirmLeave();
 
@@ -112,27 +118,12 @@ export function ReportDetailScreen({
       setReport(r);
       setFields(r.extracted_fields ?? {});
       setReportDate(r.report_date);
-      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date));
-      // Fetch the report's own template_id directly (GET /report-templates/
-      // {id}), not re-resolve "the" template for its instrument model +
-      // report type (findTemplate) the way this used to. resolve_template's
-      // model/report_type match can point at a *different* template than
-      // the one this report was actually confirmed against — a new
-      // model-specific template added after this report was finalized, or
-      // the instrument being renamed to a different model, would both
-      // change what findTemplate(model, reportType) returns without ever
-      // changing this report's own template_id. Rendering that
-      // newly-resolved template's field_schema against this report's
-      // already-saved extracted_fields silently showed the wrong fields —
-      // and since PATCH /reports/{id}/fields is a merge-overlay allowed even
-      // on a finalized report, saving corrections from here could
-      // permanently write the wrong template's field keys into it.
-      if (r.template_id) {
-        const tpl = await getReportTemplate(r.template_id);
-        if (!isCancelled()) setTemplate(tpl);
-      }
+      setDowntime(downtimeOf(r));
+      const repair = r.applied_template?.report_type === 'repair';
+      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date, repair ? downtimeOf(r) : undefined));
+      setTemplate(r.applied_template ?? null);
     },
-    [item],
+    [item, reload],
     'Could not load report.'
   );
 
@@ -141,9 +132,13 @@ export function ReportDetailScreen({
     setSaving(finalize ? 'finalize' : 'save');
     setSaveError(null);
     // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
-    const sent = reviewSnapshot(fields, reportDate);
+    const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
     try {
-      const updated = await updateReportFields(report.id, { extracted_fields: fields, report_date: reportDate });
+      const updated = await updateReportFields(report.id, {
+        extracted_fields: fields,
+        report_date: reportDate,
+        ...(isRepair ? downtimePayload(downtime) : {}),
+      });
       setSavedSnapshot(sent);
       const final = finalize ? await finalizeReport(report.id) : updated;
       setReport(final);
@@ -184,6 +179,7 @@ export function ReportDetailScreen({
 
   return (
     <div className="section">
+      {report && <SourceLine report={report} />}
       <div className="detail-nav-row">
         <div className="detail-nav-links">
           <button className="btn small back-link" onClick={() => confirmLeave(onBack)}>
@@ -263,6 +259,20 @@ export function ReportDetailScreen({
           <div className="spinner" />
           <div>{busyLabel ?? 'Loading report…'}</div>
         </div>
+      ) : report?.source?.channel === 'email' && (report.status === 'draft' || report.status === 'classified') && Object.keys(report.extracted_fields ?? {}).length === 0 ? (
+        <div className="unread-panel">
+          <h2 className="section-title">Not read yet</h2>
+          <div id="unread-explanation" className="banner banner-info">
+            {report.source?.read_state === 'waiting_for_limit' ? <><strong>Waiting for the daily limit.</strong> The app has read as many reports today as it may. This report will be read after the limit resets. Nothing for you to do.</>
+              : report.source?.read_state === 'queued' ? <><strong>Being read now.</strong> This usually takes under a minute. <button className="btn small" onClick={() => setReload((value) => value + 1)}>Check again</button></>
+              : report.source?.needs_report_type ? <><strong>Needs a report type.</strong> The app did not recognise this kind of report, so it has not read it. Choose Continue to pick the instrument and report type. If there is no form for it yet, you can make one from this report.</>
+              : <><strong>Not read yet.</strong> The app could not finish reading this report on its own. Choose Continue to check the instrument and report type, then read it.</>}
+          </div>
+          <div className="ei-actions">
+            {onContinue && !['waiting_for_limit', 'queued'].includes(report.source?.read_state ?? '') && <button className="btn primary" aria-describedby="unread-explanation" onClick={() => confirmLeave(() => onContinue(report.id))}>Continue</button>}
+            {report.attachments[0] && <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>}
+          </div>
+        </div>
       ) : report && template ? (
         <>
           {highlight && highlightOn && (
@@ -277,6 +287,10 @@ export function ReportDetailScreen({
           fields={fields}
           reportDate={reportDate}
           onReportDateChange={setReportDate}
+          downtime={isRepair ? downtime : undefined}
+          onDowntimeChange={setDowntime}
+          downtimeDays={report.downtime_working_days ?? null}
+          downtimeSaved={report.report_date === reportDate && sameDowntime(downtimeOf(report), downtime)}
           fieldConfidences={{}}
           fieldConfidenceThreshold={fieldConfidenceThreshold}
           onChange={(name, value) => setFields((prev) => ({ ...prev, [name]: value }))}
@@ -315,6 +329,7 @@ export function ReportDetailScreen({
               ? () => {
                   setFields(report.extracted_fields ?? {});
                   setReportDate(report.report_date);
+                  setDowntime(downtimeOf(report));
                   setEditing(false);
                 }
               : undefined

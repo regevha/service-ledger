@@ -3,14 +3,14 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.models import report_chronological_order
 
 from .filters import AnalyticsFilters, _apply_filters, _apply_unit_filters
 from .trends import trend_points, trendable_fields
-from .values import _LABOR_TRACKING_REPORT_TYPES, _as_number
+from .values import _as_number, _labor_hours_of
 
 
 def _finalized_reports_by_instrument(
@@ -19,7 +19,6 @@ def _finalized_reports_by_instrument(
     reports = (
         _apply_filters(
             db.query(models.Report)
-            .options(joinedload(models.Report.template))
             .filter(models.Report.instrument_id.isnot(None)),
             filters or AnalyticsFilters(),
         )
@@ -43,9 +42,9 @@ def _unit_comparison(instrument: models.Instrument, reports: list[models.Report]
                 qty = _as_number(entry.get("qty"))
                 if qty is not None:
                     parts_qty += qty
-        if report.template is None or report.template.report_type not in _LABOR_TRACKING_REPORT_TYPES:
+        if report.applied_template is None:
             continue
-        hours = _as_number(fields.get("labor_hours"))
+        hours = _labor_hours_of(fields)
         if hours is not None:
             labor_hours += hours
             labor_reports += 1
@@ -100,6 +99,8 @@ def compute_model_trend(
     if not units:
         return None
     by_instrument = _finalized_reports_by_instrument(db, filters)
+    all_reports = [report for unit in units for report in by_instrument.get(unit.id, [])]
+    compatible = any(candidate.name == field for candidate in trendable_fields(all_reports))
     return schemas.ModelTrendOut(
         model=model,
         field=field,
@@ -108,7 +109,7 @@ def compute_model_trend(
                 instrument_id=u.id,
                 name=u.name,
                 serial_number=u.serial_number,
-                points=trend_points(by_instrument.get(u.id, []), field),
+                points=trend_points(by_instrument.get(u.id, []), field) if compatible else [],
             )
             for u in units
         ],

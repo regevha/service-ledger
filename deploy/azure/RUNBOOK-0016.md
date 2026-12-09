@@ -4,21 +4,28 @@ Decision D-11: 0016 is tested first on a restored copy of a recent backup in a *
 
 What 0016 does: `attachments.file_path` changes from a full path (`/data/attachments/<report id>/<uuid>.pdf`) to a path relative to `ATTACHMENT_STORAGE_DIR` (`<report id>/<uuid>.pdf`). Rows whose path is **outside** `ATTACHMENT_STORAGE_DIR` are left exactly as they are (D-9); the migration neither stops nor fails on them. Downgrade turns relative paths back into full paths under the current root. The migration touches only the database, never the files on the share.
 
-**Read this first: these scripts have never run against a real Azure subscription** (see `README.md`; only `pause.sh` for the apps has). So step 1, creating the non-production environment, is itself the first real test of `deploy.sh`, `backup.sh`, `restore.sh` and `update.sh`. Expect to fix script problems; stop and report rather than improvising on production.
+**Read this first:** `deploy.sh`, `backup.sh`, `restore.sh` and `update.sh` have run on real Azure (see `README.md`), but never with a migration that rewrites data, and the way `update.sh` and `deploy.sh` now give the migration job its storage settings (section 0) has not run on Azure yet. Expect script problems; stop and report rather than improvising on production.
 
 Legend: **[script]** = a command in `deploy/azure/*.sh`. **[unchecked]** = a plain `az`/`psql` command written for this runbook that no script contains and nobody has run; read the output carefully.
 
 Names: `<src>` is the existing environment you back up (production), `<test>` a new throwaway name (3-14 chars, lowercase letters, digits, hyphens), `<prod>` is `<src>` again at the rollout. All commands run from the repository root, after `az login`, on the commit you intend to release.
 
-## 0. Blocker: no migration run on production until the deploy.sh migration-job fix (pending) lands
+## 0. The migration job needs the storage settings (fixed in SL-125; read before any release that contains 0016)
 
-0016 is already in the code on `main`. `deploy.sh` creates the migration job `job-migrate-<name>` with only `DATABASE_URL`; `ATTACHMENT_STORAGE_DIR` and the `/data` mount are set on the API and worker apps only. 0016 finds the storage root from `ATTACHMENT_STORAGE_DIR`, so in that job it would use the default `./storage/attachments` (created inside the container). **The most likely outcome is a silent no-op: the job reports Succeeded, every row counts as "outside" and is left unchanged, and `alembic_version` is stamped `0016_relative_attachment_paths`.** A later run with a fixed job then does nothing, because Alembic considers 0016 done. (It could also fail creating a folder it may not write; that is the better outcome.) The app would still read the old full paths, so nothing visibly breaks, but the migration never did its work and cannot be re-run without a downgrade.
+0016 finds the storage root from `ATTACHMENT_STORAGE_DIR` and the scans from the `/data` mount. Until SL-125, `deploy.sh` created the migration job `job-migrate-<name>` with only `DATABASE_URL`; the variable and the mount were set on the API and worker only. In that job 0016 uses the default `./storage/attachments` (inside the container), so **the most likely outcome was a silent no-op: the job reports Succeeded, every row counts as "outside" and is left unchanged, and `alembic_version` is stamped `0016_relative_attachment_paths`.** A later run with a fixed job then does nothing, because Alembic considers 0016 done. The app would still read the old full paths, so nothing visibly breaks, but the migration never did its work and cannot be re-run without a downgrade.
 
-**Therefore, until "the deploy.sh migration-job fix (pending)" has been merged and applied to `job-migrate-<src>`: do not run `update.sh <src>` (with or without `BACKUP_FIRST`), and do not start `job-migrate-<src>` by hand, with any commit that contains 0016.** That covers every release, not only step 8. The fix is a separate devops task, not part of this runbook.
+What SL-125 changed (not yet run on real Azure):
 
-Steps 1-7 on the test environment may be run before the fix to see the problem, but then the test database ends up stamped 0016 as a no-op and the result proves nothing. **After the fix lands, redo step 3 (restore) in the test environment** (and make sure its job has the fix, by `update.sh <test>` or by re-creating the environment), then redo steps 4-7.
+- `deploy.sh` creates the migration job from YAML with `ATTACHMENT_STORAGE_DIR=/data/attachments` and the `/data` mount, the same as the worker jobs.
+- `update.sh` sends the whole migration container (image, command, arguments, variables, mount) to the existing job before it starts it, so an environment created earlier gets the fix with its next release. It also resets the arguments to `upgrade head`.
 
-The check (given at the end of step 1) is run there and again before step 8 on `<src>` (with `rg-<src>` and `job-migrate-<src>`).
+**Release only from a checkout that contains SL-125.** Do not run `update.sh <src>`, or start `job-migrate-<src>` by hand, from an older commit that contains 0016.
+
+If an environment was already updated past 0016 with the old job, check its paths before anything else (the step 4 queries): rows still starting with `/data/attachments/` mean 0016 did nothing there. That case is not covered here; stop and report.
+
+Steps 1-7 on a test environment created or updated before SL-125 prove nothing for the same reason: re-create it, or run `update.sh <test>` from a checkout with SL-125, then redo step 3 (restore) and steps 4-7.
+
+The check (given at the end of step 1) is run on the test environment, and on `job-migrate-<src>` after the production release has started its migration (step 8).
 
 ## 1. Create the non-production environment
 
@@ -32,7 +39,7 @@ Then run the step 0 check [unchecked] on the new job:
 az containerapp job show -g rg-<test> -n job-migrate-<test> \
   --query "properties.template.containers[0].{env:env,mounts:volumeMounts}" -o json
 ```
-You need `ATTACHMENT_STORAGE_DIR` = `/data/attachments` in `env` and a mount at `/data`. Until the fix lands it will show neither; that is expected, and it means step 5 must wait.
+You need `ATTACHMENT_STORAGE_DIR` = `/data/attachments` in `env` and a mount at `/data`. If either is missing, stop: step 5 would be a no-op (section 0).
 
 ## 2. Take a backup of the source environment
 
@@ -100,12 +107,12 @@ If a row was outside the root (step 4 count above 0), open one such attachment t
 
 ## 8. Production window (after steps 1-7 all passed)
 
-1. Pick a quiet window; tell testers the app is unavailable for the length of the release. Re-run the step 0 check on `job-migrate-<src>`: the fix must be applied there, or stop.
+1. Pick a quiet window; tell testers the app is unavailable for the length of the release. Check out a commit that contains SL-125 (section 0); `update.sh` applies the storage settings to `job-migrate-<src>` right before it starts the migration.
 2. Backup and release in one command:
    ```
    BACKUP_FIRST=1 ./deploy/azure/update.sh <src>       # [script]
    ```
-   Note the backup folder it prints. Between the end of the migration and the roll of the API and worker to the new image there is a short gap (the apps still run the old code on the migrated schema, and the old code cannot read relative paths): scans cannot be opened and no one should upload then. To avoid it, you can stop the apps first with `./deploy/azure/pause.sh <src> --keep-db` [script] and start them with `./deploy/azure/resume.sh <src>` [script] after the release (not tried together with `update.sh`; `update.sh` rolls the image onto the stopped apps, so check that they are running again afterwards). If the migration fails, the apps keep running the old image (`update.sh` says so); nothing more to do except read the job log.
+   Right after it, run the step 0 check on `job-migrate-<src>` and the step 6 path queries: paths must now be relative. Note the backup folder it prints. Between the end of the migration and the roll of the API and worker to the new image there is a short gap (the apps still run the old code on the migrated schema, and the old code cannot read relative paths): scans cannot be opened and no one should upload then. To avoid it, you can stop the apps first with `./deploy/azure/pause.sh <src> --keep-db` [script] and start them with `./deploy/azure/resume.sh <src>` [script] after the release (not tried together with `update.sh`; `update.sh` rolls the image onto the stopped apps, so check that they are running again afterwards). If the migration fails, the apps keep running the old image (`update.sh` says so); nothing more to do except read the job log.
 3. Repeat the step 6 checks against `<src>` (open the shell with `set -- <src>`), and open an attachment in the app.
 4. **Fallback** if anything is wrong after the release:
    ```

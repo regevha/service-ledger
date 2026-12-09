@@ -17,6 +17,10 @@ const COLUMNS = [
   'technician_name',
   'report_date',
   'finalized_at',
+  'fault_noticed_date',
+  'fault_noticed_half',
+  'service_end_half',
+  'downtime_working_days',
   'extracted_fields_json',
 ];
 
