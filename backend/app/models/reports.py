@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
     Enum,
@@ -102,6 +103,8 @@ class Report(Base):
             postgresql_using="gin",
             postgresql_where=text("status = 'finalized'"),
         ),
+        CheckConstraint("fault_noticed_half in ('am', 'pm')", name="ck_reports_fault_noticed_half"),
+        CheckConstraint("service_end_half in ('am', 'pm')", name="ck_reports_service_end_half"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -143,6 +146,12 @@ class Report(Base):
     next_service_due: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     report_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # Repair reports only: the day the fault was first noticed, with the half of the day ("am" or "pm"), and
+    # the half of the service date the service ended in. Downtime is computed from them (services/downtime.py),
+    # never stored. All NULL when nobody entered them; the halves are only set together with the date.
+    fault_noticed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    fault_noticed_half: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    service_end_half: Mapped[str | None] = mapped_column(String(2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -159,6 +168,13 @@ class Report(Base):
         passive_deletes=True,
         lazy="selectin",
     )
+
+    @property
+    def downtime_working_days(self) -> float | None:
+        """Working days from the fault date to the service date; None when unknown (services/downtime.py)."""
+        from app.services.downtime import report_downtime
+
+        return report_downtime(self)
 
     @property
     def applied_template(self) -> ReportTemplate | None:

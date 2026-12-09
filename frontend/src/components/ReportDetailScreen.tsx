@@ -23,6 +23,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useConfirmLeave, useNavigationGuard } from '../navigationGuard';
 import { reviewSnapshot } from '../reviewSnapshot';
+import { downtimeOf, downtimePayload, EMPTY_DOWNTIME, sameDowntime, type DowntimeEntry } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
 import { RowMenu } from './RowMenu';
 import { SearchMatches } from './SearchMatches';
@@ -71,6 +72,7 @@ export function ReportDetailScreen({
   const [template, setTemplate] = useState<ReportTemplate | null>(null);
   const [fields, setFields] = useState<Record<string, unknown>>({});
   const [reportDate, setReportDate] = useState<string | null>(null);
+  const [downtime, setDowntime] = useState<DowntimeEntry>(EMPTY_DOWNTIME);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const phone = useMediaQuery('(max-width: 620px)');
@@ -88,7 +90,8 @@ export function ReportDetailScreen({
   // screen itself, so a failure keeps the form and the scan view where they were.
   const [saving, setSaving] = useState<'save' | 'finalize' | null>(null);
   const [saveError, setSaveError] = useState<{ message: string; finalize: boolean } | null>(null);
-  const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate) !== savedSnapshot;
+  const isRepair = template?.report_type === 'repair';
+  const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
   const confirmLeave = useConfirmLeave();
 
@@ -115,7 +118,9 @@ export function ReportDetailScreen({
       setReport(r);
       setFields(r.extracted_fields ?? {});
       setReportDate(r.report_date);
-      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date));
+      setDowntime(downtimeOf(r));
+      const repair = r.applied_template?.report_type === 'repair';
+      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date, repair ? downtimeOf(r) : undefined));
       setTemplate(r.applied_template ?? null);
     },
     [item, reload],
@@ -127,9 +132,13 @@ export function ReportDetailScreen({
     setSaving(finalize ? 'finalize' : 'save');
     setSaveError(null);
     // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
-    const sent = reviewSnapshot(fields, reportDate);
+    const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
     try {
-      const updated = await updateReportFields(report.id, { extracted_fields: fields, report_date: reportDate });
+      const updated = await updateReportFields(report.id, {
+        extracted_fields: fields,
+        report_date: reportDate,
+        ...(isRepair ? downtimePayload(downtime) : {}),
+      });
       setSavedSnapshot(sent);
       const final = finalize ? await finalizeReport(report.id) : updated;
       setReport(final);
@@ -278,6 +287,10 @@ export function ReportDetailScreen({
           fields={fields}
           reportDate={reportDate}
           onReportDateChange={setReportDate}
+          downtime={isRepair ? downtime : undefined}
+          onDowntimeChange={setDowntime}
+          downtimeDays={report.downtime_working_days ?? null}
+          downtimeSaved={report.report_date === reportDate && sameDowntime(downtimeOf(report), downtime)}
           fieldConfidences={{}}
           fieldConfidenceThreshold={fieldConfidenceThreshold}
           onChange={(name, value) => setFields((prev) => ({ ...prev, [name]: value }))}
@@ -316,6 +329,7 @@ export function ReportDetailScreen({
               ? () => {
                   setFields(report.extracted_fields ?? {});
                   setReportDate(report.report_date);
+                  setDowntime(downtimeOf(report));
                   setEditing(false);
                 }
               : undefined

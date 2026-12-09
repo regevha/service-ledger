@@ -6,6 +6,7 @@ import { prepareUpload } from '../../imageUpload';
 import type { TemplateRequest } from '../../templateRequest';
 import type { useConfirmLeave } from '../../navigationGuard';
 import { reviewSnapshot } from '../../reviewSnapshot';
+import { downtimePayload } from '../../downtime';
 import { useRef, type Dispatch, type SetStateAction } from 'react';
 import { describeSerialMatch, type SerialNotice } from './serialNotices';
 import type { Phase, PhaseAction, WaitingForTemplate } from './phases';
@@ -75,6 +76,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     pollJob,
     report,
     reportDate,
+    downtime,
     requestTemplate,
     resetToIntake,
     saving,
@@ -411,9 +413,15 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     setSaving(finalize ? 'finalize' : 'save');
     setSaveError(null);
     // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
-    const sent = reviewSnapshot(fields, reportDate);
+    // The fault date and halves belong to repair reports; other types send and compare nothing of them.
+    const isRepair = template?.report_type === 'repair';
+    const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
     try {
-      const updated = await updateReportFields(report.id, { extracted_fields: fields, report_date: reportDate });
+      const updated = await updateReportFields(report.id, {
+        extracted_fields: fields,
+        report_date: reportDate,
+        ...(isRepair ? downtimePayload(downtime) : {}),
+      });
       setSavedSnapshot(sent);
       let final = updated;
       if (finalize) final = await finalizeReport(report.id);

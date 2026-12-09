@@ -283,7 +283,7 @@ def test_export_csv_keeps_new_template_text_fields_in_one_json_cell(client, seed
     response = client.get("/reports/export").raise_for_status()
     (row,) = csv.DictReader(io.StringIO(response.text))
     assert row["id"] == report["id"]
-    assert len(row) == 9
+    assert len(row) == 13
     assert row["extracted_fields_json"].startswith("{")
     assert json.loads(row["extracted_fields_json"]) == fields
 

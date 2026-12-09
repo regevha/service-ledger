@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.db import get_db
-from app.services import report_filters, report_search
+from app.services import downtime, report_filters, report_search
 from app.services.duplicates import find_saved_duplicates
 from app.services.pdf_report import render_report_pdf
 from app.services.report_deletion import count_in_flight_jobs, remove_report_files
@@ -258,6 +258,10 @@ def export_reports(
             "technician_name",
             "report_date",
             "finalized_at",
+            "fault_noticed_date",
+            "fault_noticed_half",
+            "service_end_half",
+            "downtime_working_days",
             "extracted_fields_json",
         ]
     )
@@ -271,6 +275,10 @@ def export_reports(
             report.technician_name or "",
             report.report_date.isoformat() if report.report_date else "",
             report.finalized_at.isoformat() if report.finalized_at else "",
+            report.fault_noticed_date.isoformat() if report.fault_noticed_date else "",
+            report.fault_noticed_half or "",
+            report.service_end_half or "",
+            "" if report.downtime_working_days is None else f"{report.downtime_working_days:g}",
             # Template fields share one JSON object cell, so their values are
             # encoded inside the object and cannot start a spreadsheet formula.
             json.dumps(report.extracted_fields or {}, default=str),
@@ -384,6 +392,11 @@ def confirm_template(report_id: uuid.UUID, payload: schemas.TemplateConfirmation
         # Discard any prior extraction — it ran (or would run) against the
         # wrong schema.
         report.extracted_fields = {}
+        if template.report_type != models.ReportType.repair:
+            # The fault date and halves belong to repair reports only.
+            report.fault_noticed_date = None
+            report.fault_noticed_half = None
+            report.service_end_half = None
     try:
         db.commit()
     except IntegrityError:
@@ -396,6 +409,40 @@ def confirm_template(report_id: uuid.UUID, payload: schemas.TemplateConfirmation
     return report
 
 
+_DOWNTIME_KEYS = ("fault_noticed_date", "fault_noticed_half", "service_end_half")
+
+
+def _downtime_changes(report: models.Report, data: dict) -> dict:
+    """The fault date and halves to store for this update, and the keys to leave out of it.
+
+    They apply to repair reports only; on any other type they are dropped (ignored). A null fault date
+    clears all three; a date without halves stores the defaults; a fault date after the service date, or
+    a start and end on one day that run backwards, is a 422 and nothing is saved. The service date
+    counts as it will be after this update, so moving it before the fault date is refused too."""
+    given = [key for key in _DOWNTIME_KEYS if key in data]
+    template = report.applied_template
+    if template is None or template.report_type != models.ReportType.repair:
+        for key in given:
+            data.pop(key)
+        return {}
+    touches_service_date = "report_date" in data
+    if not given and not touches_service_date:
+        return {}
+    start = data.pop("fault_noticed_date") if "fault_noticed_date" in data else report.fault_noticed_date
+    start_half = data.pop("fault_noticed_half") if "fault_noticed_half" in data else report.fault_noticed_half
+    end_half = data.pop("service_end_half") if "service_end_half" in data else report.service_end_half
+    if start is None:
+        start_half = end_half = None
+    else:
+        start_half = start_half or downtime.DEFAULT_START_HALF
+        end_half = end_half or downtime.DEFAULT_END_HALF
+    end = data["report_date"] if touches_service_date else report.report_date
+    problem = downtime.order_problem(start, start_half, end, end_half)
+    if problem:
+        raise HTTPException(422, problem)
+    return {"fault_noticed_date": start, "fault_noticed_half": start_half, "service_end_half": end_half}
+
+
 @router.patch("/reports/{report_id}/fields", response_model=schemas.ReportOut)
 def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpdate, db: Session = Depends(get_db)):
     """§9/§6: apply corrections directly to the report's fields — overwrites
@@ -406,6 +453,8 @@ def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpda
         raise HTTPException(404, "Report not found")
 
     data = payload.model_dump(exclude_unset=True)
+    # Checked before anything changes, so a refused request leaves the report as it was.
+    data.update(_downtime_changes(report, data))
     if "extracted_fields" in data:
         incoming = data.pop("extracted_fields")
         if incoming is None:

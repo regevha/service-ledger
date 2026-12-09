@@ -168,6 +168,12 @@ export interface Report {
   parts_replaced: string | null;
   next_service_due: string | null;
   report_date: string | null;
+  /** Repair reports only: the day the fault was first noticed, and the halves of that day and of the service day. */
+  fault_noticed_date?: string | null;
+  fault_noticed_half?: 'am' | 'pm' | null;
+  service_end_half?: 'am' | 'pm' | null;
+  /** Worked out by the server; null when unknown (not zero). */
+  downtime_working_days?: number | null;
   created_at: string;
   finalized_at: string | null;
   attachments: Attachment[];
