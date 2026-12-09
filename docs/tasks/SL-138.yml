@@ -14,6 +14,8 @@ files_touched:
   - backend/app/services/report_views.py
   - backend/app/services/pdf_report.py
   - backend/tests/test_downtime.py
+  - backend/tests/test_reports_search_export.py
+  - backend/tests/test_migration_email_intake.py
   - frontend/src/generated/api-schema.ts
   - frontend/src/reviewSnapshot.ts
   - frontend/src/api.ts
