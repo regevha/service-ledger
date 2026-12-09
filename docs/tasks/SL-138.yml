@@ -17,15 +17,21 @@ files_touched:
   - backend/tests/test_reports_search_export.py
   - backend/tests/test_migration_email_intake.py
   - frontend/src/generated/api-schema.ts
+  - frontend/src/api/reports.ts
+  - frontend/src/api/types.ts
+  - frontend/src/downtime.ts
+  - frontend/src/downtime.test.ts
   - frontend/src/reviewSnapshot.ts
-  - frontend/src/api.ts
+  - frontend/src/App.css
   - frontend/src/components/ReviewScreen.tsx
   - frontend/src/components/ReportDetailScreen.tsx
   - frontend/src/components/IntakeFlow.tsx
   - frontend/src/components/intake/useIntakeSteps.ts
-  - frontend/src/components/review/
-  - frontend/src/styles/
+  - frontend/src/components/intake/useReviewState.ts
+  - frontend/src/components/review/DowntimeFields.tsx
+  - frontend/src/styles/13-downtime-entry.css
   - frontend/tests/e2e/downtime-entry.spec.ts
   - docs/tasks/SL-138.yml
+  - docs/tasks/SL-138.md
 acceptance: [SL-138]
 # Acceptance: spec-downtime-tracking-sl137.md (project doc), points 1 to 4, 6 and 7 (9 for the review screen).

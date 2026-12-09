@@ -11,6 +11,7 @@ import type { TemplateRequest } from '../templateRequest';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useConfirmLeave, useNavigationGuard } from '../navigationGuard';
 import { reviewSnapshot } from '../reviewSnapshot';
+import { sameDowntime, downtimeOf } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
 import { TranslationReview } from './TranslationReview';
 import { ConfirmClassificationScreen } from './intake/ConfirmClassificationScreen';
@@ -103,7 +104,7 @@ export function IntakeFlow({
 
   const {
     report, setReport, classification, setClassification, attachmentId, setAttachmentId, template, setTemplate,
-    fieldConfidences, extractionSeconds, fields, setFields, reportDate, setReportDate, savedSnapshot, setSavedSnapshot,
+    fieldConfidences, extractionSeconds, fields, setFields, reportDate, setReportDate, downtime, setDowntime, savedSnapshot, setSavedSnapshot,
     saving, setSaving, saveError, setSaveError, resetReview, loadExtraction,
   } = useReviewState();
   const { translation, setTranslation, translationBusy, handleAcceptTranslation, handleDiscardTranslation } = useTranslationReview({
@@ -113,7 +114,8 @@ export function IntakeFlow({
     failPhase: (...args) => steps.failPhase(...args),
     runClassification: (...args) => steps.runClassification(...args),
   });
-  const dirty = phase.name === 'review' && savedSnapshot !== null && reviewSnapshot(fields, reportDate) !== savedSnapshot;
+  const isRepair = template?.report_type === 'repair';
+  const dirty = phase.name === 'review' && savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
   const confirmLeave = useConfirmLeave();
 
@@ -151,7 +153,7 @@ export function IntakeFlow({
     onCancel, onCreateTemplate, onInstrumentAdded, preserveExisting: !!resumeReportId,
     cancelledRef, abortRef, jobIdRef, draftIdRef, discardDraftRef, submittedJobs, discardDraft, submitOrResume, pollJob,
     report, setReport, classification, setClassification, attachmentId, setAttachmentId, template, setTemplate,
-    fieldConfidences, extractionSeconds, fields, setFields, reportDate, setReportDate, savedSnapshot, setSavedSnapshot,
+    fieldConfidences, extractionSeconds, fields, setFields, reportDate, setReportDate, downtime, setDowntime, savedSnapshot, setSavedSnapshot,
     saving, setSaving, saveError, setSaveError, resetReview, loadExtraction, setTranslation,
   });
   const {
@@ -370,6 +372,10 @@ export function IntakeFlow({
           fields={fields}
           reportDate={reportDate}
           onReportDateChange={setReportDate}
+          downtime={isRepair ? downtime : undefined}
+          onDowntimeChange={setDowntime}
+          downtimeDays={report?.downtime_working_days ?? null}
+          downtimeSaved={!report || (report.report_date === reportDate && sameDowntime(downtimeOf(report), downtime))}
           fieldConfidences={fieldConfidences}
           fieldConfidenceThreshold={fieldConfidenceThreshold}
           placeholderValues={!liveClaude}
