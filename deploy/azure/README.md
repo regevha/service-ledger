@@ -186,7 +186,7 @@ The dump is **not encrypted** and holds real lab data. `backups/` is ignored by 
 
 The apps run with `SEED_ON_STARTUP=false`, so an update, restart, resume or restore never seeds. A demo template or instrument you delete stays deleted, and edits to the six seeded templates stay. (Without this setting the API seeds on every start, and seeding only inserts what is missing; it never overwrites or deletes a template.)
 
-- A change to the seeded templates in the code does **not** reach a running environment. Seeding is insert-only, so only a new database gets it. In a running environment make the change in the Templates tab, with a template export and import, or with a migration. Starting the seed job on purpose (`az containerapp job start -g rg-<name> -n job-seed-<name>`) only adds back what is missing: demo instruments, templates and field alias groups.
+- A change to the seeded templates in the code does **not** reach a running environment. Seeding is insert-only, so only a new database gets it. In a running environment make the change in the Templates tab, with a template export and import, or with a migration. Starting the seed job on purpose (`az containerapp job start -g rg-<name> -n job-seed-<name>`) only adds back what is missing: demo instruments, templates and field alias groups. Do not start it on a database that already holds real instruments: the demo fleet uses invented serials, so it would add five extra units next to yours, and two units of one model stop a document being assigned by model alone.
 - If you delete the generic "any model" template of a report type, a model with no template of its own reaches a dead end at intake. Nothing re-creates it.
 
 Local development, WSL and the tests keep `SEED_ON_STARTUP=true`.
