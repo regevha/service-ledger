@@ -79,6 +79,9 @@ class ReportSourceOut(BaseModel):
         }
 
 
+DayHalf = Literal["am", "pm"]
+
+
 class ReportOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -97,6 +100,12 @@ class ReportOut(BaseModel):
     parts_replaced: str | None
     next_service_due: date | None
     report_date: date | None
+    # Repair reports: when the fault was first noticed, and the half of the service date the service ended in.
+    fault_noticed_date: date | None = None
+    fault_noticed_half: DayHalf | None = None
+    service_end_half: DayHalf | None = None
+    # Working days between them (services/downtime.py); null when unknown, which is not zero.
+    downtime_working_days: float | None = None
     created_at: datetime
     finalized_at: datetime | None
     # The report screen's "view original scan" link (§4/§9 gap noticed while
@@ -135,6 +144,8 @@ class ReportListItemOut(BaseModel):
     report_type: ReportType | None
     technician_name: str | None
     report_date: date | None
+    fault_noticed_date: date | None = None
+    downtime_working_days: float | None = None
     created_at: datetime
     finalized_at: datetime | None
     source_channel: ReportSourceChannel = ReportSourceChannel.web
@@ -166,6 +177,11 @@ class ReportFieldsUpdate(BaseModel):
     parts_replaced: str | None = None
     next_service_due: date | None = None
     report_date: date | None = None
+    # Repair reports only (ignored on any other type). A null date clears the fault date and both halves.
+    # Giving a date without halves stores "am" for the start and "pm" for the end.
+    fault_noticed_date: date | None = None
+    fault_noticed_half: DayHalf | None = None
+    service_end_half: DayHalf | None = None
 
 
 class TemplateConfirmation(BaseModel):

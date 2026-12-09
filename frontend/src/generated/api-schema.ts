@@ -1822,6 +1822,10 @@ export interface components {
             technician_name: string | null;
             /** Report Date */
             report_date: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Downtime Working Days */
+            downtime_working_days?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -3287,6 +3291,12 @@ export interface components {
             next_service_due?: string | null;
             /** Report Date */
             report_date?: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Fault Noticed Half */
+            fault_noticed_half?: ("am" | "pm") | null;
+            /** Service End Half */
+            service_end_half?: ("am" | "pm") | null;
         };
         /**
          * ReportListItemOut
@@ -3314,6 +3324,10 @@ export interface components {
             technician_name: string | null;
             /** Report Date */
             report_date: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Downtime Working Days */
+            downtime_working_days?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -3359,6 +3373,14 @@ export interface components {
             next_service_due: string | null;
             /** Report Date */
             report_date: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Fault Noticed Half */
+            fault_noticed_half?: ("am" | "pm") | null;
+            /** Service End Half */
+            service_end_half?: ("am" | "pm") | null;
+            /** Downtime Working Days */
+            downtime_working_days?: number | null;
             /**
              * Created At
              * Format: date-time
