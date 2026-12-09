@@ -56,7 +56,14 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     const toggle = page.locator('.chart-toggle', { hasText: 'Finalized reports per instrument' }).first();
     await expect(toggle).toBeVisible({ timeout: TIMEOUT.ui });
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-    const row = page.locator('.bar-row').first();
+    // The table comes first: the model, institution and serial sit under the name, and the switch scrolls away.
+    const table = page.getByTestId('reports-per-instrument-table');
+    await expect(table.locator('.count-sub').first()).toBeVisible();
+    await expect(table.locator('thead .count-wide').first()).toBeHidden();
+    const viewSwitch = page.getByRole('group', { name: 'Show reports per instrument as' });
+    await expect(viewSwitch).toHaveCSS('position', 'static');
+    await viewSwitch.getByRole('button', { name: 'Chart' }).click();
+    const row = page.getByTestId('reports-per-instrument-chart').locator('.bar-row').first();
     await expect(row).toBeVisible();
     const [label, value, track] = await Promise.all([
       row.locator('.bar-row-label').boundingBox(),
