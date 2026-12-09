@@ -55,7 +55,33 @@ echo "== Building $IMAGE in the registry"
 az acr build -r "$ACR" -t "service-ledger:$IMAGE_TAG" -f backend/Dockerfile .
 
 echo "== Migration with the new image"
-az containerapp job update -g "$RG" -n "job-migrate-$NAME" --image "$IMAGE" -o none
+# The new image and the storage settings go in together. The migration job used to be created with only
+# DATABASE_URL; migration 0016 (relative attachment paths) needs ATTACHMENT_STORAGE_DIR and the /data mount to find
+# the scans, and without them it changes nothing and still succeeds. The whole container is sent (name, command,
+# args, secret reference, variables, mount), so it makes no difference whether Azure merges or replaces it, and
+# the arguments are reset to "upgrade head" (a downgrade left in them by hand is not run again).
+MIGRATE_CONTAINER="$(az containerapp job show -g "$RG" -n "job-migrate-$NAME" --query 'properties.template.containers[0].name' -o tsv)"
+MIGRATE_YAML="$(mktemp)"; trap 'rm -f "$MIGRATE_YAML"' EXIT
+cat > "$MIGRATE_YAML" <<YAML
+properties:
+  template:
+    containers:
+      - name: $MIGRATE_CONTAINER
+        image: $IMAGE
+        command: ["alembic"]
+        args: ["upgrade", "head"]
+        resources: { cpu: 0.5, memory: 1Gi }
+        env:
+          - { name: DATABASE_URL, secretRef: database-url }
+          - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+        volumeMounts:
+          - { volumeName: attachments, mountPath: /data }
+    volumes:
+      - name: attachments
+        storageType: AzureFile
+        storageName: attachments
+YAML
+az containerapp job update -g "$RG" -n "job-migrate-$NAME" --yaml "$MIGRATE_YAML" -o none
 # Follow the run just started (the list also holds earlier runs, e.g. the one from deploy.sh).
 EXEC="$(az containerapp job start -g "$RG" -n "job-migrate-$NAME" --query name -o tsv)"
 [[ -n "$EXEC" ]] || { echo "could not start the migration job" >&2; exit 1; }
@@ -74,7 +100,7 @@ echo "   migration succeeded"
 
 echo "== Rolling the API and the worker to the new image"
 # SEED_ON_STARTUP=false is set in the same update as the image, so the new revision never seeds: a template or
-# instrument deleted in the app must not come back, and an edited template must not be overwritten. (Environments
+# instrument deleted in the app must not come back (seeding is insert-only, so edits are safe either way). (Environments
 # created before this setting existed get it here; --set-env-vars keeps every other variable.) This is
 # configuration; nothing is seeded by this script. deploy.sh seeded once, at the first deploy.
 az containerapp update -g "$RG" -n "api-$NAME" --image "$IMAGE" --set-env-vars SEED_ON_STARTUP=false -o none

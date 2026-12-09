@@ -4,12 +4,12 @@ These scripts create and run a ServiceLedger environment on Azure Container Apps
 
 Run every script from the repository root, after `az login`. Each takes the environment name you chose at the first deploy (3 to 14 characters: lowercase letters, digits, hyphens, starting with a letter), for example `sl-test`. Everything it creates lives in the resource group `rg-<name>`.
 
-## Status (2026-12-01)
+## Status (2026-12-09)
 
 | Script | Run on real Azure |
 | --- | --- |
-| `deploy.sh` | Yes, including the rerun after a half-finished first run. The on-demand worker mode (`WORKER_MODE=job`) was deployed on 2026-12-01; its checks are still open (project doc `checklist-on-demand-worker-azure-verification.md`). |
-| `update.sh` | Yes, in the always-on worker mode. Not yet in `WORKER_MODE=job`. |
+| `deploy.sh` | Yes, including the rerun after a half-finished first run. The on-demand worker (`WORKER_MODE=job`, now the default) was deployed on 2026-12-01 and reported working on 2026-12-06; its checks are still open (project doc `checklist-on-demand-worker-azure-verification.md`). |
+| `update.sh` | Yes, in the always-on worker mode (`WORKER_MODE=app`). Not confirmed in `WORKER_MODE=job`. |
 | `backup.sh`, `restore.sh` | Yes, including restore's stop and start of the apps. The database was restored from a backup again on 2026-12-01. |
 | `pause.sh`, `resume.sh` | Yes, for the apps and the database. |
 | `set-secrets.sh` | Not confirmed. |
@@ -17,23 +17,23 @@ Run every script from the repository root, after `az login`. Each takes the envi
 
 Not tried: running `deploy.sh` against an environment that is already complete (it should refuse and change nothing), and `resume.sh` after `destroy.sh` (it should fail with a clear message).
 
-## Read before the next release: migration 0016
+## Before a release that contains migration 0016
 
-The migration job (`job-migrate-<name>`) has only `DATABASE_URL`. It does not have `ATTACHMENT_STORAGE_DIR` or the `/data` mount that the API and worker have. Migration `0016_relative_attachment_paths` needs both to find the stored files, so in this job it most likely does nothing, reports success and marks itself as done. Nothing breaks visibly, but the paths stay absolute and Alembic will not run 0016 again.
+Migration `0016_relative_attachment_paths` needs `ATTACHMENT_STORAGE_DIR` and the `/data` mount to find the stored files. The migration job used to have only `DATABASE_URL`, so in it 0016 most likely did nothing, reported success and marked itself as done. SL-125 fixed this: `deploy.sh` now creates the migration job with the same storage settings as the worker, and `update.sh` sends them to an existing job before it starts it. That fix has not run on real Azure yet.
 
-Until `deploy.sh` gives the migration job the same storage settings, follow [`RUNBOOK-0016.md`](RUNBOOK-0016.md) before any release that contains 0016. If an environment was already updated past 0016, check its `attachments.file_path` values: absolute paths starting with `/data/attachments/` mean 0016 did nothing there.
+Release only from a checkout that contains SL-125, and follow [`RUNBOOK-0016.md`](RUNBOOK-0016.md) (restore test first, then the rollout). If an environment was already updated past 0016 with the old job, check its `attachments.file_path` values: absolute paths starting with `/data/attachments/` mean 0016 did nothing there.
 
 ## What `deploy.sh` creates
 
 | Resource | Name | Size and settings |
 | --- | --- | --- |
 | PostgreSQL Flexible Server 16 | `pg-<name>-<subscription>` | Burstable B1ms, 32 GB, database `service_ledger`, reachable from Azure services only |
-| Storage account and Azure Files share | `<name><subscription>`, share `attachments` | Standard LRS; mounted at `/data` in the API and worker, scans under `/data/attachments` |
+| Storage account and Azure Files share | `<name><subscription>`, share `attachments` | Standard LRS; mounted at `/data` in the API, the worker and the migration job; scans under `/data/attachments` |
 | Container registry | `<name><subscription>` | Basic |
 | Container Apps environment and log workspace | `cae-<name>`, `log-<name>` | |
 | API app | `api-<name>` | 0.5 CPU, 1 GiB, exactly 1 replica; serves the built page and asks for the shared password |
-| Worker | `worker-<name>`, or two jobs | See "Worker modes" |
-| Migration job | `job-migrate-<name>` | Manual; runs `alembic upgrade head`; `deploy.sh` and `update.sh` start it and wait |
+| Worker | two jobs (default), or the app `worker-<name>` | See "Worker modes" |
+| Migration job | `job-migrate-<name>` | Manual; runs `alembic upgrade head` with the storage settings and `/data` mount; `deploy.sh` and `update.sh` start it and wait |
 | Seed job | `job-seed-<name>` | Manual; seeds the demo instruments and the six templates; `deploy.sh` runs it once |
 
 In names, `<name>` drops its hyphens where Azure allows none, and `<subscription>` is the first 6 characters of the subscription id.
@@ -44,23 +44,74 @@ One image (`backend/Dockerfile`) holds the API, the worker and the built fronten
 
 ## Worker modes
 
-| | `WORKER_MODE=app` (default) | `WORKER_MODE=job` |
+| | `WORKER_MODE=job` (default) | `WORKER_MODE=app` (fallback) |
 | --- | --- | --- |
-| What runs | App `worker-<name>`, always on, polls the job table | Job `job-worker-<name>` (`python -m app.worker --once`), plus `job-sweep-<name>` every 15 minutes |
-| How work starts | The worker finds it within a second | The API starts `job-worker-<name>` through the Azure API each time it queues a job; the sweep catches any start that failed |
-| When it stops | Never | 30 seconds after the last job |
-| Cost | Billed all the time | Billed per second while a run works |
+| What runs | Job `job-worker-<name>` (`python -m app.worker --once`), plus `job-sweep-<name>` every 15 minutes | App `worker-<name>`, always on, polls the job table |
+| How work starts | The API starts `job-worker-<name>` through the Azure API each time it queues a job; the sweep catches any start that failed | The worker finds it within a second |
+| When it stops | 30 seconds after the last job | Never |
+| Cost | Billed per second while a run works | Billed all the time |
 
-In job mode only one run works the queue at a time (a Postgres advisory lock); a second run waits 10 seconds, then leaves the queue to the first. The API's managed identity gets Contributor on the worker job only, not on the resource group. Granting it needs Owner or User Access Administrator on the subscription, and a new role can take a few minutes to apply; until then uploads wait for the sweep.
+Cost is the reason for the default: an always-on worker bills around the clock, an on-demand one only while it runs. `./deploy/azure/deploy.sh <name>` with no `WORKER_MODE` creates the on-demand worker. Regev reported on 2026-12-06 that an on-demand deployment works as expected; it has not been run against real Azure by the scripts' authors (see "What was not verified" below).
 
-The other scripts detect the mode by themselves. Switching an environment from one mode to the other is not supported: back up, `destroy.sh`, deploy again in the new mode, restore.
+On demand (`WORKER_MODE=job`, the default): there is no always-on worker; instead:
+
+- `job-worker-<name>`: a manual job running `python -m app.worker --once`. The API starts it (Azure REST call with the API's own managed identity, `WORKER_TRIGGER=azure_job`, `AZURE_WORKER_JOB_ID`) each time a job is queued: after a classify, extract or translate request, and after a prompt approval. It works the queue, waits 30 seconds for more (a classify is usually followed by an extract), and exits.
+- `job-sweep-<name>`: the same job on a schedule (every 15 minutes), the safety net when a start fails (for example the role below has not applied yet, or the Azure API is down). A run that finds nothing exits after the 30 seconds.
+- Only one run works the queue at a time (a Postgres advisory lock); a second run waits up to 10 seconds, then leaves the queue to the first.
+- The API's identity gets the Contributor role on the worker job only (not on the resource group). The person running `deploy.sh` needs the right to create role assignments on the subscription (Owner, or User Access Administrator). A new role can take a few minutes to apply.
+- Billing is per second while a run is working, so a few uploads a day cost close to nothing for the worker. The API and the database still run all the time.
+- Email intake needs the separate scheduled poller job (below) to start the worker job: give it the worker trigger settings and an identity allowed to start `job-worker-<name>`. Two separate jobs, two containers, neither running when idle.
+- `update.sh`, `set-secrets.sh`, `pause.sh`, `resume.sh` and `restore.sh` detect the mode by themselves. While paused, the scheduled job still fires every 15 minutes and fails against the stopped database; that is harmless. Look at runs with `az containerapp job execution list -g rg-<name> -n job-worker-<name> -o table`.
+
+Always on (`WORKER_MODE=app ./deploy/azure/deploy.sh <name>`, the fallback): `worker-<name>` is an app with one replica that polls the job table. It starts every job at once (no cold start), and it bills continuously. `deploy.sh` prints a one-line note about that, and the Admin screen shows a red notice once the worker has been up for more than `ALWAYS_ON_WORKER_WARN_HOURS` (default 24, set on the API app; the worker records its start time in the shared `/data/worker-state/always-on.json`). The notice is a hint, not a guarantee: it needs the API and the worker up, a restart starts the count again, and nobody is looking at Admin at night. The Azure Monitor alert below is the safety net.
+
+### Alert on an always-on worker (Azure Monitor)
+
+Only for `WORKER_MODE=app`. This is an out-of-app safety net, and it is an **"an always-on worker exists" alert evaluated hourly, not a 24-hour timer**. The condition below looks at the app's replica count over a 24-hour window and fires when the minimum is above 0. A metric alert only aggregates the datapoints that exist in its window, so it may fire within about an hour of creation, even for a worker that has been up for minutes. After that it stays active while the worker runs and keeps replicas above zero. **Its exact firing and resolving behaviour (including what happens when the app is deleted or scaled to zero) is not verified on Azure.** The 24-hour signal is the Admin notice (`ALWAYS_ON_WORKER_WARN_HOURS`); the alert is what still reaches you when nobody opens Admin.
+
+Who runs it: someone with Owner or Contributor on `rg-<name>`. The email address is passed at run time and is never stored in the repo (it is a public repo).
+
+Either let `deploy.sh` do it (off unless the variable is set; it is ignored with a warning when `WORKER_MODE=job`, and the address is not printed): `WORKER_MODE=app ALERT_EMAIL=<address> ./deploy/azure/deploy.sh <name>`, or run the same commands for an existing environment:
+
+```bash
+NAME=<name>; RG=rg-$NAME; ALERT_EMAIL=<address>          # type the address here; do not commit it
+az monitor action-group create -g "$RG" -n "ag-$NAME-worker" --short-name slworker \
+  --action email worker-owner "$ALERT_EMAIL"
+az monitor metrics alert create -g "$RG" -n "alert-$NAME-worker-always-on" \
+  --description "The always-on worker app has replicas above zero. It bills continuously." \
+  --scopes "$(az containerapp show -g "$RG" -n "worker-$NAME" --query id -o tsv)" \
+  --condition "min Replicas > 0" --window-size 24h --evaluation-frequency 1h --severity 2 \
+  --action "ag-$NAME-worker"
+```
+
+Test it on Azure before relying on it:
+
+1. Confirm the metric exists: `az monitor metrics list-definitions --resource <worker app id> -o table` (Container Apps list `Replicas`). If the command above is refused, start here.
+2. Use a short window to see it fire: `az monitor metrics alert update -g "$RG" -n "alert-$NAME-worker-always-on" --window-size 15m --evaluation-frequency 5m`, wait for the mail (a few minutes), then put back `--window-size 24h --evaluation-frequency 1h`.
+3. Check what happens when the worker is stopped or deleted: does the alert resolve, and is a "resolved" mail sent?
+4. To test the Admin notice instead, set `ALWAYS_ON_WORKER_WARN_HOURS=0.1` on the API app (`az containerapp update -g "$RG" -n "api-$NAME" --set-env-vars ALWAYS_ON_WORKER_WARN_HOURS=0.1`) and open Admin after 6 minutes; set it back afterwards.
+
+If the metric alert behaves differently from the above, a Log Analytics scheduled-query alert on the Container Apps logs or system logs (the environment writes to `log-<name>`) is the alternative. Remove the alert with `az monitor metrics alert delete` and `az monitor action-group delete` when the environment moves to on-demand (`destroy.sh` removes them with the resource group).
+
+Optional backstop: a Cost Management budget on `rg-<name>` (Cost Management, Budgets, scope the resource group, alert at 80% and 100%, recipients: the same address, entered in the portal). Cost data lags by many hours up to a day, so it protects the total bill, not the 24-hour case; it is not a replacement for the alert above.
+
+### Moving an existing always-on environment to on-demand
+
+An environment created with `WORKER_MODE=app` keeps working unchanged: `update.sh`, `pause.sh` and the rest detect the worker app. `deploy.sh` refuses to touch a running environment, so the move is manual. Two ways:
+
+1. Safest, costs a short outage: `./deploy/azure/backup.sh <name>`, `./deploy/azure/destroy.sh <name>`, `./deploy/azure/deploy.sh <name>` (on-demand now), then `./deploy/azure/restore.sh <name> <backup folder>` (the folder `backup.sh` printed). Nothing to hand-edit; the cost is the downtime and a new API address if the ingress name changes.
+2. In place (not run against Azure): (a) create `job-worker-<name>` and `job-sweep-<name>` with the same image, secrets, environment variables and `/data` mount as `worker-<name>`, as `write_job_yaml` in `deploy.sh` does (manual trigger with command `python -m app.worker --once`, and a schedule `*/15 * * * *`); (b) give the API app `WORKER_TRIGGER=azure_job` and `AZURE_WORKER_JOB_ID=<full resource id of job-worker-<name>>` (`az containerapp update ... --set-env-vars`); (c) turn on its system-assigned identity (`az containerapp identity assign --system-assigned`) and give it the Contributor role on that one job (`az role assignment create --assignee-object-id <principal id> --assignee-principal-type ServicePrincipal --role Contributor --scope <job id>`; allow a few minutes); (d) upload a test file, and look for a run in `az containerapp job execution list`; (e) only then delete the worker app: `az containerapp delete -g rg-<name> -n worker-<name> --yes`; (f) delete the always-on alert and action group if you created them; (g) if email intake is on, give the poller job the same `WORKER_TRIGGER` and `AZURE_WORKER_JOB_ID` settings and an identity allowed to start the job. Until (e) both workers exist and both would take jobs; that is safe (a job is claimed by one), but costs money.
+
+### What was not verified (worker mode, alert, migration)
+
+Nothing in this section was run against Azure by its author: that the Monitor alert is created and emails, that the `Replicas` metric behaves as assumed, the in-place migration steps, and the poller starting the on-demand worker. Regev's own on-demand deploy (2026-12-06) is the only real run.
 
 ## First deploy
 
 ```
-./deploy/azure/deploy.sh sl-test                                  # stub mode, internal address
+./deploy/azure/deploy.sh sl-test                                  # stub mode, internal address, on-demand worker
 BUILD_IMAGE=1 ./deploy/azure/deploy.sh sl-test                    # also build the frontend and the image
-WORKER_MODE=job BUILD_IMAGE=1 ./deploy/azure/deploy.sh sl-test    # on-demand worker
+WORKER_MODE=app BUILD_IMAGE=1 ./deploy/azure/deploy.sh sl-test    # always-on worker (fallback; bills continuously)
 ANTHROPIC_API_KEY=... ./deploy/azure/deploy.sh sl-test            # live Claude
 ```
 
@@ -69,14 +120,15 @@ ANTHROPIC_API_KEY=... ./deploy/azure/deploy.sh sl-test            # live Claude
 | `LOCATION` | `westeurope` | Azure region |
 | `BUILD_IMAGE` | off | `1` builds the frontend with npm and the image in the registry. Without it, push `service-ledger:<IMAGE_TAG>` yourself first. |
 | `IMAGE_TAG` | `latest` | Image tag to deploy |
-| `WORKER_MODE` | `app` | `app` or `job` |
+| `WORKER_MODE` | `job` | `job` (on-demand, the default) or `app` (always on, billed continuously) |
+| `ALERT_EMAIL` | none | With `WORKER_MODE=app` only: also create the always-on-worker alert (see above). Ignored with a warning in job mode. |
 | `ANTHROPIC_API_KEY` | none | Turns live Claude on. Environment variable only, never a file. |
 | `SHARED_PASSWORD` | generated | At least 12 characters. A generated one is printed once at the end. |
 | `INGRESS` | `internal` | `external` gives a public address; the script asks you to type `open` first |
 
 Needs: the Azure CLI with the `containerapp` extension, `openssl`, and `npm` when `BUILD_IMAGE=1`.
 
-**If the first run stops half way** (a build error, a timeout, "name already taken" for the database), fix the cause and run the same command again. It keeps what exists, sets a new database password, recreates the migration and seed jobs, and carries on. It refuses once `api-<name>` or `worker-<name>` exists; from then on, change the environment only with the scripts below. If the API app exists but the worker does not, run `destroy.sh` and start again.
+**If the first run stops half way** (a build error, a timeout, "name already taken" for the database), fix the cause and run the same command again. It keeps what exists, sets a new database password, recreates the migration and seed jobs, and carries on. It refuses once `api-<name>` or a worker (`worker-<name>`, or the worker job) exists; from then on, change the environment only with the scripts below. If the API app exists but the worker does not, run `destroy.sh` and start again.
 
 ## Day to day
 
@@ -132,9 +184,9 @@ The dump is **not encrypted** and holds real lab data. `backups/` is ignored by 
 
 ## Seeding happens once
 
-The apps run with `SEED_ON_STARTUP=false`, so an update, restart, resume or restore never seeds. A demo template or instrument you delete stays deleted, and edits to the six seeded templates stay.
+The apps run with `SEED_ON_STARTUP=false`, so an update, restart, resume or restore never seeds. A demo template or instrument you delete stays deleted, and edits to the six seeded templates stay. (Without this setting the API seeds on every start, and seeding only inserts what is missing; it never overwrites or deletes a template.)
 
-- A change to the seeded templates in the code does **not** reach a running environment. Make it in the Templates tab, with a migration, or by starting the seed job on purpose: `az containerapp job start -g rg-<name> -n job-seed-<name>`. That job re-creates deleted demo instruments and templates and overwrites the six templates' fields.
+- A change to the seeded templates in the code does **not** reach a running environment. Seeding is insert-only, so only a new database gets it. In a running environment make the change in the Templates tab, with a template export and import, or with a migration. Starting the seed job on purpose (`az containerapp job start -g rg-<name> -n job-seed-<name>`) only adds back what is missing: demo instruments, templates and field alias groups.
 - If you delete the generic "any model" template of a report type, a model with no template of its own reaches a dead end at intake. Nothing re-creates it.
 
 Local development, WSL and the tests keep `SEED_ON_STARTUP=true`.
@@ -150,6 +202,95 @@ az containerapp job execution list -g rg-<name> -n job-worker-<name> -o table   
 
 `/health` says the process is up; `/health/ready` also checks the database and the file share. Both skip the password. The API and the worker log a warning at startup when live Claude is off.
 
+## Email intake
+
+The Gmail API deployment uses a dedicated mailbox, an Azure Key Vault secret,
+and a scheduled Container Apps Job. Provision the intake job and its secret
+references separately from `deploy.sh` and maintain its image alongside the
+API image on each release.
+
+### Authorize the mailbox for Azure
+
+1. In the approved Google Cloud project, enable Gmail API and create a **Web
+   application** OAuth client with the authorized redirect URI
+   `http://localhost:8765/oauth2/callback`. Use an OAuth audience eligible for
+   the intended deployment. Personal mode is for the sole use of the account
+   that created the project. The External Testing audience expires its Gmail
+   grant after seven days. [Google OAuth audience options](https://support.google.com/cloud/answer/15549945)
+2. Download the OAuth client JSON to a trusted, browser-capable workstation and
+   keep it outside the checkout. Sign the Azure CLI into the intended tenant
+   and subscription. The operator needs permission to set secrets in the
+   target vault, and the workstation must be able to reach its data endpoint.
+3. From the repo root on that workstation, run the enrollment helper. In the
+   browser, grant access as the dedicated mailbox. The callback is local to
+   the workstation. Azure only uses the resulting refresh credential.
+
+   ```text
+   az login
+   az account set --subscription <subscription>
+   python deploy/azure/enroll_gmail_oauth.py --client-json <path-to-client-json> --mailbox <dedicated-address> --vault <vault-name>
+   ```
+
+   The [enrollment helper](enroll_gmail_oauth.py) requests offline access with
+   `gmail.modify`, checks the authorized mailbox, and writes a new version of
+   `serviceledger-gmail-oauth` directly to Key Vault. The value contains
+   `client_id`, `client_secret`, `refresh_token`, and `mailbox`. Use fresh
+   enrollment for a cutover or credential renewal.
+
+### Configure the API and polling job
+
+1. Pause polling in any other environment that uses this mailbox. For an
+   existing Azure intake environment, turn off automatic polling in **Admin →
+   Email intake → Edit schedule** and allow any in-flight check to finish.
+2. Deploy the Gmail API release and wait for `alembic upgrade head` to succeed.
+   The repository's `update.sh` runs the migration before updating the API and
+   report worker.
+3. Give the API and intake job managed identities with access to read the
+   Key Vault secret. Use the **Key Vault Secrets User** role for RBAC vaults.
+   Add a Key Vault-backed secret on each resource and inject its reference as
+   `EMAIL_GMAIL_OAUTH`. Record the secret version and app/job configuration for
+   rotation and rollback. [Container Apps Key Vault references](https://learn.microsoft.com/en-us/azure/container-apps/manage-secrets)
+4. Set the same values on the API and the intake job. Use the dedicated mailbox
+   address from enrollment.
+
+   ```text
+   EMAIL_INTAKE_ENABLED=true
+   EMAIL_MAILBOX=gmail
+   EMAIL_SENDER=gmail
+   EMAIL_INTAKE_ADDRESS=<dedicated-address>
+   EMAIL_TRUSTED_AUTHSERV_ID=mx.google.com
+   EMAIL_GMAIL_OAUTH=<Container Apps secret reference>
+   ```
+
+   For report links, set `EMAIL_REPORT_BASE_URL` to a protected HTTPS URL the
+   recipients can reach. For receipt opt-out, set `EMAIL_UNSUBSCRIBE_BASE_URL`
+   to the recipient-reachable HTTPS origin that routes `GET /email-unsubscribe`
+   and `POST /email-unsubscribe` to the API. Set both values on the API and job
+   and keep the report and Admin routes behind the usual access controls.
+5. Create or update a scheduled job in the same Container Apps environment,
+   using the API release image and `python -m app.email_poller --scheduled`
+   with the UTC cron expression `* * * * *`. The job uses the API's database
+   and attachment mount (`ATTACHMENT_STORAGE_DIR=/data/attachments` in the
+   standard deployment). If reports use an on-demand worker, give the poller
+   the worker trigger settings and an identity authorized to start that job.
+   Each execution consults the interval and on/off setting in Admin.
+   [Azure Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
+
+### Verify and roll back
+
+Run the [live Gmail acceptance](../../docs/features/email-intake/DEMO.md#live-gmail-acceptance-check)
+with a dedicated test inbox. First verify **Check for new mail** in Admin, then
+enable automatic polling and check a separate scheduled execution. Verify a
+receipt in the sender's original thread, its report link, and opt-out from a
+recipient's device. Configure Azure Monitor for repeated `activity=automatic`
+failures, missing automatic successes while polling is enabled, and persistent
+`activity=receipt` failures. Record the tested revision and job execution.
+
+For rollback, turn automatic polling off and let any in-flight check finish.
+Restore the previous API revision and intake-job configuration and their secret
+references, then verify the restored mailbox with a manual check before
+re-enabling polling. The OAuth rollout still needs live acceptance on Azure.
+
 ## Internal address until sign-in exists
 
 The API's ingress is **internal**: reachable only from inside the virtual network. It stays that way until all of these are true:
@@ -164,6 +305,7 @@ The `open` prompt in `deploy.sh` is a reminder of this list, not a substitute fo
 
 - Custom domain and TLS certificate of your own.
 - Automatic backups of the file share (use `backup.sh`).
-- Key Vault (secrets are Container Apps secrets).
+- Key Vault for the base deployment (its secrets are Container Apps secrets). Only the email intake credential uses Key Vault, set up by hand as described above.
+- Provisioning the email intake job and its Key Vault references (`deploy.sh` does not create them).
 - A second API replica or a second worker (the worker owner column, task SL-16, comes first).
 - Who changed what: one shared password, no accounts.

@@ -70,6 +70,11 @@ class ModelUnitReliabilityOut(BaseModel):
     mean_days_between_repairs: float | None
 
 
+class ModelDowntimeMonthOut(BaseModel):
+    month: str  # "YYYY-MM"
+    working_days: float  # all units of the model together
+
+
 class ModelReliabilityOut(BaseModel):
     """How a model holds up, from its instruments' finalized repair reports.
     Averages are withheld (None) while the model has fewer than `min_repairs`
@@ -86,6 +91,10 @@ class ModelReliabilityOut(BaseModel):
     avg_labor_hours: float | None
     repairs_with_labor_hours: int
     total_labor_hours: float
+    # Repairs that have a computed downtime (a fault date); repair_count is the "of M".
+    repairs_with_downtime: int
+    # Every month from the first to the last with downtime, zero months included; empty when none.
+    downtime_months: list[ModelDowntimeMonthOut]
     units: list[ModelUnitReliabilityOut]
     fault_categories: list[ModelFaultCategoryOut]
     # Top 10 by quantity, from every finalized report of the model's instruments.

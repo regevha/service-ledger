@@ -4,7 +4,8 @@
 #   Azure Database for PostgreSQL (Flexible Server), a storage account with an
 #   Azure Files share for attachments, a container registry, a Container Apps
 #   environment, a one-off migration job (run and awaited before the apps are created), a one-off seed job (the
-#   demo instruments and templates, run once, also before the apps), the API app and the worker app. The apps
+#   demo instruments and templates, run once, also before the apps), the API app and the worker (on-demand jobs by
+#   default; WORKER_MODE=app makes it an always-on app). The apps
 #   never seed on startup (SEED_ON_STARTUP=false), so what a person deletes or edits stays that way.
 #
 # The image (backend/Dockerfile) carries the API, the worker code and the built
@@ -24,12 +25,21 @@
 #   IMAGE_TAG=latest
 #   BUILD_IMAGE=1                  build the frontend (npm) and then the image in
 #                                  the registry from backend/Dockerfile
-#   WORKER_MODE=app|job            app (default): the worker is an always-on app that polls
-#                                  the job table. job: no always-on worker; the API starts a
-#                                  Container Apps job (python -m app.worker --once) each time
-#                                  a job is queued, and a scheduled job every 15 minutes picks
-#                                  up anything a failed start left behind. Billed only while it
-#                                  runs. Not yet run against real Azure.
+#   WORKER_MODE=job|app            job (default): the on-demand worker. No always-on worker; the
+#                                  API starts a Container Apps job (python -m app.worker --once)
+#                                  each time a job is queued, and a scheduled job every 15 minutes
+#                                  picks up anything a failed start left behind. Billed only while
+#                                  it runs. app: the fallback, an always-on worker app that polls
+#                                  the job table. It bills around the clock (a notice is printed,
+#                                  and the Admin screen warns after ALWAYS_ON_WORKER_WARN_HOURS).
+#                                  Email intake needs the poller to start the worker job; see
+#                                  deploy/azure/README.md.
+#   ALERT_EMAIL=<address>          WORKER_MODE=app only: also create an Azure Monitor alert that
+#                                  emails this address while the always-on worker app exists
+#                                  (evaluated hourly; may fire within about an hour of creation;
+#                                  firing and resolving not verified on Azure)
+#                                  (off by default; the address is never stored in the repo; see
+#                                  deploy/azure/README.md, "Alert on an always-on worker").
 set -euo pipefail
 
 NAME="${1:?usage: deploy.sh <name>   (lowercase letters, digits, hyphens; 3-14 chars)}"
@@ -37,8 +47,15 @@ NAME="${1:?usage: deploy.sh <name>   (lowercase letters, digits, hyphens; 3-14 c
 
 LOCATION="${LOCATION:-westeurope}"
 INGRESS="${INGRESS:-internal}"
-WORKER_MODE="${WORKER_MODE:-app}"
-[[ "$WORKER_MODE" == "app" || "$WORKER_MODE" == "job" ]] || { echo "WORKER_MODE must be app or job" >&2; exit 1; }
+WORKER_MODE="${WORKER_MODE:-job}"
+[[ "$WORKER_MODE" == "app" || "$WORKER_MODE" == "job" ]] || { echo "WORKER_MODE must be job (the default, on-demand) or app (always on)" >&2; exit 1; }
+if [[ "$WORKER_MODE" == "job" && -n "${ALERT_EMAIL:-}" ]]; then
+  echo "WARNING: ALERT_EMAIL is ignored with WORKER_MODE=job (the on-demand worker has no always-on app to alert on)." >&2
+fi
+if [[ "$WORKER_MODE" == "app" ]]; then
+  echo "NOTE: WORKER_MODE=app is the always-on fallback. The worker bills continuously. WORKER_MODE=job (the default) bills only while it runs." >&2
+fi
+
 IMAGE_TAG="${IMAGE_TAG:-latest}"
 RG="rg-$NAME"
 SUB_SHORT="$(az account show --query id -o tsv | tr -d '-' | cut -c1-6)"
@@ -253,17 +270,56 @@ $3
 YAML
 }
 
+# The migration job (alembic upgrade head). It needs the same storage settings as the API and the worker:
+# migration 0016 (relative attachment paths) finds the scans through ATTACHMENT_STORAGE_DIR, and without the
+# mount and the variable it counts every row as outside the storage root, changes nothing, and still reports
+# success. update.sh applies the same settings to a job that was created without them.
+write_migrate_job_yaml() {  # $1 file
+cat > "$1" <<YAML
+location: $LOCATION
+properties:
+  environmentId: $(az containerapp env show -g "$RG" -n "$ENV_NAME" --query id -o tsv)
+  configuration:
+    triggerType: Manual
+    manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+    replicaTimeout: 600
+    replicaRetryLimit: 1
+    registries:
+      - server: $ACR_SERVER
+        username: $ACR_USER
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: "$ACR_PASS"
+      - name: database-url
+        value: "$DATABASE_URL"
+  template:
+    containers:
+      - name: job-migrate-$NAME
+        image: $IMAGE
+        command: ["alembic"]
+        args: ["upgrade", "head"]
+        resources: { cpu: 0.5, memory: 1Gi }
+        env:
+          - { name: DATABASE_URL, secretRef: database-url }
+          - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+        volumeMounts:
+          - { volumeName: attachments, mountPath: /data }
+    volumes:
+      - name: attachments
+        storageType: AzureFile
+        storageName: attachments
+YAML
+}
+
 echo "== One-off migration job (alembic upgrade head)"
 if exists az containerapp job show -g "$RG" -n "job-migrate-$NAME"; then
   # It holds the old database password; recreating it is simpler than patching it, and it keeps no data.
   echo "   replacing the migration job left by an earlier run"
   az containerapp job delete -g "$RG" -n "job-migrate-$NAME" --yes -o none
 fi
-az containerapp job create -g "$RG" -n "job-migrate-$NAME" --environment "$ENV_NAME" \
-  --trigger-type Manual --replica-timeout 600 --replica-retry-limit 1 \
-  --image "$IMAGE" --registry-server "$ACR_SERVER" --registry-username "$ACR_USER" --registry-password "$ACR_PASS" \
-  --secrets "database-url=$DATABASE_URL" --env-vars "DATABASE_URL=secretref:database-url" \
-  --command "alembic" --args "upgrade" "head" --cpu 0.5 --memory 1Gi -o none
+write_migrate_job_yaml "$TMP/migrate-job.yaml"
+az containerapp job create -g "$RG" -n "job-migrate-$NAME" --yaml "$TMP/migrate-job.yaml" -o none
 # Run the migration now and wait for it, so the API never starts against an empty
 # database (it seeds the fleet on startup and would crash-loop without the tables).
 echo "   running the migration and waiting for it..."
@@ -283,7 +339,7 @@ echo "   migration succeeded"
 
 # Seed the demo fleet and the six report templates ONCE, here, and never again. The apps run with
 # SEED_ON_STARTUP=false, so an update, restart or resume does not bring back a template or instrument that was
-# deleted, nor overwrite an edited template. (deploy.sh refuses to run when the apps exist, so reaching this point
+# deleted (seeding is insert-only and never overwrites one). (deploy.sh refuses to run when the apps exist, so reaching this point
 # means a new environment, or one that stopped half way; the seed is idempotent, so repeating it then is safe.)
 # The job stays as a manual job: to seed again on purpose, start it by hand (see the README).
 echo "== One-off seed job (demo instruments and templates, first deploy only)"
@@ -354,6 +410,21 @@ if [[ "$WORKER_MODE" == "job" ]]; then
 else
   write_app_yaml "$TMP/worker.yaml" "worker" '["python","-m","app.worker"]' "activeRevisionsMode: Single" ""
   az containerapp create -g "$RG" -n "worker-$NAME" --yaml "$TMP/worker.yaml" -o none
+  if [[ -n "${ALERT_EMAIL:-}" ]]; then
+    echo "== Alert: creating an Azure Monitor alert with an email action (address not shown) for the always-on worker"
+    echo "   It is an 'always-on worker exists' alert, evaluated hourly: it may fire within about an hour and stays active while the worker keeps replicas above zero. Its exact behaviour is not verified; test it (deploy/azure/README.md)."
+    # Same commands as deploy/azure/README.md, "Alert on an always-on worker". Needs Owner or Contributor on the
+    # resource group. The address goes to Azure only; it is not written to any file.
+    az monitor action-group create -g "$RG" -n "ag-$NAME-worker" --short-name slworker \
+      --action email worker-owner "$ALERT_EMAIL" -o none
+    az monitor metrics alert create -g "$RG" -n "alert-$NAME-worker-always-on" \
+      --description "The always-on worker app has replicas above zero. It bills continuously." \
+      --scopes "$(az containerapp show -g "$RG" -n "worker-$NAME" --query id -o tsv)" \
+      --condition "min Replicas > 0" --window-size 24h --evaluation-frequency 1h --severity 2 \
+      --action "ag-$NAME-worker" -o none
+  else
+    echo "   (no ALERT_EMAIL: no Azure Monitor alert was created; see deploy/azure/README.md, 'Alert on an always-on worker')"
+  fi
 fi
 
 cat <<DONE
@@ -363,6 +434,7 @@ Done. Resource group: $RG
   Storage:   $STORAGE / share $SHARE (mounted at /data in the API and the worker)
   Registry:  $ACR_SERVER
   Live Claude: $LIVE
+  Worker:    $( [[ "$WORKER_MODE" == "job" ]] && echo "on demand (jobs; billed only while they run)" || echo "ALWAYS ON (worker-$NAME bills continuously; WORKER_MODE=job is the cheaper default)" )
 Next:
   1. Make sure the image exists: $IMAGE
   2. (The migration already ran; run it again after a new release with:

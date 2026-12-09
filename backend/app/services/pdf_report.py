@@ -13,7 +13,7 @@ the system always matches what the technician actually reviewed and
 finalized on screen, rather than drifting into its own formatting rules.
 
 A pure function of an already-loaded Report (report.instrument and
-report.template are read, so callers should have them available — SQLAlchemy
+report.applied_template are read, so callers should have them available — SQLAlchemy
 will lazy-load them within the request's session if not) — no I/O beyond
 building bytes in memory, same shape as export_reports' CSV buffer.
 """
@@ -141,7 +141,7 @@ def render_report_pdf(report: models.Report) -> bytes:
     table_head_style = ParagraphStyle("SLTableHead", parent=table_cell_style, textColor=colors.white)
 
     instrument = report.instrument
-    template = report.template
+    template = report.applied_template
     report_type_label = _REPORT_TYPE_LABEL.get(template.report_type, "Report") if template else "Report"
 
     story = [
@@ -158,6 +158,13 @@ def render_report_pdf(report: models.Report) -> bytes:
     meta_rows.append(("Status", escape(_STATUS_LABEL.get(report.status, report.status.value))))
     meta_rows.append(("Lab manager", escape(report.technician_name) if report.technician_name else _EM_DASH))
     meta_rows.append(("Report date", report.report_date.isoformat() if report.report_date else _EM_DASH))
+    applied = report.applied_template
+    if report.fault_noticed_date and applied is not None and applied.report_type == models.ReportType.repair:
+        halves = {"am": "morning", "pm": "afternoon"}
+        meta_rows.append(("Fault first noticed", f"{report.fault_noticed_date.isoformat()}, {halves.get(report.fault_noticed_half or 'am', 'morning')}"))
+        meta_rows.append(("Service ended", f"{halves.get(report.service_end_half or 'pm', 'afternoon')} of the report date"))
+        days = report.downtime_working_days
+        meta_rows.append(("Downtime", f"{days:g} working days" if days is not None else _EM_DASH))
     if report.finalized_at:
         meta_rows.append(("Finalized", report.finalized_at.strftime("%Y-%m-%d %H:%M UTC")))
 

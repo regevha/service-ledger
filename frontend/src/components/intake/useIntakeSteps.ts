@@ -1,11 +1,12 @@
 import { plainMessage } from '../../plainMessages';
-import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getReportTemplate, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
+import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
 import { NOT_A_SERVICE_REPORT, REPORT_TYPE_LABEL } from '../../labels';
 import { showToast } from '../../toast';
 import { prepareUpload } from '../../imageUpload';
 import type { TemplateRequest } from '../../templateRequest';
 import type { useConfirmLeave } from '../../navigationGuard';
 import { reviewSnapshot } from '../../reviewSnapshot';
+import { downtimePayload } from '../../downtime';
 import { useRef, type Dispatch, type SetStateAction } from 'react';
 import { describeSerialMatch, type SerialNotice } from './serialNotices';
 import type { Phase, PhaseAction, WaitingForTemplate } from './phases';
@@ -35,6 +36,7 @@ export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJ
     requestTemplate: (waiting: WaitingForTemplate) => void;
     resetToIntake: () => void;
     onCancel?: () => void;
+    preserveExisting?: boolean;
     onCreateTemplate?: (request: TemplateRequest) => void;
     onInstrumentAdded?: () => Promise<void> | void;
   };
@@ -68,11 +70,13 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     onCreateTemplate,
     onInstrumentAdded,
     phase,
+    preserveExisting,
     pickInstrumentId,
     pickReportType,
     pollJob,
     report,
     reportDate,
+    downtime,
     requestTemplate,
     resetToIntake,
     saving,
@@ -145,10 +149,10 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     abortRef.current.abort();
     submittedJobs.current.clear();
     const jobId = jobIdRef.current;
-    discardDraftRef.current = true;
+    discardDraftRef.current = !preserveExisting;
     const draftId = phase.name !== 'review' && phase.name !== 'done' ? draftIdRef.current : null;
     // Stop the job first: deleting a report whose scan is still being read is refused.
-    if (jobId) await cancelExtractionJob(jobId).catch(() => undefined);
+    if (jobId && !preserveExisting) await cancelExtractionJob(jobId).catch(() => undefined);
     if (draftId) await discardDraft(draftId);
     if (onCancel) {
       onCancel();
@@ -216,17 +220,18 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
           return;
         }
         const updated = await confirmTemplate(reportId, instrumentId, tpl.id);
+        const pinned = updated.applied_template;
+        if (!pinned) throw new Error("The report's selected template is missing.");
         setReport(updated);
-        setTemplate(tpl);
-        await runExtraction(attId, reportId, tpl);
+        setTemplate(pinned);
+        await runExtraction(attId, reportId, pinned);
       }
     );
   }
 
   // Every upload is checked for language first (a cheap local check for a PDF
-  // with text, one model call for a scan). A Hebrew document stops at the
-  // review screen; anything else, or a discarded translation, goes straight on
-  // to classification.
+  // with text, one model call for a scan). Translations awaiting review stop
+  // at the review screen. Other uploads continue to classification.
   async function runTranslation(attId: string, reportId: string, includePages: number[] = []) {
     dispatchPhase({
       type: 'working',
@@ -275,7 +280,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
         return;
       }
       const result = job.classification as unknown as ClassificationResult;
-      if (result.recognized === false) {
+      if (result.recognized === false && !preserveExisting) {
         // Not a service report: nothing to pick or add. Remove the draft made for it
         // and offer another file, instead of the fleet form.
         await discardDraft(reportId);
@@ -296,14 +301,10 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
         )
       );
       if (result.resolved_template_id && result.resolved_instrument_id) {
-        // Fetch the exact template the worker attached to the report, by id
-        // — not re-resolve "a" template for this model + report type, which
-        // could pick a different row if templates changed in between (the
-        // same drift ReportDetailScreen.tsx's load had). The review screen
-        // must render the schema extraction actually runs against.
-        const tpl = await getReportTemplate(result.resolved_template_id);
-        setTemplate(tpl);
         const refreshed = await getReport(reportId);
+        const tpl = refreshed.applied_template;
+        if (!tpl) throw new Error("The report's selected template is missing.");
+        setTemplate(tpl);
         setReport(refreshed);
         await runExtraction(attId, reportId, tpl);
       } else {
@@ -412,9 +413,15 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     setSaving(finalize ? 'finalize' : 'save');
     setSaveError(null);
     // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
-    const sent = reviewSnapshot(fields, reportDate);
+    // The fault date and halves belong to repair reports; other types send and compare nothing of them.
+    const isRepair = template?.report_type === 'repair';
+    const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
     try {
-      const updated = await updateReportFields(report.id, { extracted_fields: fields, report_date: reportDate });
+      const updated = await updateReportFields(report.id, {
+        extracted_fields: fields,
+        report_date: reportDate,
+        ...(isRepair ? downtimePayload(downtime) : {}),
+      });
       setSavedSnapshot(sent);
       let final = updated;
       if (finalize) final = await finalizeReport(report.id);

@@ -2,13 +2,16 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
+from starlette.requests import ClientDisconnect
 
 from app import models, schemas
 from app.db import get_db
 from app.models import DEFAULT_INSTRUMENT_TYPE_KEY, ReportType
 from app.services import template_records as svc
+from app.services import template_transfer as transfer
 from app.services.attachment_names import source_name
 
 router = APIRouter(tags=["report-templates"])
@@ -94,7 +97,7 @@ def list_sample_scans(
     ranked: list[tuple[int, int, schemas.SampleScanOut]] = []
     for position, attachment in enumerate(attachments):
         report = attachment.report
-        this_type = report.template.report_type if report.template else None
+        this_type = report.applied_template.report_type if report.applied_template else None
         this_model = report.instrument.model if report.instrument else None
         same_type = report_type is not None and this_type == report_type
         same_model = bool(wanted_model) and (this_model or "").strip().casefold() == wanted_model
@@ -124,6 +127,65 @@ def list_sample_scans(
         )
     ranked.sort(key=lambda item: (item[0], item[1]))
     return [item[2] for item in ranked[:limit]]
+
+
+
+class CappedBodyRoute(APIRoute):
+    """Refuses a body over the 5 MB the dialog allows, whether or not it declares its size."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def capped(request: Request):
+            too_large = HTTPException(status_code=413, detail="The template file is too large. The limit is 5 MB.")
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > transfer.MAX_BODY_BYTES:
+                raise too_large
+            # A chunked request declares no size, so count what arrives and stop at the limit.
+            chunks: list[bytes] = []
+            size = 0
+            try:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > transfer.MAX_BODY_BYTES:
+                        raise too_large
+                    chunks.append(chunk)
+            except ClientDisconnect as exc:
+                raise HTTPException(status_code=400, detail="The upload stopped before it finished.") from exc
+            body = b"".join(chunks)
+            replayed = False
+
+            async def receive():
+                nonlocal replayed
+                if replayed:
+                    return await request.receive()
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+
+            return await handler(Request(request.scope, receive))
+
+        return capped
+
+
+transfer_router = APIRouter(route_class=CappedBodyRoute)
+
+
+@transfer_router.post("/report-templates/transfer/export", response_model=transfer.TemplateBundle)
+def export_template_bundle(payload: transfer.ExportRequest, db: Session = Depends(get_db)):
+    return transfer.export_bundle(db, payload)
+
+
+@transfer_router.post("/report-templates/transfer/preview", response_model=transfer.ImportPreview)
+def preview_template_bundle(payload: transfer.TemplateBundle, db: Session = Depends(get_db)):
+    return transfer.preview_import(db, payload)
+
+
+@transfer_router.post("/report-templates/transfer/import", response_model=transfer.ImportResult)
+def import_template_bundle(payload: transfer.ImportRequest, db: Session = Depends(get_db)):
+    return transfer.apply_import(db, payload)
+
+
+router.include_router(transfer_router)
 
 
 @router.get("/report-templates/{template_id}", response_model=schemas.ReportTemplateOut)

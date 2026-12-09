@@ -1,0 +1,28 @@
+/* Repair reports: fault first noticed on, and which half of the day the service ended in. */
+.downtime-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: flex-end;
+}
+.downtime-part {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.downtime-sub {
+  font-size: 0.85rem;
+  color: var(--text-muted, inherit);
+}
+.downtime-inputs {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.downtime-field select {
+  min-height: 36px;
+}
+@media (max-width: 620px) {
+  .downtime-row { flex-direction: column; align-items: stretch; }
+  .downtime-field select { min-height: 44px; font-size: 16px; }
+}

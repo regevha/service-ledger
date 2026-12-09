@@ -273,6 +273,8 @@ def test_run_forever_recovers_orphans_then_polls_and_sleeps_when_idle(client, mo
     monkeypatch.setattr(worker, "_worker_tick", fake_tick)
     monkeypatch.setattr(worker.time, "sleep", sleeps.append)
     monkeypatch.setattr(worker, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(worker, "record_start", lambda: None)  # no uptime file, no beat thread: not what this test is about
+    monkeypatch.setattr(worker, "_start_uptime_beat", lambda: None)
 
     with pytest.raises(_StopLoop):
         worker.run_forever()

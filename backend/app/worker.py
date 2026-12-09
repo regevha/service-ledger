@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -42,6 +43,7 @@ from app.job_queue import (
     _was_cancelled,
     prune_finished_jobs,
     run_lock,
+    set_email_job_state,
 )
 from app.services import prompt_gate
 from app.services.classification import classify as run_classify
@@ -53,10 +55,29 @@ from app.services.serial_check import correct_serial_typos
 from app.services.text_reader import extract_text
 from app.services.translation import identifier_check, text_layer_hebrew_share
 from app.services.translation import translate as run_translate
+from app.services.worker_uptime import BEAT_INTERVAL_SECONDS, record_beat, record_start
 from app.trace import bound_job, configure_logging
 
 logger = logging.getLogger("app.worker")
 settings = get_settings()
+
+
+def _finish_email_classification(
+    db: Session, job: models.ExtractionJob, attachment: models.Attachment, *, resolved: bool
+) -> None:
+    if not (job.params or {}).get("auto_extract"):
+        return
+    # Import here so normal worker startup does not load mailbox adapters.
+    from app.services.email_intake import queue_read
+
+    source = attachment.report.source
+    intake_file = source.intake_file if source else None
+    if intake_file is None:
+        return
+    if not resolved:
+        intake_file.read_state = models.IntakeReadState.needs_person
+        return
+    queue_read(db, intake_file, attachment, models.ExtractionJobKind.extract)
 
 
 def _run_classify_job(db: Session, job: models.ExtractionJob) -> None:
@@ -75,10 +96,7 @@ def _run_classify_job(db: Session, job: models.ExtractionJob) -> None:
     try:
         result = run_classify(db, attachment)
     except ClassificationError as e:
-        job.status = models.ExtractionJobStatus.failed
-        job.error_message = str(e)
-        job.completed_at = datetime.now(timezone.utc)
-        db.commit()
+        _fail_job(db, job, str(e))
         return
 
     if _was_cancelled(db, job.id):
@@ -136,6 +154,9 @@ def _run_classify_job(db: Session, job: models.ExtractionJob) -> None:
 
     job.status = models.ExtractionJobStatus.succeeded
     job.completed_at = datetime.now(timezone.utc)
+    _finish_email_classification(
+        db, job, attachment, resolved=bool(result.resolved_instrument_id and result.resolved_template_id)
+    )
     db.commit()
 
 
@@ -200,9 +221,12 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
                 original_text = extract_text(f.read())
         except OSError:
             pass
+        intake_settings = db.get(models.ReportIntakeSettings, 1)
+        skip_review = intake_settings is not None and not intake_settings.show_translation_review
         row = models.Translation(
             attachment_id=attachment.id,
-            status=models.TranslationStatus.pending_review,
+            status=models.TranslationStatus.accepted if skip_review else models.TranslationStatus.pending_review,
+            accepted_text=result.translated_text if skip_review else None,
             source_language=result.source_language,
             hebrew_share=result.hebrew_share,
             model_text=result.translated_text,
@@ -236,23 +260,21 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
         # pickup (e.g. two attachments on the same report racing), so the
         # worker re-checks rather than trusting the state it was enqueued
         # under.
-        job.status = models.ExtractionJobStatus.failed
-        job.error_message = "Report has no resolved instrument/template — classify and confirm a template first (§4)."
-        job.completed_at = datetime.now(timezone.utc)
-        db.commit()
+        _fail_job(db, job, "Report has no resolved instrument/template — classify and confirm a template first (§4).")
         return
     if report.status == models.ReportStatus.finalized:
         # Cheap early-out so a report finalized between submit and pickup
         # doesn't spend an API call — the router (extract_attachment) already
         # rejects this synchronously. Not sufficient on its own: the
         # authoritative re-check happens under a row lock after run_extract.
-        job.status = models.ExtractionJobStatus.failed
-        job.error_message = "Report was finalized after this job was submitted — extraction discarded."
-        job.completed_at = datetime.now(timezone.utc)
-        db.commit()
+        _fail_job(db, job, "Report was finalized after this job was submitted — extraction discarded.")
         return
 
-    template = db.get(models.ReportTemplate, report.template_id)
+    template = report.applied_template
+    snapshot = report.template_snapshot
+    if template is None:
+        _fail_job(db, job, "Report's selected template definition is missing.")
+        return
 
     try:
         result = run_extract(attachment, template)
@@ -272,7 +294,7 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
     if report.status == models.ReportStatus.finalized:
         _fail_job(db, job, "Report was finalized while this extraction was running — extraction discarded.")
         return
-    if report.template_id != template.id:
+    if report.template_id != template.id or report.template_snapshot != snapshot:
         _fail_job(
             db, job, "Report's template changed while this extraction was running — extraction discarded; resubmit."
         )
@@ -302,6 +324,7 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
         job.params = {**(job.params or {}), **prompt_fingerprint(template)}
     job.status = models.ExtractionJobStatus.succeeded
     job.completed_at = datetime.now(timezone.utc)
+    set_email_job_state(job, None)
     db.commit()
 
 
@@ -351,10 +374,7 @@ def _run_claimed_job(db: Session, job: models.ExtractionJob, job_id, kind) -> No
             db.rollback()
             failed_job = db.get(models.ExtractionJob, job.id)
             if failed_job is not None:
-                failed_job.status = models.ExtractionJobStatus.failed
-                failed_job.error_message = "Worker crashed processing this job — see server logs."
-                failed_job.completed_at = datetime.now(timezone.utc)
-                db.commit()
+                _fail_job(db, failed_job, "Worker crashed processing this job — see server logs.")
         except Exception:  # noqa: BLE001
             # The exception above wasn't just a bug in this file's own logic
             # — the session/connection itself is what's broken (a dropped
@@ -425,6 +445,20 @@ def _periodic_retention() -> None:
         logger.exception("Job retention pass failed — will retry.")
 
 
+def _start_uptime_beat() -> threading.Thread:
+    """Refresh the uptime file every BEAT_INTERVAL_SECONDS from a daemon thread, so a long job in the
+    main loop does not make the worker look gone."""
+    stop = threading.Event()  # Event.wait rather than time.sleep: never set, it is only the timer
+
+    def run() -> None:
+        while not stop.wait(BEAT_INTERVAL_SECONDS):
+            record_beat()
+
+    thread = threading.Thread(target=run, name="uptime-beat", daemon=True)
+    thread.start()
+    return thread
+
+
 def run_forever() -> None:
     """The actual `python -m app.worker` entry point: one dedicated process,
     one dedicated session per iteration, polling forever (§3). A fresh
@@ -445,6 +479,8 @@ def run_forever() -> None:
     if recovered:
         logger.warning("Recovered %d job(s) left in-progress by a previous worker run.", recovered)
 
+    record_start()  # the Admin screen's "worker up for N hours" notice reads this
+    _start_uptime_beat()
     next_recovery = time.monotonic() + settings.worker_recovery_interval_seconds
     next_retention = time.monotonic()  # one pass right after startup
     while True:

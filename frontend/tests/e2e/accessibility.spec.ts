@@ -101,7 +101,7 @@ for (const [section, link, ready] of [
 test('analytics with a table that scrolls sideways', async ({ page, request }) => {
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-A11y-${Date.now()}`, finalize: true });
   await openAnalytics(page);
-  const scroller = page.locator('.trend-table-wrap').first();
+  const scroller = page.locator('#model-comparison .trend-table-wrap').first();
   await expect(scroller).toBeVisible();
   await page.setViewportSize({ width: 900, height: 900 });
   await expect.poll(() => scroller.evaluate((el) => el.scrollWidth > el.clientWidth), { message: 'the table is wider than its box' }).toBe(true);

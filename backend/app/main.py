@@ -18,6 +18,8 @@ from app.routers import (
     accuracy,
     analytics,
     attachments,
+    email_intake,
+    email_unsubscribe,
     field_aliases,
     home,
     instrument_models,
@@ -29,6 +31,7 @@ from app.routers import (
     reports,
     saved_filters,
     translations,
+    worker_status,
 )
 from app.services.domain_errors import ConflictError, InvalidError, NotFoundError
 from app.services.instrument_types import ensure_default_types
@@ -46,7 +49,7 @@ def run_startup_seeds(db: Session, seed_demo_data: bool) -> None:
     ensure_default_makers(db)
     if seed_demo_data:
         seed_instruments.seed(db)
-        seed_templates.seed(db)
+        seed_templates.seed(db, prune_obsolete=False)
     else:
         logger.info("SEED_ON_STARTUP is off: the demo instruments and templates were not seeded.")
 
@@ -85,11 +88,12 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Total-Count"],
+    expose_headers=["X-Total-Count", "X-Held-Preview-Key"],
 )
 
 # Added after CORS, so it is the outermost layer: nothing, not even a preflight
-# or an error page, is answered before the password check (except /health).
+# or an error page, is answered before the password check. Health probes
+# and the configured token-based receipt confirmation route are exceptions.
 app.add_middleware(SharedPasswordMiddleware)
 # Outermost of all: every request gets an id and a log line, including a refused one.
 app.add_middleware(RequestTraceMiddleware)
@@ -154,10 +158,14 @@ app.include_router(reports.router)
 app.include_router(saved_filters.router)
 app.include_router(field_aliases.router)
 app.include_router(attachments.router)
+app.include_router(email_intake.router)
+app.include_router(email_unsubscribe.router)
 app.include_router(translations.router)
+app.include_router(translations.settings_router)
 app.include_router(analytics.router)
 app.include_router(home.router)
 app.include_router(accuracy.router)
+app.include_router(worker_status.router)
 
 
 @app.get("/health", tags=["meta"])

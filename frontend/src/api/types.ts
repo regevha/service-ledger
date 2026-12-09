@@ -141,10 +141,22 @@ export interface ReportTemplate {
 
 export type ReportStatus = components['schemas']['ReportStatus'];
 
+export interface ReportSource {
+  original_filename?: string | null;
+  channel: 'email' | 'web';
+  sender_address: string | null;
+  sender_label: string | null;
+  received_at: string;
+  read_state: 'queued' | 'waiting_for_limit' | 'needs_person' | null;
+  needs_report_type: boolean;
+}
+
 export interface Report {
+  source?: ReportSource | null;
   id: string;
   instrument_id: string | null;
   template_id: string | null;
+  applied_template?: ReportTemplate | null;
   status: ReportStatus;
   extracted_fields: Record<string, unknown>;
   technician_name: string | null;
@@ -156,6 +168,12 @@ export interface Report {
   parts_replaced: string | null;
   next_service_due: string | null;
   report_date: string | null;
+  /** Repair reports only: the day the fault was first noticed, and the halves of that day and of the service day. */
+  fault_noticed_date?: string | null;
+  fault_noticed_half?: 'am' | 'pm' | null;
+  service_end_half?: 'am' | 'pm' | null;
+  /** Worked out by the server; null when unknown (not zero). */
+  downtime_working_days?: number | null;
   created_at: string;
   finalized_at: string | null;
   attachments: Attachment[];
@@ -165,6 +183,7 @@ export interface Report {
 // Report/ReportOut, which stays the raw single-report detail shape the
 // review flow round-trips against.
 export interface ReportListItem {
+  source_channel?: 'email' | 'web';
   id: string;
   status: ReportStatus;
   instrument_model: string | null;
@@ -172,6 +191,9 @@ export interface ReportListItem {
   report_type: ReportType | null;
   technician_name: string | null;
   report_date: string | null;
+  /** Repairs: the day the fault was noticed, and the working days down (null when unknown, which is not zero). */
+  fault_noticed_date?: string | null;
+  downtime_working_days?: number | null;
   created_at: string;
   finalized_at: string | null;
   /** Only when the list was searched: an excerpt around the first match (matched runs are the found words), and the field it came from. */

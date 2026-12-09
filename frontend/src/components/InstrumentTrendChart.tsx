@@ -29,13 +29,15 @@ export function TrendViewSwitch({
   showTable,
   onChange,
   pictureLabel,
+  label = 'Show the trend as',
 }: {
   showTable: boolean;
   onChange: (table: boolean) => void;
   pictureLabel: string;
+  label?: string;
 }) {
   return (
-    <div className="view-switch" role="group" aria-label="Show the trend as">
+    <div className="view-switch" role="group" aria-label={label}>
       <button type="button" className={`btn small${showTable ? ' active' : ''}`} aria-pressed={showTable} onClick={() => onChange(true)}>
         Table
       </button>
