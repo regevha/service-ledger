@@ -2767,6 +2767,13 @@ export interface components {
             /** Service Interval Months */
             service_interval_months?: number | null;
         };
+        /** ModelDowntimeMonthOut */
+        ModelDowntimeMonthOut: {
+            /** Month */
+            month: string;
+            /** Working Days */
+            working_days: number;
+        };
         /** ModelFaultCategoryOut */
         ModelFaultCategoryOut: {
             /** Category */
@@ -2805,6 +2812,10 @@ export interface components {
             repairs_with_labor_hours: number;
             /** Total Labor Hours */
             total_labor_hours: number;
+            /** Repairs With Downtime */
+            repairs_with_downtime: number;
+            /** Downtime Months */
+            downtime_months: components["schemas"]["ModelDowntimeMonthOut"][];
             /** Units */
             units: components["schemas"]["ModelUnitReliabilityOut"][];
             /** Fault Categories */
