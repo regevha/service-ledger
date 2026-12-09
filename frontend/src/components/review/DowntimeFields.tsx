@@ -75,7 +75,7 @@ export function DowntimeFields({
           ? `Downtime: ${formatWorkingDays(days)}`
           : hasFault && !saved
             ? 'The downtime is worked out when you save.'
-            : 'Optional. The service date is when the service ended.'}
+            : 'Optional. Downtime counts to the service date; it stays unknown until that date is set.'}
       </div>
     </div>
   );

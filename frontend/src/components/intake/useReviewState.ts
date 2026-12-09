@@ -52,7 +52,8 @@ export function useReviewState() {
     setFields(refreshed.extracted_fields ?? {});
     setReportDate(refreshed.report_date);
     setDowntime(downtimeOf(refreshed));
-    setSavedSnapshot(reviewSnapshot(refreshed.extracted_fields ?? {}, refreshed.report_date, downtimeOf(refreshed)));
+    const repair = refreshed.applied_template?.report_type === 'repair';
+    setSavedSnapshot(reviewSnapshot(refreshed.extracted_fields ?? {}, refreshed.report_date, repair ? downtimeOf(refreshed) : undefined));
     setSaveError(null);
   }
 

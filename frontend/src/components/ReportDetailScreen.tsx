@@ -119,7 +119,8 @@ export function ReportDetailScreen({
       setFields(r.extracted_fields ?? {});
       setReportDate(r.report_date);
       setDowntime(downtimeOf(r));
-      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date, downtimeOf(r)));
+      const repair = r.applied_template?.report_type === 'repair';
+      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date, repair ? downtimeOf(r) : undefined));
       setTemplate(r.applied_template ?? null);
     },
     [item, reload],

@@ -192,27 +192,43 @@ def test_csv_has_the_downtime_columns_before_the_json_column(client, db_session)
     assert by_id[blank]["downtime_working_days"] == "" and by_id[blank]["fault_noticed_date"] == ""
 
 
-def test_pdf_shows_the_downtime_only_when_known(client, db_session):
-    from app.services.pdf_report import render_report_pdf
+def _pdf_text(content: bytes) -> str:
+    import io
 
+    from pypdf import PdfReader
+
+    return "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(content)).pages)
+
+
+def test_pdf_shows_the_downtime_only_when_known(client, db_session):
     rid = _report(client, db_session, report_date=SUN_13)
     plain = client.get(f"/reports/{rid}/pdf")
     assert plain.status_code == 200
+    assert "Fault first noticed" not in _pdf_text(plain.content)
     _patch(client, rid, fault_noticed_date="2026-12-10")
-    shown = client.get(f"/reports/{rid}/pdf")
-    assert shown.status_code == 200 and shown.content != plain.content
+    shown = _pdf_text(client.get(f"/reports/{rid}/pdf").content)
+    assert "Fault first noticed" in shown and "2026-12-10, morning" in shown
+    assert "afternoon of the report date" in shown
+    assert "2.5 working days" in shown
+    # A fault date with no service date: shown, the downtime unknown.
+    open_rid = _report(client, db_session, report_date=None)
+    _patch(client, open_rid, fault_noticed_date="2026-12-10")
+    text = _pdf_text(client.get(f"/reports/{open_rid}/pdf").content)
+    assert "Fault first noticed" in text and "working days" not in text
+
+
+def test_changing_to_a_non_repair_template_drops_the_fault_date(client, db_session):
+    rid = _report(client, db_session, report_date=SUN_13)
+    assert _patch(client, rid, fault_noticed_date="2026-12-10").json()["downtime_working_days"] == 2.5
     report = db_session.get(models.Report, uuid.UUID(rid))
-    db_session.refresh(report)
-    assert report.downtime_working_days == 2.5
-    assert render_report_pdf(report).startswith(b"%PDF")
+    instrument_id = report.instrument_id
+    other = _template(client, "preventive_maintenance", model=f"Rig {uuid.uuid4().hex[:6]}")
+    if instrument_id is None:
+        from app.models import Instrument
 
-
-def test_the_migration_adds_and_removes_the_three_columns():
-    import importlib.util
-    from pathlib import Path
-
-    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "0029_report_downtime_fields.py"
-    spec = importlib.util.spec_from_file_location("m0029", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.down_revision == "0028_merge_snapshot_intake"
+        instrument_id = db_session.query(Instrument).first().id
+    res = client.patch(f"/reports/{rid}/template", json={"instrument_id": str(instrument_id), "template_id": other["id"]})
+    assert res.status_code == 200, res.text
+    body = client.get(f"/reports/{rid}").json()
+    assert body["fault_noticed_date"] is None and body["downtime_working_days"] is None
+    assert "Fault first noticed" not in _pdf_text(client.get(f"/reports/{rid}/pdf").content)

@@ -392,6 +392,11 @@ def confirm_template(report_id: uuid.UUID, payload: schemas.TemplateConfirmation
         # Discard any prior extraction — it ran (or would run) against the
         # wrong schema.
         report.extracted_fields = {}
+        if template.report_type != models.ReportType.repair:
+            # The fault date and halves belong to repair reports only.
+            report.fault_noticed_date = None
+            report.fault_noticed_half = None
+            report.service_end_half = None
     try:
         db.commit()
     except IntegrityError:
