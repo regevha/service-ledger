@@ -116,11 +116,12 @@ def test_draft_and_non_repair_are_ignored(client, db_session):
     assert out["downtime_months"] == [] and out["repairs_with_downtime"] == 0 and out["repair_count"] == 0
 
 
-def test_absurd_year_is_cut_and_does_not_hang(client, db_session):
+def test_a_span_over_ten_years_is_unknown_and_left_out(client, db_session):
     a = _unit(client, "A1", "Quill Typo")
     t = _template(client, "Quill Typo")
-    _repair(db_session, a, t, date(2026, 12, 9), date(26, 12, 9))
+    _repair(db_session, a, t, date(2026, 12, 9), date(26, 12, 9))  # mistyped year
+    _repair(db_session, a, t, date(2026, 12, 9), date(2026, 12, 6))  # a real one: Sun 6 to Wed 9 = 4 days
     out = _get(client, "Quill Typo")
-    assert out["repairs_with_downtime"] == 1
-    assert out["downtime_months"][-1]["month"] == "2026-12"
-    assert len(out["downtime_months"]) <= 12 * 11
+    assert out["repair_count"] == 2 and out["repairs_with_downtime"] == 1
+    assert [m["month"] for m in out["downtime_months"]] == ["2026-12"]
+    assert out["downtime_months"][0]["working_days"] == 4

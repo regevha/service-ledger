@@ -61,9 +61,15 @@ def order_problem(start: date | None, start_half: str | None, end: date | None, 
     return None
 
 
-def report_downtime(report: models.Report) -> float | None:
-    """The report's downtime in working days, or None when it is unknown: not a repair, no fault date,
-    no service date, or dates in the wrong order. Unknown is not zero."""
+# A span longer than this (about ten years) is almost certainly a mistyped year (0026 for 2026). It is
+# treated as unknown: no downtime on the report, and left out of every total, rather than counted.
+MAX_SPAN_DAYS = 3660
+
+
+def _span(report: models.Report) -> tuple[date, str, date, str] | None:
+    """The start, start half, end and end half of a repair's downtime, or None when it is unknown: not a
+    repair, no fault date, no service date, dates in the wrong order, or a span over MAX_SPAN_DAYS.
+    Unknown is not zero. Checked before any day is counted, so a mistyped year costs nothing."""
     template = report.applied_template
     if template is None or template.report_type != models.ReportType.repair:
         return None
@@ -72,26 +78,19 @@ def report_downtime(report: models.Report) -> float | None:
         return None
     start_half = report.fault_noticed_half or DEFAULT_START_HALF
     end_half = report.service_end_half or DEFAULT_END_HALF
-    if order_problem(start, start_half, end, end_half):
+    if order_problem(start, start_half, end, end_half) or (end - start).days > MAX_SPAN_DAYS:
         return None
-    return working_days(start, start_half, end, end_half)
+    return start, start_half, end, end_half
 
 
-# A mistyped year (0026 for 2026) would otherwise walk centuries day by day. The monthly chart looks at
-# no more than this many days back from the service date; the report's own downtime is not affected.
-MAX_CHART_SPAN_DAYS = 3660
+def report_downtime(report: models.Report) -> float | None:
+    """The report's downtime in working days, or None when it is unknown (see _span)."""
+    span = _span(report)
+    return None if span is None else working_days(*span)
 
 
 def report_slots(report: models.Report) -> set[tuple[date, str]] | None:
     """The working half days of a repair, or None when its downtime is unknown (same rule as
-    report_downtime). Long spans are cut to the last MAX_CHART_SPAN_DAYS before the service date."""
-    if report_downtime(report) is None:
-        return None
-    start, end = report.fault_noticed_date, report.report_date
-    assert start is not None and end is not None
-    start_half = report.fault_noticed_half or DEFAULT_START_HALF
-    end_half = report.service_end_half or DEFAULT_END_HALF
-    earliest = end - timedelta(days=MAX_CHART_SPAN_DAYS)
-    if start < earliest:
-        start, start_half = earliest, DEFAULT_START_HALF
-    return set(half_day_slots(start, start_half, end, end_half))
+    report_downtime)."""
+    span = _span(report)
+    return None if span is None else set(half_day_slots(*span))
