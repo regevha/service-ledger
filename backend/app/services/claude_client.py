@@ -34,7 +34,7 @@ from app.services.errors import LiveClaudeError
 settings = get_settings()
 
 # The real BD Care EU Work Order Service Report used throughout the spec
-# (Case 03191457 / WO-91000001) — both classify() and extract() special-case
+# (Case 02000003 / WO-91000001) — both classify() and extract() special-case
 # the attachment, in stub mode, so a demo run against that one document
 # reproduces its documented behavior exactly rather than a generic stub guess.
 #

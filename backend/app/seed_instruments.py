@@ -8,8 +8,6 @@ at both the backend and the earlier UI mockups sees the same fleet.
 """
 from __future__ import annotations
 
-import hashlib
-
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
@@ -66,17 +64,9 @@ INSTRUMENTS = [
 # a document being assigned by model alone (services/classification.py).
 LEGACY_DEMO_SERIALS = {"A47291": "P900001A0003", "S80019": "MP9000030000057"}
 
-# Later versions seeded the serials printed on real forms. The seed now uses
-# invented ones, so a database seeded with the earlier values is moved the same
-# way. The old values are kept only as SHA-256 hashes (this repository is public):
-# the SHA-256 of the old serial maps to its replacement.
-REPLACED_SERIAL_HASHES = {
-    "6ba29d2a6f0a3fdf0428d74f41eb2b70dc53f1c1411813be4bf7db06f3783a12": "P900001A0003",
-    "4b510c43c63c80c9d85656021997f0080aab789a03cc564e69af3170a70e57ff": "R900002A0092",
-    "7163c5bf4b310770dd6769b947ab74e2d6e6952b10436c03b48247a4ebe942de": "MP9000030000057",
-    "5ad48941b3f7a4babe6a6d2cba044cf80d93123e28af13db142be9ab5bb68feb": "Y9004",
-    "fb9896ba0def8900c0c3f8b194c35ea6f40f7f00d448440f0cd811edf4871b73": "900005",
-}
+# Databases seeded by earlier versions of this repository may hold the serials of real
+# instruments. Those rows are real units with real reports and are never renamed:
+# seeding only inserts, so only a new database gets the invented fleet below.
 
 
 def _rename_serial(db: Session, row: Instrument, new: str) -> None:
@@ -92,10 +82,6 @@ def _migrate_legacy_serials(db: Session) -> None:
         legacy = db.query(Instrument).filter(Instrument.serial_number == old).one_or_none()
         if legacy is not None:
             _rename_serial(db, legacy, new)
-    for row in db.query(Instrument).all():
-        new = REPLACED_SERIAL_HASHES.get(hashlib.sha256((row.serial_number or "").encode()).hexdigest())
-        if new is not None:
-            _rename_serial(db, row, new)
     db.flush()
 
 

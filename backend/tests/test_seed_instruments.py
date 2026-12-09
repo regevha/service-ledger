@@ -3,8 +3,6 @@ with the earlier ones is migrated in place rather than gaining a second
 unit of each model (which would stop documents being assigned by model alone)."""
 from __future__ import annotations
 
-import hashlib
-
 from app import models, seed_instruments
 from app.models import Instrument
 
@@ -115,24 +113,3 @@ def test_seeding_fills_a_missing_manufacturer_but_keeps_one_a_person_set(db_sess
     rows = {i.model: i for i in db_session.query(Instrument).all()}
     assert rows["LSRFortessa"].manufacturer == "BD"
     assert rows["FACSAria III"].manufacturer == "Custom Maker"
-
-
-def test_a_database_seeded_with_replaced_serials_is_moved_in_place_and_keeps_its_reports(db_session, monkeypatch):
-    # The repository keeps only hashes of the serials it replaced; the test uses a stand-in pair.
-    old = "OLD-TEST-SERIAL-1"
-    monkeypatch.setitem(
-        seed_instruments.REPLACED_SERIAL_HASHES, hashlib.sha256(old.encode()).hexdigest(), "NEW-TEST-SERIAL-1"
-    )
-    unit = Instrument(name="Unit", model="FACSAria III", serial_number=old, instrument_type="flow_cytometer", status="active")
-    db_session.add(unit)
-    db_session.flush()
-    report = models.Report(instrument_id=unit.id)
-    db_session.add(report)
-    db_session.commit()
-    unit_id = unit.id
-
-    seed_instruments.seed(db_session)
-    db_session.expire_all()
-
-    assert db_session.get(Instrument, unit_id).serial_number == "NEW-TEST-SERIAL-1"
-    assert db_session.get(models.Report, report.id).instrument_id == unit_id
