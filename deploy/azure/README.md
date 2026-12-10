@@ -170,7 +170,7 @@ Nothing is deleted. While paused the address answers nothing. Jobs that were run
 
 A backup folder holds `database.dump`, `attachments/` (every scan), `MANIFEST.txt` (migration version, row counts) and `SHA256SUMS`. Keep the folder together: the database holds only the paths of the scans. `NO_FILES=1` skips the scans.
 
-`restore.sh` checks the checksums, shows the manifest and asks you to type the environment name. It then takes a safety backup, stops the apps, replaces the database in one transaction (a failure leaves it as it was), copies the scans back and starts the apps. Anything saved after the backup is lost. If the backup is older than the deployed code, run `update.sh` afterwards to migrate it.
+`restore.sh` checks the checksums, shows the manifest and asks you to type the environment name. It then takes a safety backup, stops the apps, replaces the database in one transaction (it drops and recreates the schema first, so a database newer than the backup is fine; a failure leaves it as it was), copies the scans back and starts the apps. Anything saved after the backup is lost. If the backup is older than the deployed code, run `update.sh` afterwards to migrate it.
 
 Both need `pg_dump`, `pg_restore` and `psql` version 16 or newer, and `curl`. The database allows Azure services only, so each script opens it to this machine's address for the run and closes it again; set `MY_IP` if the address cannot be looked up.
 

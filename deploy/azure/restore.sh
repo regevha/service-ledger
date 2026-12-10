@@ -11,7 +11,8 @@
 #           SKIP_SAFETY_BACKUP=1  do not back up the current state first (not recommended)
 #           MY_IP=...             this machine's public address, if it cannot be looked up
 # The API and the worker are stopped while it runs and started again at the end. The restore runs as
-# one transaction: if it fails, the database is left as it was. A dump older than the deployed code
+# one transaction (the schema is dropped and recreated first, so a database that is newer than the
+# backup is fine): if it fails, the database is left as it was. A dump older than the deployed code
 # comes back with the old schema; run ./deploy/azure/update.sh <name> afterwards to migrate it.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -52,7 +53,7 @@ start_apps() {
     done
   fi
 }
-cleanup() { start_apps; close_database; }
+cleanup() { rm -f "${RESTORE_SQL:-}"; start_apps; close_database; }
 trap cleanup EXIT
 
 echo "== Stopping the API and the worker"
@@ -75,8 +76,21 @@ if az containerapp job show -g "$RG" -n "job-worker-$NAME" -o none 2>/dev/null; 
 fi
 
 echo "== Restoring the database (one transaction)"
-pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction --exit-on-error \
-  --dbname="$PGDATABASE" "$IN/database.dump"
+# The dump is turned into a SQL script first and run by psql in one transaction that starts by dropping and
+# recreating the schema. pg_restore --clean drops only what the dump contains, so it fails when the database is
+# newer than the backup: tables added by later migrations (intake_files, report_sources, ...) still point at
+# reports and block it. The script is written to a file, and only run when pg_restore finished, so a failed read
+# can never commit half a database. Any error rolls everything back and the database stays as it was.
+RESTORE_SQL="$(mktemp)"
+{
+  echo "DROP SCHEMA public CASCADE;"
+  echo "CREATE SCHEMA public;"
+  echo "GRANT USAGE ON SCHEMA public TO PUBLIC;"
+} > "$RESTORE_SQL"
+pg_restore --no-owner --no-privileges -f - "$IN/database.dump" >> "$RESTORE_SQL" \
+  || { echo "could not read $IN/database.dump; the database was not touched" >&2; exit 1; }
+PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 --single-transaction \
+  -o /dev/null -d "$PGDATABASE" -f "$RESTORE_SQL"
 
 if [[ "${NO_FILES:-0}" != "1" && -d "$IN/attachments" ]]; then
   echo "== Copying the scanned files back to the share"

@@ -1,0 +1,18 @@
+id: SL-141
+title: "Azure restore.sh: restore a backup into a database with a newer schema"
+owner: lead
+branch: SL-141-restore-newer-schema
+wave: T1
+depends_on: []
+migration: false
+files_touched:
+  - deploy/azure/restore.sh
+  - deploy/azure/README.md
+  - docs/tasks/SL-141.yml
+acceptance: [SL-141]
+# Acceptance (testable):
+#  1. A backup at an older migration restores into a database at a newer one (tables added by later
+#     migrations, such as intake_files and report_sources, no longer block pg_restore).
+#  2. The restore stays one transaction: a failing script, or a dump pg_restore cannot read, leaves the
+#     database as it was.
+#  3. Checked on a local PostgreSQL 16 only (old dump into a newer schema; unreadable dump). Not run on real Azure.
