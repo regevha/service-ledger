@@ -77,3 +77,11 @@ Blockers: <none or list>
 Requests: <one line per request, prefixed with the agent that should act: e.g. db-engineer: add index on jobs.owner>
 Open questions: <none or list>
 ```
+
+## Markdown upkeep (every two weeks)
+Once every two weeks, and after any release that changes deployment, settings or commands, the lead checks that the Markdown files are correct and short. A `devops` or Haiku-level pass is enough; this is mechanical work.
+- **Correct:** every command, script name, setting, path, port and link in the READMEs and `docs/team/` still exists and works as written (compare against `deploy/azure/*.sh`, `backend/app/config.py`, `frontend/package.json` and the CI workflows). Status text and dates that no longer hold are removed, not updated: a README describes how things work now, not what happened.
+- **Short:** a README stays under about 150 lines; `CLAUDE.md` stays short and points to `docs/team/`. History, decisions and per-feature detail belong in `docs/PLAN.md`, `docs/features/` or the task files, not in a README.
+- **Clean:** no person's name (the `LICENSE` holder line excepted), no pointers to documents that are not in the repository, no mention of plans that were dropped (for example a cloud move that is on hold).
+- **Act:** fix small problems (a wrong command, a stale date, a dead link) in one `docs-upkeep-<date>` branch and PR. For a README that needs a rewrite, or a doc whose owner or purpose is unclear, open a GitHub issue labelled `task` or `needs-decision` instead of rewriting it silently.
+- **Record:** the PR description lists the files checked and what changed. If nothing needed changing, say so in a comment on the planning issue.
