@@ -59,7 +59,7 @@ Pushes and pull requests run tests in a fixed order. A scheduled run once a day 
 
 - [`docs/PLAN.md`](docs/PLAN.md): the plan, with waves, migration order and decisions.
 - [`docs/features/`](docs/features): per-feature product, design, API and data model docs.
-- [`docs/service-ledger-demo-script.md`](docs/service-ledger-demo-script.md): a presenter's walkthrough of the app.
+- [`docs/demo-script.md`](docs/demo-script.md): a presenter's walkthrough of the app.
 - [`docs/team/`](docs/team): how the agent team works (process, knowledge, environment).
 - [`docs/service-ledger-tracker.html`](docs/service-ledger-tracker.html) and `docs/*-demo.html`: the build tracker and the standalone UI mockups the screens were built against.
 
