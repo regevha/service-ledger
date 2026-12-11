@@ -29,8 +29,15 @@ issue: 446
 #      backend/app/config.py, backend/alembic/versions/, the generated OpenAPI schema
 #      (`python -m scripts.export_openapi`), and deploy/azure/*.sh.
 #   3. Write the findings to docs/tasks/SL-142.md as a table: section, claim, what the code does, verdict
-#      (correct | outdated | wrong | missing), proposed fix. Keep it short and factual.
-#   4. Fix what is clearly outdated or wrong in the two documents, and bump their version and date. Do not
+#      (correct | outdated | wrong | missing | irrelevant), proposed fix. Keep it short and factual.
+#   3b. Also look for information that is not relevant any more, and mark it irrelevant: features, screens or
+#      endpoints that were removed or never built; plans that were dropped or are on hold (for example a cloud
+#      move); history and changelog text that describes how the project got here instead of how it works now;
+#      open questions that were since answered; content that repeats another document or is only a copy of what
+#      the code already says; mockup or demo material that no longer matches the app; personal names and pointers
+#      to documents outside the repository. Say what the content is, why it no longer belongs, and whether it
+#      should be deleted or moved to docs/PLAN.md or a feature folder.
+#   4. Fix what is clearly outdated or wrong in the two documents, delete what is clearly irrelevant, and bump their version and date. Do not
 #      redesign anything. Where the code and the document disagree and it is unclear which is right, do not
 #      guess: list it as an open question for the user.
 #   5. List features that exist in the product but are missing from both documents (for example email intake,
@@ -40,6 +47,8 @@ issue: 446
 # Acceptance
 #   - SL-142.md covers every section of both documents, with a verdict for each.
 #   - Every claim marked outdated or wrong is fixed in the documents, or listed as an open question.
+#   - Every passage marked irrelevant is deleted or moved, or listed as an open question when it is unclear.
+#     Nothing is deleted that still describes how the product works today.
 #   - Both documents show a new version and date, and name the commit of main they were checked against.
 #   - No personal names and no pointers to documents outside the repository are added.
 #   - No change outside files_touched.
