@@ -1,0 +1,15 @@
+id: SL-140
+title: "Add check_handoff.py and pr-handoff.yml to docs/team/SYNC_FILES"
+owner: lead
+branch: SL-140-sync-list
+wave: sync
+depends_on: []
+mode: direct
+migration: false
+files_touched:
+  - docs/team/SYNC_FILES
+  - docs/tasks/SL-140.md
+acceptance: [SL-140]
+issue: 451
+# Step 1 of the core sync (core regevha/agents-team-v1 main, 9faf8e4). CI reads SYNC_FILES from the base branch,
+# so the two lines must be merged before the team-sync PR (SL-141). After the merge SYNC_FILES equals the core's.
