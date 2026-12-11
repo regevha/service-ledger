@@ -1,0 +1,48 @@
+id: SL-142
+title: "Review the architecture spec (SL-ARCH-001) and the technical design doc (SL-TDD-001) against the code"
+owner: lead
+branch: SL-142-review-spec-tdd
+wave: T1
+depends_on: []
+mode: team
+migration: false
+files_touched:
+  - docs/service-ledger-spec.html
+  - docs/service-ledger-tdd.html
+  - docs/tasks/SL-142.yml
+  - docs/tasks/SL-142.md
+acceptance: [SL-142]
+issue: 446
+# Why: both documents were last edited on 2026-12-10 but are still headed v0.16 and v0.15/v0.16, and the product has
+# since gained email intake, downtime tracking, on-demand workers, places, instrument models, saved filters, search
+# and more. The backend README used to point to them as the fuller reference; it now points to them again, so they
+# must be right. The user is not sure they are up to date.
+#
+# Scope: review first, then fix what is clearly wrong. Docs only; no code, script or config changes.
+#
+# Steps
+#   1. Read both documents and list every claim that can be checked: data model and tables, endpoints and their
+#      request/response shapes, request lifecycles (classify, extract, translate, finalize, delete), the worker and
+#      job queue, settings and defaults, deployment (Azure Container Apps, on-demand worker), security and privacy
+#      rules, and the section numbers other docs cite (the code and READMEs refer to "section 3", "section 5" and so on).
+#   2. Check each claim against the code: backend/app/models/, backend/app/routers/, backend/app/services/,
+#      backend/app/config.py, backend/alembic/versions/, the generated OpenAPI schema
+#      (`python -m scripts.export_openapi`), and deploy/azure/*.sh.
+#   3. Write the findings to docs/tasks/SL-142.md as a table: section, claim, what the code does, verdict
+#      (correct | outdated | wrong | missing), proposed fix. Keep it short and factual.
+#   4. Fix what is clearly outdated or wrong in the two documents, and bump their version and date. Do not
+#      redesign anything. Where the code and the document disagree and it is unclear which is right, do not
+#      guess: list it as an open question for the user.
+#   5. List features that exist in the product but are missing from both documents (for example email intake,
+#      downtime, places, saved filters, search, the on-demand worker) and propose, per feature, whether it
+#      belongs in these documents or in its own docs/features/<feature>/ folder. Add only the short pointers now.
+#
+# Acceptance
+#   - SL-142.md covers every section of both documents, with a verdict for each.
+#   - Every claim marked outdated or wrong is fixed in the documents, or listed as an open question.
+#   - Both documents show a new version and date, and name the commit of main they were checked against.
+#   - No personal names and no pointers to documents outside the repository are added.
+#   - No change outside files_touched.
+#
+# Not in scope: rewriting the documents, adding new design decisions, or touching the READMEs (see the README
+# update PR). After this task, the two-weekly Markdown upkeep (docs/team/process.md) keeps them current.
