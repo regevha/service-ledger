@@ -46,6 +46,14 @@ issue: 446
 #      two documents overlap or contradict each other. Propose a target level of detail for each document (a
 #      sentence each) so the two-weekly Markdown upkeep can check against it. Do not rewrite sections only to
 #      change their level of detail; list them as follow-up tasks.
+#   3d. Coverage check: the standalone data model document and the "how a new report scan is processed" document
+#      (Claude Docs, October 2026) were deleted on 2026-12-11 as out of date, and the old architecture document
+#      and the SL-TDD-001 gap analysis with them. The two HTML documents are now the only written description of
+#      the architecture, so state in SL-142.md whether they cover, well enough and correctly, (a) the data model
+#      (tables, relations, key columns, migrations) and (b) the flow of a scan through upload, classify,
+#      confirm, extract, review and finalize, including the worker and job queue. For each gap, list what is
+#      missing and propose where it belongs (these documents or a docs/features/ folder). Do not write the
+#      missing parts in this task; list them as follow-up tasks.
 #   4. Fix what is clearly outdated or wrong in the two documents, delete what is clearly irrelevant, and bump their version and date. Do not
 #      redesign anything. Where the code and the document disagree and it is unclear which is right, do not
 #      guess: list it as an open question for the user.
@@ -57,6 +65,8 @@ issue: 446
 #   - SL-142.md covers every section of both documents, with a verdict and a level-of-detail rating for each,
 #     a short overall summary of the level of detail, and a proposed target level for each document.
 #   - Every claim marked outdated or wrong is fixed in the documents, or listed as an open question.
+#   - SL-142.md says whether the two documents cover the data model and the scan flow well enough, with follow-up
+#     tasks for each gap.
 #   - Every passage marked irrelevant is deleted or moved, or listed as an open question when it is unclear.
 #     Nothing is deleted that still describes how the product works today.
 #   - Both documents show a new version and date, and name the commit of main they were checked against.
