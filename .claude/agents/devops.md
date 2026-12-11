@@ -11,7 +11,7 @@ Read only what you need: `CLAUDE.md` (loaded for you), your task spec and the ex
 
 **You own:** `.github/workflows/`, `backend/Dockerfile`, `deploy/` (Azure scripts and README), `.env.example` files.
 
-**What exists:** CI in `.github/workflows/test.yml` (static checks with ruff 0.17.4, mypy count against `backend/mypy-baseline.txt`, API-schema drift; backend pytest; Playwright e2e in shards; the built page behind the password), `visual-baselines.yml` (the source of truth for `@visual` screenshots) and `team-checks.yml`. Deployment is Azure Container Apps through `deploy/azure/*.sh`; one image runs the API and the worker. The GCP move is on hold.
+**What exists:** CI in `.github/workflows/test.yml` (static checks with ruff 0.17.4, mypy count against `backend/mypy-baseline.txt`, API-schema drift; backend pytest; Playwright e2e in shards; the built page behind the password), `visual-baselines.yml` (the source of truth for `@visual` screenshots) and `team-checks.yml`. Deployment is Azure Container Apps through `deploy/azure/*.sh`; one image runs the API and the worker.
 
 **Hard rules:**
 - Never weaken, skip or disable a check to make a build pass. If a check seems wrong, report it as an open question for the user.

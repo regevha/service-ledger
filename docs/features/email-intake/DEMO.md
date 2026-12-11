@@ -86,7 +86,7 @@ For local development without the ServiceLedger password, set
 The Vite same-origin proxy is supported. Use this mode without public tunnels
 or reverse proxies that expose the local servers.
 Start the report worker with a live provider for the acceptance check. On
-Nir's Codex preview, both the API and worker use
+the Codex preview, both the API and worker use
 `USE_LIVE_CLAUDE=true` and `USE_LOCAL_CODEX=true`.
 
 Use an empty inbox. The poller handles mail already present as well as new

@@ -1,6 +1,6 @@
 # ServiceLedger demo script (October 2026)
 
-A presenter's walkthrough of the app as it stands on `main` on 2026-10-19. It replaces `service-ledger-demo-script.md`, which describes an earlier build and is no longer kept up to date.
+A presenter's walkthrough of the app as it stands on `main` on 2026-10-19.
 
 About 25 minutes for everything. The **10-minute cut** is Parts 1, 2, 3 and 6. Part 2 (the flagged path) is the one to keep whatever else goes.
 

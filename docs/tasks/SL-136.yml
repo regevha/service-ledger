@@ -26,7 +26,7 @@ files_touched:
   - frontend/src/generated/api-schema.ts            # regenerated with npm run codegen, not hand edited
   - docs/tasks/SL-136.yml
 acceptance: [SL-136]
-# Source: project doc claude/task-on-demand-default-and-always-on-warning.md (decisions by Regev, 2026-12-07/08).
+# Source: project doc claude/task-on-demand-default-and-always-on-warning.md (decisions by the product owner, 2026-12-07/08).
 #
 # Decisions (final): on-demand (WORKER_MODE=job) is the default in deploy.sh; WORKER_MODE=app stays as a
 # labelled fallback; the Admin screen warns after ALWAYS_ON_WORKER_WARN_HOURS (default 24) of always-on

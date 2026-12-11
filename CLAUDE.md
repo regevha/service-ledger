@@ -26,6 +26,7 @@ The session is the **lead/orchestrator**: it delegates, keeps the plan current, 
 
 ## User decisions
 - Licence: all rights reserved. No Splunk: structured JSON logs, a worker ID column, a lightweight log viewer. Internal-only deployment today, internet-reachable and multi-replica later. At most 60 Claude jobs per day. Per-user sign-in via Microsoft Entra ID with editor and read-only roles (planned).
+- Markdown upkeep: the lead checks the correctness and length of READMEs and team docs every two weeks (`docs/team/process.md`, "Markdown upkeep").
 - Working with the user: replies in English, even when the user writes in Hebrew; product questions one at a time, with options and a recommendation; cheap details are `assumed`. Feature work stops at demo-ready with WSL run instructions.
 
 ## Token budget (lead)
