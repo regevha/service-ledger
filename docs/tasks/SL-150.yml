@@ -1,9 +1,9 @@
-id: SL-141
-title: "Team sync from core 9faf8e4 (safe files only)"
+id: SL-150
+title: "Team sync from core 9faf8e4 (safe files)"
 owner: lead
-branch: team-sync-SL-141-core-9faf8e4
+branch: team-sync-SL-150-core-9faf8e4
 wave: sync
-depends_on: [SL-140]
+depends_on: []
 mode: direct
 migration: false
 files_touched:
@@ -23,8 +23,8 @@ files_touched:
   - scripts/team/team_status.py
   - .github/workflows/team-checks.yml
   - .github/workflows/pr-handoff.yml
-  - docs/tasks/SL-141.md
-acceptance: [SL-141]
+acceptance: [SL-150]
 issue: 452
-# Not synced here (held back for a decision): CLAUDE.md and all eleven existing .claude/agents/*.md (they are
-# ServiceLedger-specific: paths, models, privacy and stub-mode rules); docs/team/process.md is the repo's own and is not synced.
+# Renumbered from SL-141 (and SL-140 for the SYNC_FILES step, merged in #454): those IDs were already used by open
+# PRs #442 and #443. Not synced (held back, see #455): CLAUDE.md and all eleven existing .claude/agents/*.md;
+# docs/team/process.md is the repo's own.
