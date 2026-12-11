@@ -30,7 +30,7 @@ files_touched:
   - docs/PLAN.md
   - docs/tasks/SL-65.md
 acceptance: [SL-65]
-# Source: branch nir-read-accuracy / PR #305, commits d8e3fd7 and 67b40cb. Take ONLY the measurement
+# Source: the read-accuracy branch (PR #305), commits d8e3fd7 and 67b40cb. Take ONLY the measurement
 # parts. Leave out the glossary (SL-66) and the learning from corrections (SL-67): no glossary files, no
 # migration, no `recent_corrections`, no "Add to glossary" button, no change to the extraction prompt.
 # The branch's own tests and CI pass on it; do not rebase it, rebuild the parts on main.

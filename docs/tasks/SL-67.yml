@@ -14,6 +14,6 @@ files_touched:
   - docs/PLAN.md
   - docs/tasks/SL-67.md
 acceptance: [SL-67]
-# Source: branch nir-read-accuracy / PR #305 (recent_corrections, corrections_prompt_block,
+# Source: the read-accuracy branch (PR #305) (recent_corrections, corrections_prompt_block,
 # _learned_corrections, LEARN_FROM_CORRECTIONS). Do not merge this task before a baseline exists
 # (SL-65 live with at least 50 finalized reports), and do not turn the setting on in this task.

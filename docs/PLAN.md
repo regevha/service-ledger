@@ -192,7 +192,7 @@ Small UI tasks that came from design notes made in claude.ai sessions. The crite
 
 ### Wave R1: reading accuracy (from PR #305) and More menu hardening
 
-PR #305 (`nir-read-accuracy`, commits d8e3fd7 and 67b40cb, CI green) bundles three features. It is not rebased; each part is rebuilt on `main` as its own PR, in this order, one open at a time because they share `AdminScreen.tsx`, `AccuracyScreen.tsx`, `schemas/analytics.py` and the generated API types. SL-68 touches none of those and can run any time (the lead does it directly). #305 is closed when SL-67 merges.
+PR #305 (the read-accuracy branch, commits d8e3fd7 and 67b40cb, CI green) bundles three features. It is not rebased; each part is rebuilt on `main` as its own PR, in this order, one open at a time because they share `AdminScreen.tsx`, `AccuracyScreen.tsx`, `schemas/analytics.py` and the generated API types. SL-68 touches none of those and can run any time (the lead does it directly). #305 is closed when SL-67 merges.
 
 | ID | Owner | Description | Acceptance criteria | Files touched | Depends on | Status |
 |---|---|---|---|---|---|---|

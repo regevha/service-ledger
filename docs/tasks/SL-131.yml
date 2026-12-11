@@ -80,7 +80,7 @@ acceptance: [SL-131]
 # Overlap (open PRs/branches, checked 2026-12-06):
 #   - SL-130 (this task's base): pdf_sandbox.py, pdf_check_child.py, config.py, .env.example, README.md,
 #     test_pdf_sandbox.py, test_email_intake.py, ATTACHMENT_SECURITY.md -> strictly after SL-130.
-#   - #409 nir/template-revisions -> main: frontend/src/generated/api-schema.ts (generated file).
+#   - #409 template-revisions branch -> main: frontend/src/generated/api-schema.ts (generated file).
 #     Resolve by rerunning codegen on whichever merges second; no hand merge.
 #   - #415 SL-129: ATTACHMENT_SECURITY.md (already in the base by then).
 #   - #393 SL-122-email-intake-local: the PR target. #413 SL-128: no intersection.
