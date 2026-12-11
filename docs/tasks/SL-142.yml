@@ -29,7 +29,7 @@ issue: 446
 #      backend/app/config.py, backend/alembic/versions/, the generated OpenAPI schema
 #      (`python -m scripts.export_openapi`), and deploy/azure/*.sh.
 #   3. Write the findings to docs/tasks/SL-142.md as a table: section, claim, what the code does, verdict
-#      (correct | outdated | wrong | missing | irrelevant), proposed fix. Keep it short and factual.
+#      (correct | outdated | wrong | missing | irrelevant), level of detail (too much | right | too little), proposed fix. Keep it short and factual.
 #   3b. Also look for information that is not relevant any more, and mark it irrelevant: features, screens or
 #      endpoints that were removed or never built; plans that were dropped or are on hold (for example a cloud
 #      move); history and changelog text that describes how the project got here instead of how it works now;
@@ -37,6 +37,15 @@ issue: 446
 #      the code already says; mockup or demo material that no longer matches the app; personal names and pointers
 #      to documents outside the repository. Say what the content is, why it no longer belongs, and whether it
 #      should be deleted or moved to docs/PLAN.md or a feature folder.
+#   3c. Track the level of detail of each section. The specification should say what the product does and why, the
+#      technical design should say how it is built at module and request level, and neither should repeat what the
+#      code or the generated API schema already says exactly (long field lists, per-endpoint shapes, line-level or
+#      commit-level facts), because that kind of detail goes stale first. For every section record whether the
+#      detail is too much, right or too little for its document, and give the overall picture in two or three
+#      sentences at the top of SL-142.md: which sections are the most detailed, which are thin, and where the
+#      two documents overlap or contradict each other. Propose a target level of detail for each document (a
+#      sentence each) so the two-weekly Markdown upkeep can check against it. Do not rewrite sections only to
+#      change their level of detail; list them as follow-up tasks.
 #   4. Fix what is clearly outdated or wrong in the two documents, delete what is clearly irrelevant, and bump their version and date. Do not
 #      redesign anything. Where the code and the document disagree and it is unclear which is right, do not
 #      guess: list it as an open question for the user.
@@ -45,7 +54,8 @@ issue: 446
 #      belongs in these documents or in its own docs/features/<feature>/ folder. Add only the short pointers now.
 #
 # Acceptance
-#   - SL-142.md covers every section of both documents, with a verdict for each.
+#   - SL-142.md covers every section of both documents, with a verdict and a level-of-detail rating for each,
+#     a short overall summary of the level of detail, and a proposed target level for each document.
 #   - Every claim marked outdated or wrong is fixed in the documents, or listed as an open question.
 #   - Every passage marked irrelevant is deleted or moved, or listed as an open question when it is unclear.
 #     Nothing is deleted that still describes how the product works today.
