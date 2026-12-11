@@ -1,0 +1,53 @@
+id: SL-143
+title: "Review the architecture and product spec (SL-ARCH-001) against the product"
+owner: lead
+branch: SL-143-review-spec
+wave: T1
+depends_on: []
+mode: team
+migration: false
+issue: 447
+files_touched:
+  - docs/service-ledger-spec.html
+  - docs/tasks/SL-143.yml
+  - docs/tasks/SL-143.md
+acceptance: [SL-143]
+# Split from the original SL-142 on 2026-12-11. SL-143 touches only the spec, so it can run beside SL-142.
+#
+# Why: docs/service-ledger-spec.html (SL-ARCH-001) is headed v0.15/v0.16 and says what the product does and why. The
+# product has since gained email intake, downtime tracking, on-demand workers, places, instrument models, saved filters
+# and search, and some early plans were dropped or put on hold. The user is not sure it is up to date.
+#
+# Scope: review first, then fix what is clearly wrong or irrelevant. Docs only. The check is against the running
+# product and the repository (screens, features, roles, constraints), not line by line against the code: that is
+# SL-142's job for the technical design.
+#
+# Steps
+#   1. List every checkable statement: the problem and users, goals and non-goals, features and screens, roles and
+#      permissions, data the product holds, privacy and security rules, deployment and cost constraints, and the open
+#      questions and decisions the document records.
+#   2. Check each against the product as built: the frontend screens in frontend/src/components/, the routers in
+#      backend/app/routers/, docs/PLAN.md (decisions), CLAUDE.md ("User decisions"), docs/features/, and the Azure
+#      scripts for deployment claims.
+#   3. Write the findings to docs/tasks/SL-143.md as a table: section, statement, what the product does now, verdict
+#      (correct | outdated | wrong | missing | irrelevant), level of detail (too much | right | too little), proposed
+#      fix. Put two or three sentences at the top on the overall level of detail.
+#   3b. Irrelevant content: features that were removed or never built; dropped or on-hold plans; history text; answered
+#      open questions; duplicated content; personal names; pointers to documents outside the repository. Say what it is,
+#      why it no longer belongs, and delete or move it.
+#   3c. Level of detail: the spec says what the product does and why. Implementation detail (endpoint shapes, column
+#      lists, library names, commit-level facts) belongs in the technical design or the code, not here. Rate each
+#      section; list over- or under-detailed sections as follow-up tasks instead of rewriting them here.
+#   4. Fix what is clearly outdated or wrong, delete what is clearly irrelevant, bump the version and date, and name the
+#      commit of main it was checked against. Where it is unclear whether the document or the product is right (a
+#      decision that may have changed), do not guess: list it as an open question for the user.
+#
+# Acceptance
+#   - SL-143.md covers every section of the document, with a verdict and a level-of-detail rating for each, and a short
+#     overall summary of the level of detail.
+#   - Every outdated or wrong statement is fixed or listed as an open question; every irrelevant passage is deleted,
+#     moved or listed as an open question. Nothing is deleted that still describes the product today.
+#   - The document shows a new version, a date and the commit of main it was checked against.
+#   - No personal names and no pointers to documents outside the repository are added. No change outside files_touched.
+#
+# Not in scope: the technical design (SL-142), pointers for missing features and the target level of detail (SL-144).

@@ -1,0 +1,62 @@
+id: SL-142
+title: "Review the technical design doc (SL-TDD-001) against the code"
+owner: lead
+branch: SL-142-review-tdd
+wave: T1
+depends_on: []
+mode: team
+migration: false
+issue: 446
+files_touched:
+  - docs/service-ledger-tdd.html
+  - docs/tasks/SL-142.yml
+  - docs/tasks/SL-142.md
+acceptance: [SL-142]
+# Split from the original SL-142 on 2026-12-11: SL-142 reviews the technical design doc, SL-143 the architecture spec,
+# SL-144 does the follow-ups. SL-142 and SL-143 touch different files, so they can run in the same wave.
+#
+# Why: docs/service-ledger-tdd.html (SL-TDD-001) is headed v0.15/v0.16, and the product has since gained email intake,
+# downtime tracking, on-demand workers, places, instrument models, saved filters and search. The standalone data
+# model document, the scan-processing document, the old architecture document and the gap analysis (Claude Docs)
+# were deleted on 2026-12-11 as out of date, so this document is now the only written description of how the system
+# is built. The backend README points to it. It must be right.
+#
+# Scope: review first, then fix what is clearly wrong or irrelevant. Docs only; no code, script or config changes.
+#
+# Steps
+#   1. List every checkable claim: data model and tables, endpoints and request/response shapes, request lifecycles
+#      (classify, extract, translate, finalize, delete), the worker and job queue, settings and defaults,
+#      deployment (Azure Container Apps, on-demand worker), security and privacy rules, and the section numbers other
+#      files cite ("section 3", "section 5"; grep the repo before renumbering anything).
+#   2. Check each claim against the code: backend/app/models/, routers/, services/, config.py, alembic/versions/, the
+#      OpenAPI schema (`python -m scripts.export_openapi`), and deploy/azure/*.sh.
+#   3. Write the findings to docs/tasks/SL-142.md as a table: section, claim, what the code does, verdict
+#      (correct | outdated | wrong | missing | irrelevant), level of detail (too much | right | too little), proposed fix.
+#      Put two or three sentences at the top on the overall level of detail: the most detailed sections, the thin ones.
+#   3b. Irrelevant content: features or endpoints that were removed or never built; dropped or on-hold plans (a cloud
+#      move, for example); history text describing how the project got here instead of how it works now; answered open
+#      questions; duplicated content; mockup or demo material that no longer matches the app; personal names; pointers
+#      to documents outside the repository. Say what it is, why it no longer belongs, and delete or move it.
+#   3c. Level of detail: this document says how the system is built at module and request level. It should not repeat
+#      what the code or the generated API schema already says exactly (long field lists, per-endpoint shapes, line or
+#      commit level facts), because that goes stale first. Rate each section; list over- or under-detailed sections as
+#      follow-up tasks instead of rewriting them here.
+#   3d. Coverage: state whether the document covers, well enough and correctly, (a) the data model (tables, relations,
+#      key columns, migrations) and (b) the flow of a scan through upload, classify, confirm, extract, review and
+#      finalize, including the worker and job queue. List each gap and where it belongs. Do not write the missing parts
+#      here; list them as follow-up tasks.
+#   4. Fix what is clearly outdated or wrong, delete what is clearly irrelevant, bump the version and date, and name the
+#      commit of main the document was checked against. Where code and document disagree and it is unclear which is
+#      right, do not guess: list it as an open question for the user.
+#
+# Acceptance
+#   - SL-142.md covers every section of the document, with a verdict and a level-of-detail rating for each, and a short
+#     overall summary of the level of detail.
+#   - SL-142.md says whether the data model and the scan flow are covered well enough, with follow-up tasks for gaps.
+#   - Every outdated or wrong claim is fixed or listed as an open question; every irrelevant passage is deleted, moved
+#     or listed as an open question. Nothing is deleted that still describes how the product works today.
+#   - The document shows a new version, a date and the commit of main it was checked against.
+#   - No personal names and no pointers to documents outside the repository are added. No change outside files_touched.
+#
+# Not in scope: rewriting the document, new design decisions, the architecture spec (SL-143), pointers for missing
+# features and the target level of detail (SL-144).

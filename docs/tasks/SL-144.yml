@@ -1,0 +1,34 @@
+id: SL-144
+title: "Follow-ups from the spec and design reviews: missing features and a target level of detail"
+owner: lead
+branch: SL-144-review-followups
+wave: T2
+depends_on: [SL-142, SL-143]
+mode: team
+migration: false
+issue: 448
+files_touched:
+  - docs/service-ledger-spec.html
+  - docs/service-ledger-tdd.html
+  - docs/team/process.md
+  - docs/tasks/SL-144.yml
+  - docs/tasks/SL-144.md
+acceptance: [SL-144]
+# Split from the original SL-142 on 2026-12-11. Runs after SL-142 and SL-143 (same two HTML files), and uses their findings.
+#
+# Steps
+#   1. Missing features: from the "missing" verdicts in SL-142.md and SL-143.md, list the features that exist in the
+#      product but are absent from the spec and the technical design (for example email intake, downtime tracking,
+#      places, saved filters, search, the on-demand worker). For each, decide whether it belongs in these documents (add
+#      a short pointer, no more than a few lines) or in its own docs/features/<feature>/ folder (add a link). Add only
+#      the pointers now; list any new feature folder as its own follow-up task.
+#   2. Target level of detail: from the level-of-detail ratings in SL-142.md and SL-143.md, write one short paragraph per
+#      document (spec, technical design) saying what it should and should not contain, and add them to the "Markdown
+#      upkeep" section of docs/team/process.md, so the two-weekly check has something to compare against. List
+#      sections still over- or under-detailed as follow-up tasks; do not rewrite them here.
+#   3. Write the result to docs/tasks/SL-144.md: what was added, which follow-up tasks were proposed, open questions.
+#
+# Acceptance
+#   - Every "missing" verdict from SL-142.md and SL-143.md has a pointer, a link, or a follow-up task.
+#   - process.md states a target level of detail for the spec and for the technical design.
+#   - No personal names and no pointers to documents outside the repository are added. No change outside files_touched.
