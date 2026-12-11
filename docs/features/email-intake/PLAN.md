@@ -39,7 +39,7 @@ The [product brief](PRODUCT.md) defines acceptance. See the [API](API.md), [data
 
 ### Before merging
 
-Record the tested revision and all four [live Gmail cases](DEMO.md#live-gmail-acceptance-check) in the PR, and update its description and test checklist. Describe attachment protection as [structural PDF checks](ATTACHMENT_SECURITY.md). Verify scope, Alembic, and CI on the final PR revision. Merge into `main` after review, acceptance, and Nir's explicit approval.
+Record the tested revision and all four [live Gmail cases](DEMO.md#live-gmail-acceptance-check) in the PR, and update its description and test checklist. Describe attachment protection as [structural PDF checks](ATTACHMENT_SECURITY.md). Verify scope, Alembic, and CI on the final PR revision. Merge into `main` after review, acceptance, and the product owner's explicit approval.
 
 ### Acceptance audit
 

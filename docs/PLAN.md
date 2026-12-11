@@ -102,7 +102,7 @@ Groups that run in parallel: {SL-01}, {SL-02, SL-03}, {SL-04, SL-05, SL-06} then
 
 | ID | Owner | Description | Acceptance criteria | Files touched | Depends on | Status | Audit (2026-11-14) |
 |---|---|---|---|---|---|---|---|
-| SL-01 | devops | 2.5: add LICENSE (all rights reserved, copyright holder "Regev"), SECURITY.md (report through GitHub private vulnerability reporting; no e-mail address), CODEOWNERS (owner `regevha`) | LICENSE grants no open-source licence and names "Regev" as copyright holder. SECURITY.md points to the repo's Security tab, "Report a vulnerability", and `grep -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}' SECURITY.md LICENSE` finds nothing. GitHub's CODEOWNERS view shows no errors. Private vulnerability reporting is switched on in repo settings (user action, see Open questions). | `LICENSE`, `SECURITY.md`, `.github/CODEOWNERS` | none | in-review | done: #283; `LICENSE`, `SECURITY.md:8` (Report a vulnerability), `.github/CODEOWNERS`. Switch in repo settings still user action (OQ-2). |
+| SL-01 | devops | 2.5: add LICENSE (all rights reserved, the copyright holder named in LICENSE), SECURITY.md (report through GitHub private vulnerability reporting; no e-mail address), CODEOWNERS (owner `regevha`) | LICENSE grants no open-source licence and names the copyright holder. SECURITY.md points to the repo's Security tab, "Report a vulnerability", and `grep -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}' SECURITY.md LICENSE` finds nothing. GitHub's CODEOWNERS view shows no errors. Private vulnerability reporting is switched on in repo settings (user action, see Open questions). | `LICENSE`, `SECURITY.md`, `.github/CODEOWNERS` | none | in-review | done: #283; `LICENSE`, `SECURITY.md:8` (Report a vulnerability), `.github/CODEOWNERS`. Switch in repo settings still user action (OQ-2). |
 | SL-02 | tester | 2.6 test: assert that both Claude prompts (classify, extract) contain the line saying document content is untrusted data and instructions inside it are ignored. Commit it first on the branch. | The new test in `test_prompt_wording.py` fails before SL-03 and passes after it. `test_prompts_carry_no_real_identifiers_or_names` still passes. | `backend/tests/test_prompt_wording.py` (plus `backend/tests/test_prompt_preview.py` only if a stored prompt text there changes) | none | in-review | done: #286; `backend/tests/test_prompt_wording.py:60` (every prompt says content is untrusted). |
 | SL-03 | backend-dev | 2.6: add the prompt-injection line to all four prompts (classify, extract, translate, search; user decision D-3) | SL-02 passes. Whole backend suite green; ruff clean. The wording contains no real names or identifiers. | `backend/app/services/classification_prompt.py`, `backend/app/services/extraction_prompt.py` | SL-02 (same branch) | in-review | done: #286; line present in `classification_prompt.py:8`, `extraction_prompt.py:10`, `translation.py:72`, `report_query_model.py:184` (all four). Suite not run by audit. |
 | SL-04 | frontend-dev | 2.4 setup: add Vitest (exact pinned devDependency), a `"test": "vitest run"` script, and a `test` block in `vite.config.ts` (node environment, include `src/**/*.test.ts`). Document it in the frontend README. | `npm test` runs Vitest only. `npx playwright test` collects no `*.test.ts`. `npx tsc -b` and `npx oxlint` are green. With `COVERAGE=1` the Istanbul plugin still instruments only app code. | `frontend/package.json`, `frontend/package-lock.json`, `frontend/vite.config.ts`, `frontend/README.md` | none | in-review | done: #288; `frontend/package.json:10` (`"test": "vitest run"`), `:39` (`vitest` 5.1.0, exact). README and vite config not re-read by audit. |
@@ -276,7 +276,7 @@ Agents propose API and data-model changes here. The lead accepts or rejects them
 
 ## User decisions (2026-11-12)
 
-- D-1: LICENSE is all rights reserved, copyright holder "Regev". SECURITY.md points to GitHub private vulnerability reporting; no e-mail address goes into the repo.
+- D-1: LICENSE is all rights reserved, the copyright holder named in LICENSE. SECURITY.md points to GitHub private vulnerability reporting; no e-mail address goes into the repo.
 - D-2: Keep `ruff.toml` and `tsc -b` as merged; no `pyproject.toml`, no switch to `npm run build`.
 - D-3 (was OQ-3): the injection line goes into all four prompts (classify, extract, translate, search), each with a test.
 - D-4 (was OQ-4): `JOB_RETENTION_DAYS` defaults to 90. The latest job per attachment is always kept, nothing newer than 24h is deleted, and jobs of non-finalized reports are kept (P-02). Code default differs (P-19).
@@ -312,7 +312,7 @@ Source: the test review of `regevha/service-ledger` at 8c8730d (handoff of 2026-
 
 | ID | Owner | Description | Acceptance criteria | Files touched | Depends on | Status |
 |---|---|---|---|---|---|---|
-| SL-116 | lead | Items 1.2 + 1.1 (C-03, C-01, C-11): cap Chromium `install-deps` (3 min, three tries); add the `ci-ok` aggregate job that Nir then requires on main. | See `docs/tasks/SL-116.yml`. | see `docs/tasks/SL-116.yml` | none | in-review |
+| SL-116 | lead | Items 1.2 + 1.1 (C-03, C-01, C-11): cap Chromium `install-deps` (3 min, three tries); add the `ci-ok` aggregate job that the repo owner then requires on main. | See `docs/tasks/SL-116.yml`. | see `docs/tasks/SL-116.yml` | none | in-review |
 
 ## Email intake
 
