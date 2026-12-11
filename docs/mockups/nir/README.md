@@ -1,4 +1,4 @@
-# Nir proposals: mockups
+# Proposal mockups
 
 `index.html` is a single self-contained page (open it in a browser) with seven clickable mockups in the app's
 Slate and indigo look. They show layout and flow only; nothing saves or calls the backend, and the example
