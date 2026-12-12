@@ -15,11 +15,36 @@ all — none of which the happy-path/single-bad-job tests above exercised.
 """
 from __future__ import annotations
 
+import logging
+import os
+import socket
+import threading
+import time
+import uuid
 from datetime import datetime, timedelta, timezone
 
-from app import models
-from app.job_queue import current_worker_id
-from app.worker import _recover_orphaned_jobs, _worker_tick, process_one_job
+import pytest
+from sqlalchemy import text
+
+from app import job_queue, models, worker
+from app.config import get_settings
+from app.job_queue import (
+    _beat,
+    _claim_next_job,
+    _heartbeat,
+    _own_job,
+    current_worker_id,
+)
+from app.services import prompt_gate
+from app.services.errors import ExtractionError
+from app.worker import (
+    _recover_orphaned_jobs,
+    _run_claimed_job,
+    _worker_tick,
+    process_one_job,
+)
+from tests.conftest import TestSessionLocal, test_engine
+from tests.test_regressions import _confident
 
 
 def _make_attachment(db, *, report=None, file_path="scan.pdf") -> models.Attachment:
@@ -444,3 +469,527 @@ def test_prune_is_off_at_zero_days_and_never_prunes_inside_the_cap_window(seeded
     assert prune_finished_jobs(seeded, retention_days=0) == 0
     assert prune_finished_jobs(seeded, retention_days=1) == 1  # clamped to 2 days: only the 90 day one goes
     assert seeded.query(models.ExtractionJob).count() == 2
+
+
+# ---------- SL-18: the worker ID fence (SL-17 acceptance 1-5 and 8) ----------
+# Two workers in one process: act_as() sets get_settings().worker_id, which current_worker_id()
+# reads at call time. A worker thread keeps the id it had when it started, so the test switches
+# the setting only while that thread is held at a gate (never while it reads the id).
+
+WAIT = 15.0  # bound on every wait below; the expected wait is far shorter
+SCAN = ("scan.pdf", b"%PDF-1.4 x", "application/pdf")
+HEBREW_SCAN = ("hebrew_a.pdf", b"%PDF-1.4 fake scan", "application/pdf")
+RUN_NAME = {"classify": "run_classify", "extract": "run_extract", "translate": "run_translate"}
+
+
+def act_as(monkeypatch, worker_id: str) -> None:
+    monkeypatch.setattr(get_settings(), "worker_id", worker_id)
+
+
+def quiet_beats(monkeypatch) -> None:
+    """No heartbeat thread beats during a test: a beat would move heartbeat_at and take row locks."""
+    monkeypatch.setattr(get_settings(), "worker_heartbeat_interval_seconds", 3600.0)
+
+
+class Gate:
+    """Holds one worker call at a point the test picks, until the test releases it."""
+
+    def __init__(self) -> None:
+        self.reached = threading.Event()
+        self.release = threading.Event()
+        self.left = threading.Event()  # set when the held call goes on past the gate
+
+    def hold(self) -> None:
+        self.reached.set()
+        if not self.release.wait(WAIT):
+            raise AssertionError("the test never released the worker")
+
+
+class Background:
+    """One call on its own thread; its result or exception is kept for the test to read."""
+
+    def __init__(self, fn) -> None:
+        self.result = None
+        self.error: BaseException | None = None
+        self._thread = threading.Thread(target=self._run, args=(fn,), daemon=True)
+
+    def _run(self, fn) -> None:
+        try:
+            self.result = fn()
+        except BaseException as exc:  # noqa: BLE001 - the test reads it, nothing is lost
+            self.error = exc
+
+    def start(self) -> "Background":
+        self._thread.start()
+        return self
+
+    def finish(self) -> "Background":
+        self._thread.join(WAIT)
+        if self._thread.is_alive():
+            raise AssertionError("a background call did not finish: it is stuck (lock wait or deadlock)")
+        return self
+
+
+def wait_until(check, what: str) -> None:
+    deadline = time.monotonic() + WAIT
+    while not check():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"timed out waiting for {what}")
+        time.sleep(0.02)
+
+
+def wait_for_a_session_blocked_on_job_rows() -> None:
+    """Until some other session is blocked on a lock held on extraction_jobs (pg_stat_activity)."""
+
+    def blocked() -> bool:
+        with test_engine.connect() as conn:
+            queries = conn.execute(
+                text("SELECT query FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()")
+            ).scalars().all()
+        return any("extraction_jobs" in q for q in queries)
+
+    wait_until(blocked, "a session to block on an extraction job row lock")
+
+
+def succeeded_job_pending(db) -> bool:
+    return any(
+        isinstance(o, models.ExtractionJob) and o.status == models.ExtractionJobStatus.succeeded
+        for o in db.identity_map.values()
+    )
+
+
+def hold_commit(db, gate: Gate, when=lambda: True) -> None:
+    """The session's next commit (when `when()` is true) waits at the gate first, with its row locks held."""
+    real_commit = db.commit
+
+    def commit():
+        if when():
+            gate.hold()
+        real_commit()
+
+    db.commit = commit
+
+
+def hold_slow_call(monkeypatch, name: str, gate: Gate, outcome: BaseException | None = None) -> None:
+    """Replace app.worker.run_classify / run_extract / run_translate: the call waits at the gate, then
+    runs the real one (or raises `outcome`), so the late write that follows is the real one."""
+    real = getattr(worker, name)
+
+    def slow(*args, **kwargs):
+        gate.hold()
+        try:
+            if outcome is not None:
+                raise outcome
+            return real(*args, **kwargs)
+        finally:
+            gate.left.set()
+
+    monkeypatch.setattr(worker, name, slow)
+
+
+def process_in_background(commit_gate: Gate | None = None) -> Background:
+    """process_one_job on its own thread and session, as worker `current_worker_id()` at the time it starts."""
+
+    def work():
+        with TestSessionLocal() as db:
+            if commit_gate is not None:
+                hold_commit(db, commit_gate, when=lambda: succeeded_job_pending(db))
+            return process_one_job(db)
+
+    return Background(work).start()
+
+
+def queue_job(kind: str, client, run_worker, monkeypatch) -> tuple[str, str, str]:
+    """Upload a scan and queue one job of `kind`. Returns (report_id, attachment_id, job_id)."""
+    if kind == "translate":
+        report = client.post("/reports", json={}).json()
+        att = client.post(f"/reports/{report['id']}/attachments", files={"file": HEBREW_SCAN}).json()
+        job = client.post(f"/attachments/{att['id']}/translate").json()
+        return report["id"], att["id"], job["id"]
+    _confident(monkeypatch)
+    report = client.post("/reports", json={}).json()
+    att = client.post(f"/reports/{report['id']}/attachments", files={"file": SCAN}).json()
+    if kind == "classify":
+        job = client.post(f"/attachments/{att['id']}/classify").json()
+    else:
+        client.post(f"/attachments/{att['id']}/classify")
+        run_worker()  # the classify job; the report is now classified
+        job = client.post(f"/attachments/{att['id']}/extract").json()
+    return report["id"], att["id"], job["id"]
+
+
+def add_email_intake(report_id: str, job_id: str) -> str:
+    """The report came in by email: its source row and an intake file in state queued. The job
+    hands over by email (auto_extract), so a classify success would queue an extract job."""
+    now = datetime.now(timezone.utc)
+    rid = uuid.UUID(report_id)
+    with TestSessionLocal() as db:
+        message = models.IntakeMessage(
+            message_key=uuid.uuid4().hex * 2, received_at=now, sender_address="sender@example.test",
+            sender_label="Test sender", outcome=models.IntakeMessageOutcome.processed, file_count=1,
+        )
+        db.add(message)
+        db.flush()
+        intake = models.IntakeFile(
+            message_id=message.id, position=1, outcome=models.IntakeFileOutcome.loaded, size_bytes=10,
+            report_id=rid, read_state=models.IntakeReadState.queued,
+        )
+        db.add(intake)
+        db.flush()
+        db.add(models.ReportSource(
+            report_id=rid, channel=models.ReportSourceChannel.email, sender_address="sender@example.test",
+            sender_label="Test sender", received_at=now, intake_file_id=intake.id,
+        ))
+        db.get(models.ExtractionJob, uuid.UUID(job_id)).params = {"auto_extract": True}
+        db.commit()
+        return str(intake.id)
+
+
+def add_earlier_translation(attachment_id: str) -> str:
+    with TestSessionLocal() as db:
+        row = models.Translation(
+            attachment_id=uuid.UUID(attachment_id), status=models.TranslationStatus.pending_review,
+            source_language="he", hebrew_share=0.8, model_text="earlier", ignored_pages=[], included_pages=[],
+            identifier_check={}, notes=[], reader="stub",
+        )
+        db.add(row)
+        db.commit()
+        return str(row.id)
+
+
+def _v(value):
+    return value.value if hasattr(value, "value") else value
+
+
+def snapshot(report_id: str, attachment_id: str, job_id: str, intake_id: str) -> dict:
+    """Everything a late worker write could change, read from a fresh session."""
+    with TestSessionLocal() as db:
+        report = db.get(models.Report, uuid.UUID(report_id))
+        attachment = db.get(models.Attachment, uuid.UUID(attachment_id))
+        job = db.get(models.ExtractionJob, uuid.UUID(job_id))
+        intake = db.get(models.IntakeFile, uuid.UUID(intake_id))
+        translations = db.query(models.Translation).filter(
+            models.Translation.attachment_id == uuid.UUID(attachment_id)
+        ).all()
+        return {
+            "job": (_v(job.status), job.error_message, job.worker_id, job.params, job.classification,
+                    job.field_confidences) if job else None,
+            "jobs_total": db.query(models.ExtractionJob).count(),
+            "report": (_v(report.status), str(report.instrument_id), str(report.template_id),
+                       report.extracted_fields, report.original_fields, str(report.report_date),
+                       report.issuer, report.report_type_note) if report else None,
+            "work_order": attachment.work_order_number if attachment else None,
+            "translations": sorted((str(t.id), _v(t.status), t.accepted_text) for t in translations),
+            "intake": (_v(intake.read_state), _v(intake.waiting_kind)) if intake else None,
+        }
+
+
+RECOVERED = "Worker restarted while this job was in progress — resubmit to retry."
+
+
+def run_zombie(kind, failure, client, run_worker, monkeypatch, late: BaseException | None = None):
+    """Claim a job as worker A, hold it in its slow call, fail it by recovery (run by B) or by cancel,
+    release it, and let its late write run. Returns (snapshot after the failure, job's error text)."""
+    quiet_beats(monkeypatch)
+    report_id, att_id, job_id = queue_job(kind, client, run_worker, monkeypatch)
+    intake_id = add_email_intake(report_id, job_id)
+    if kind == "translate":
+        add_earlier_translation(att_id)
+    act_as(monkeypatch, "worker-a")
+    gate = Gate()
+    hold_slow_call(monkeypatch, RUN_NAME[kind], gate, outcome=late)
+    worker_thread = process_in_background()
+    wait_until(gate.reached.is_set, "worker A to reach its slow call")
+
+    if failure == "recovery":
+        with TestSessionLocal() as db:
+            db.get(models.ExtractionJob, uuid.UUID(job_id)).heartbeat_at = datetime.now(timezone.utc) - timedelta(seconds=10_000)
+            db.commit()
+        act_as(monkeypatch, "worker-b")
+        with TestSessionLocal() as db:
+            assert _recover_orphaned_jobs(db) == 1
+        act_as(monkeypatch, "worker-a")
+    else:
+        assert client.post(f"/extraction-jobs/{job_id}/cancel").status_code == 200
+
+    failed = snapshot(report_id, att_id, job_id, intake_id)
+    gate.release.set()
+    worker_thread.finish()
+    assert worker_thread.error is None, worker_thread.error
+    assert gate.left.is_set(), "the late call never went on past the gate, so the late write was not tested"
+    return report_id, att_id, job_id, intake_id, failed
+
+
+ZOMBIE_KINDS = ["classify", "extract", "translate"]
+
+
+@pytest.mark.parametrize("failure", ["recovery", "cancel"])
+@pytest.mark.parametrize("kind", ZOMBIE_KINDS)
+def test_zombie_success_write_after_the_job_failed_changes_nothing(kind, failure, client, run_worker, monkeypatch):
+    """SL-17 point 3 and SL-18 acceptance 2: the worker's late success (job, report, translations,
+    intake file, queued extract job) must change nothing once recovery or cancel failed the job."""
+    report_id, att_id, job_id, intake_id, failed = run_zombie(kind, failure, client, run_worker, monkeypatch)
+    expected = RECOVERED if failure == "recovery" else "Cancelled."
+    assert failed["job"][0] == "failed" and failed["job"][1] == expected
+    assert snapshot(report_id, att_id, job_id, intake_id) == failed
+    if kind == "translate":
+        assert len(failed["translations"]) == 1 and failed["translations"][0][1] == "pending_review"
+
+
+@pytest.mark.parametrize("failure", ["recovery", "cancel"])
+@pytest.mark.parametrize(
+    "late",
+    [
+        ExtractionError("the model returned nothing usable"),
+        prompt_gate.PromptApprovalNeeded({"text": "preview"}),
+        RuntimeError("boom"),
+    ],
+    ids=["late-model-error", "late-park", "late-crash"],
+)
+def test_zombie_late_failure_park_or_crash_after_the_job_failed_changes_nothing(
+    late, failure, client, run_worker, monkeypatch
+):
+    """SL-17 point 3: the late failure (fenced _fail_job), the park for approval and the crash handler
+    each take the fence; after recovery or cancel none of them may overwrite the job or the report."""
+    report_id, att_id, job_id, intake_id, failed = run_zombie("extract", failure, client, run_worker, monkeypatch, late=late)
+    expected = RECOVERED if failure == "recovery" else "Cancelled."
+    assert failed["job"][0] == "failed" and failed["job"][1] == expected
+    assert snapshot(report_id, att_id, job_id, intake_id) == failed
+
+
+def test_a_failed_job_gets_no_more_heartbeats(seeded, monkeypatch):
+    """SL-17 point 3: after recovery failed the job, the worker's own heartbeat does not move heartbeat_at."""
+    attachment = _make_attachment(seeded)
+    job = models.ExtractionJob(attachment_id=attachment.id, kind=models.ExtractionJobKind.extract,
+                               status=models.ExtractionJobStatus.extracting, started_at=datetime.now(timezone.utc),
+                               heartbeat_at=datetime.now(timezone.utc) - timedelta(seconds=10_000), worker_id="worker-a")
+    seeded.add(job)
+    seeded.commit()
+    job_id = job.id
+    act_as(monkeypatch, "worker-b")
+    assert _recover_orphaned_jobs(seeded) == 1
+    seeded.refresh(job)
+    beat_before = job.heartbeat_at
+
+    act_as(monkeypatch, "worker-a")
+    monkeypatch.setattr(get_settings(), "worker_heartbeat_interval_seconds", 0.01)
+    monkeypatch.setattr(job_queue, "SessionLocal", TestSessionLocal)
+    beat_ran = threading.Event()
+    real_beat = job_queue._beat
+
+    def counted_beat(*args, **kwargs):
+        real_beat(*args, **kwargs)
+        beat_ran.set()
+
+    monkeypatch.setattr(job_queue, "_beat", counted_beat)
+    with _heartbeat(job_id):
+        assert beat_ran.wait(WAIT), "the heartbeat thread never ran"
+    with TestSessionLocal() as db:
+        assert db.get(models.ExtractionJob, job_id).heartbeat_at == beat_before
+
+
+def _claim_kind_job(db, *, worker_id, status, heartbeat_age_seconds, kind=models.ExtractionJobKind.classify):
+    attachment = _make_attachment(db)
+    beat = None if heartbeat_age_seconds is None else datetime.now(timezone.utc) - timedelta(seconds=heartbeat_age_seconds)
+    job = models.ExtractionJob(attachment_id=attachment.id, kind=kind, status=status,
+                               started_at=datetime.now(timezone.utc), heartbeat_at=beat, worker_id=worker_id)
+    db.add(job)
+    db.commit()
+    return job.id
+
+
+def test_a_job_owned_by_worker_b_is_not_fenced_or_beaten_by_worker_a(seeded, monkeypatch):
+    """SL-17 point 4: worker A cannot write or beat a job whose row says worker B."""
+    _confident(monkeypatch)
+    job_id = _claim_kind_job(seeded, worker_id="worker-b", status=models.ExtractionJobStatus.classifying,
+                             heartbeat_age_seconds=5)
+    with TestSessionLocal() as db:
+        before = db.get(models.ExtractionJob, job_id)
+        beat_before = before.heartbeat_at
+        report_before = str(before.attachment.report.status.value)
+    act_as(monkeypatch, "worker-a")
+    with TestSessionLocal() as db:
+        assert _own_job(db, job_id) is False
+    _beat(job_id, "worker-a")  # A's own beat, as its heartbeat thread would send it
+    with TestSessionLocal() as db:
+        job = db.get(models.ExtractionJob, job_id)
+        _run_claimed_job(db, job, job_id, job.kind)  # A runs the job to the end: the stub call succeeds
+    with TestSessionLocal() as db:
+        job = db.get(models.ExtractionJob, job_id)
+        assert job.status == models.ExtractionJobStatus.classifying and job.worker_id == "worker-b"
+        assert job.heartbeat_at == beat_before
+        assert job.attachment.report.status.value == report_before and job.attachment.report.instrument_id is None
+        assert job.classification is None
+    act_as(monkeypatch, "worker-b")
+    with TestSessionLocal() as db:
+        assert _own_job(db, job_id) is True  # B still holds it
+
+
+def test_a_job_parked_approved_and_claimed_by_b_takes_no_late_write_from_a(client, run_worker, monkeypatch):
+    """SL-17 point 4: A is still in its slow call when the job is parked, approved and claimed by B.
+    A's late write must change nothing; the row stays B's."""
+    quiet_beats(monkeypatch)
+    report_id, att_id, job_id = queue_job("classify", client, run_worker, monkeypatch)
+    act_as(monkeypatch, "worker-a")
+    gate = Gate()
+    hold_slow_call(monkeypatch, "run_classify", gate)
+    worker_thread = process_in_background()
+    wait_until(gate.reached.is_set, "worker A to reach its slow call")
+
+    with TestSessionLocal() as db:  # the job is parked for approval, then a person approves it
+        db.get(models.ExtractionJob, uuid.UUID(job_id)).status = models.ExtractionJobStatus.awaiting_approval
+        db.commit()
+    approved = client.post(f"/extraction-jobs/{job_id}/approve")
+    assert approved.status_code == 200, approved.text
+    act_as(monkeypatch, "worker-b")
+    with TestSessionLocal() as db:
+        claimed = _claim_next_job(db)
+        assert claimed is not None and str(claimed.id) == job_id and claimed.worker_id == "worker-b"
+    act_as(monkeypatch, "worker-a")
+    gate.release.set()
+    worker_thread.finish()
+    assert worker_thread.error is None, worker_thread.error
+
+    with TestSessionLocal() as db:
+        job = db.get(models.ExtractionJob, uuid.UUID(job_id))
+        assert job.worker_id == "worker-b" and job.status == models.ExtractionJobStatus.classifying
+        report = db.get(models.Report, uuid.UUID(report_id))
+        assert report.status == models.ReportStatus.draft and report.instrument_id is None
+
+
+def test_two_workers_on_one_database_recovery_leaves_a_fresh_job_alone(seeded, monkeypatch):
+    """SL-17 point 2: worker B's recovery does not fail A's job while A's heartbeat is fresh, and B cannot
+    write A's job. Then A's own write goes through."""
+    _confident(monkeypatch)
+    quiet_beats(monkeypatch)
+    attachment_job = None
+    with TestSessionLocal() as db:
+        report = models.Report()
+        db.add(report)
+        db.flush()
+        attachment = models.Attachment(report_id=report.id, file_path="scan.pdf", file_type="application/pdf", page_count=1)
+        db.add(attachment)
+        db.flush()
+        db.add(models.ExtractionJob(attachment_id=attachment.id, kind=models.ExtractionJobKind.classify,
+                                    status=models.ExtractionJobStatus.pending, started_at=datetime.now(timezone.utc)))
+        db.commit()
+    act_as(monkeypatch, "worker-a")
+    gate = Gate()
+    hold_slow_call(monkeypatch, "run_classify", gate)
+    worker_thread = process_in_background()
+    wait_until(gate.reached.is_set, "worker A to reach its slow call")
+
+    act_as(monkeypatch, "worker-b")
+    with TestSessionLocal() as db:
+        assert _recover_orphaned_jobs(db) == 0
+        job = db.query(models.ExtractionJob).one()
+        attachment_job = job.id
+        assert job.status == models.ExtractionJobStatus.classifying and job.worker_id == "worker-a"
+        assert _own_job(db, job.id) is False
+    act_as(monkeypatch, "worker-a")
+    gate.release.set()
+    worker_thread.finish()
+    assert worker_thread.error is None, worker_thread.error
+    with TestSessionLocal() as db:
+        job = db.get(models.ExtractionJob, attachment_job)
+        assert job.status == models.ExtractionJobStatus.succeeded and job.worker_id == "worker-a"
+
+
+@pytest.mark.parametrize("heartbeat_age_seconds", [10_000, None], ids=["stale", "never-beaten"])
+def test_a_stale_job_with_no_owner_is_recovered_and_logged_as_unknown(seeded, caplog, heartbeat_age_seconds):
+    """SL-17 point 5: a job claimed before worker_id existed (NULL) is still recovered; the log says unknown."""
+    job_id = _claim_kind_job(seeded, worker_id=None, status=models.ExtractionJobStatus.extracting,
+                             heartbeat_age_seconds=heartbeat_age_seconds, kind=models.ExtractionJobKind.extract)
+    with caplog.at_level(logging.WARNING, logger="app.worker"):
+        assert _recover_orphaned_jobs(seeded) == 1
+    seeded.expire_all()
+    job = seeded.get(models.ExtractionJob, job_id)
+    assert job.status == models.ExtractionJobStatus.failed
+    assert any(f"Failed orphaned job {job_id} (owner unknown)" in r.getMessage() for r in caplog.records)
+
+
+# ---------- SL-17 point 1: the id on claim ----------
+
+
+def test_a_claimed_job_carries_the_configured_worker_id(seeded, monkeypatch):
+    act_as(monkeypatch, "worker-a")
+    attachment = _make_attachment(seeded)
+    seeded.add(models.ExtractionJob(attachment_id=attachment.id, kind=models.ExtractionJobKind.classify,
+                                    status=models.ExtractionJobStatus.pending, started_at=datetime.now(timezone.utc)))
+    seeded.commit()
+    assert _claim_next_job(seeded).worker_id == "worker-a"
+
+
+def test_a_claim_overwrites_an_older_worker_id(seeded, monkeypatch):
+    act_as(monkeypatch, "worker-a")
+    attachment = _make_attachment(seeded)
+    seeded.add(models.ExtractionJob(attachment_id=attachment.id, kind=models.ExtractionJobKind.classify,
+                                    status=models.ExtractionJobStatus.pending, started_at=datetime.now(timezone.utc),
+                                    worker_id="an-older-worker"))
+    seeded.commit()
+    assert _claim_next_job(seeded).worker_id == "worker-a"
+
+
+def test_without_a_configured_id_the_claim_uses_hostname_and_pid(seeded, monkeypatch):
+    act_as(monkeypatch, "")
+    attachment = _make_attachment(seeded)
+    seeded.add(models.ExtractionJob(attachment_id=attachment.id, kind=models.ExtractionJobKind.classify,
+                                    status=models.ExtractionJobStatus.pending, started_at=datetime.now(timezone.utc)))
+    seeded.commit()
+    expected = f"{socket.gethostname()}-{os.getpid()}"
+    assert current_worker_id() == expected
+    assert _claim_next_job(seeded).worker_id == expected
+
+
+def test_a_configured_id_longer_than_the_column_is_cut_to_255(seeded, monkeypatch):
+    act_as(monkeypatch, "w" * 300)
+    attachment = _make_attachment(seeded)
+    seeded.add(models.ExtractionJob(attachment_id=attachment.id, kind=models.ExtractionJobKind.classify,
+                                    status=models.ExtractionJobStatus.pending, started_at=datetime.now(timezone.utc)))
+    seeded.commit()
+    assert _claim_next_job(seeded).worker_id == "w" * 255
+
+
+# ---------- SL-17 point 8: the entry points claim with the id and log it ----------
+
+
+def test_run_once_claims_with_the_configured_id_and_logs_it(client, monkeypatch, caplog):
+    report = client.post("/reports", json={}).json()
+    att = client.post(f"/reports/{report['id']}/attachments", files={"file": SCAN}).json()
+    job = client.post(f"/attachments/{att['id']}/classify").json()
+    act_as(monkeypatch, "worker-a")
+    monkeypatch.setattr(get_settings(), "worker_idle_exit_seconds", 0.0)
+    with caplog.at_level(logging.INFO, logger="app.worker"):
+        assert worker.run_once() == 1
+    with TestSessionLocal() as db:
+        assert db.get(models.ExtractionJob, uuid.UUID(job["id"])).worker_id == "worker-a"
+    assert any("worker worker-a run starting" in r.getMessage() for r in caplog.records)
+
+
+def test_run_forever_claims_with_the_configured_id_and_logs_it(client, monkeypatch, caplog):
+    report = client.post("/reports", json={}).json()
+    att = client.post(f"/reports/{report['id']}/attachments", files={"file": SCAN}).json()
+    job = client.post(f"/attachments/{att['id']}/classify").json()
+    act_as(monkeypatch, "worker-a")
+
+    class _StopLoop(Exception):
+        pass
+
+    real_tick = worker._worker_tick
+    ticks = []
+
+    def tick():
+        ticks.append(1)
+        if len(ticks) > 1:
+            raise _StopLoop
+        return real_tick()
+
+    monkeypatch.setattr(worker, "_worker_tick", tick)
+    monkeypatch.setattr(worker, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(worker, "record_start", lambda: None)
+    monkeypatch.setattr(worker, "_start_uptime_beat", lambda: None)
+    with caplog.at_level(logging.INFO, logger="app.worker"), pytest.raises(_StopLoop):
+        worker.run_forever()
+    with TestSessionLocal() as db:
+        assert db.get(models.ExtractionJob, uuid.UUID(job["id"])).worker_id == "worker-a"
+    assert any("worker worker-a starting" in r.getMessage() for r in caplog.records)
