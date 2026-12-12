@@ -16,7 +16,9 @@ docs/tasks/README.md
 scripts/ci/check_task_scope.py
 scripts/ci/check_alembic_heads.py
 scripts/ci/check_sync_scope.py
+scripts/ci/check_handoff.py
 scripts/team/lead_lock.py
 .github/workflows/team-checks.yml
+.github/workflows/pr-handoff.yml
 docs/team/SYNC_FILES
 scripts/team/team_status.py
