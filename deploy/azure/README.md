@@ -33,7 +33,7 @@ Release only from a checkout that contains SL-125, and follow [`RUNBOOK-0016.md`
 | Container Apps environment and log workspace | `cae-<name>`, `log-<name>` | |
 | API app | `api-<name>` | 0.5 CPU, 1 GiB, exactly 1 replica; serves the built page and asks for the shared password |
 | Worker | two jobs (default), or the app `worker-<name>` | See "Worker modes" |
-| Migration job | `job-migrate-<name>` | Manual; runs `alembic upgrade head` with the storage settings and `/data` mount; `deploy.sh` and `update.sh` start it and wait |
+| Migration job | `job-migrate-<name>` | Manual; runs `alembic upgrade head` with the storage settings and `/data` mount; `deploy.sh` and `update.sh` start it and wait; `migrate.sh <name>` starts it by hand and prints the `alembic upgrade head` output (`migrate.sh <name> --last` shows the latest run's log without starting one) |
 | Seed job | `job-seed-<name>` | Manual; seeds the demo instruments and the six templates; `deploy.sh` runs it once |
 
 In names, `<name>` drops its hyphens where Azure allows none, and `<subscription>` is the first 6 characters of the subscription id.
