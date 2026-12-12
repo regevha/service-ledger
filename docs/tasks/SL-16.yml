@@ -8,6 +8,7 @@ migration: true
 files_touched:
   - backend/alembic/versions/0030_job_worker_id.py
   - backend/app/models/jobs.py
+  - backend/tests/test_migration_email_intake.py   # only the two head revision ids (lines 30, 67) change to 0030_job_worker_id; no other assertion
   - docs/tasks/SL-16.yml
   - docs/tasks/SL-16.md
   - docs/PLAN.md
