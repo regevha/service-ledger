@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from app import models
+from app.job_queue import current_worker_id
 from app.worker import _recover_orphaned_jobs, _worker_tick, process_one_job
 
 
@@ -352,6 +353,7 @@ def _in_progress_job(db, *, heartbeat_age_seconds):
         status=models.ExtractionJobStatus.extracting,
         started_at=datetime.now(timezone.utc),
         heartbeat_at=beat,
+        worker_id=current_worker_id(),
     )
     db.add(job)
     db.commit()

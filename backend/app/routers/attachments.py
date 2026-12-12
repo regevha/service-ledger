@@ -504,7 +504,8 @@ def cancel_extraction_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
     sent to Claude. A job the worker is already running cannot be interrupted, but its result is
     thrown away and nothing is written (the worker checks before it writes). Either way the job
     ends as failed with "Cancelled." Only a job that already finished is refused."""
-    job = db.get(models.ExtractionJob, job_id)
+    # Locked until the commit, so a worker cannot finish the job between the check and the write.
+    job = db.get(models.ExtractionJob, job_id, with_for_update=True)
     if not job:
         raise HTTPException(404, "Extraction job not found")
     if job.status in (models.ExtractionJobStatus.succeeded, models.ExtractionJobStatus.failed):
