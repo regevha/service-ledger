@@ -1,0 +1,40 @@
+id: SL-18
+title: "Tests for the worker ID fence: two workers, stale and zombie jobs, lock order"
+owner: tester
+branch: SL-17-worker-id-fence   # same branch as SL-17; CI's scope check reads SL-17.yml for it
+wave: B
+depends_on: [SL-17]
+migration: false
+files_touched:
+  - backend/tests/test_worker.py
+  - backend/tests/test_race_conditions.py
+  - docs/tasks/SL-18.yml
+  - docs/tasks/SL-18.md
+  - docs/PLAN.md
+read_first:
+  - docs/tasks/SL-17.yml        # acceptance 1-8 are what these tests cover
+  - docs/tasks/SL-17.md
+  - backend/app/job_queue.py
+  - backend/tests/test_worker.py#L340-L400
+  - backend/tests/test_race_conditions.py
+mode: team
+ui: false
+acceptance: [SL-18]
+issue: 479
+# Plan step 3.4 tests. Kept as a separate tester task (plan pairing) because test_race_conditions.py
+# is a cross-cutting suite with real two-session concurrency. backend-dev keeps the existing suite
+# green on this branch (including the in-progress job helper in test_worker.py, which must now set
+# worker_id); the tester adds the new cases after SL-17's commit. Stub mode only.
+#
+# Two workers in one test process: monkeypatch the settings' worker_id to "worker-a" / "worker-b"
+# (current_worker_id() reads it at call time); concurrency through separate TestSessionLocal sessions.
+#
+# Acceptance (testable):
+#  1. One test per SL-17 acceptance point 1-8; each test name says which point it covers
+#     (list them in docs/tasks/SL-18.md).
+#  2. A zombie case per job kind (classify, extract, translate): claim as A, fail it by recovery or
+#     cancel while run_* is patched to block, release, and assert job, report, translation rows,
+#     intake_file state and the job count are unchanged afterwards.
+#  3. The deadlock case (SL-17 point 7) uses two real sessions and a timeout, never a sleep-only race.
+#  4. `pytest backend/tests/test_worker.py backend/tests/test_race_conditions.py` green; full backend
+#     suite and coverage floor green as CI runs them; no test is skipped or marked xfail.
