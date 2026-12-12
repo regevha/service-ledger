@@ -251,6 +251,60 @@
   font-weight: 600;
 }
 
+/* Reports per instrument / model (Analytics): the trend table, with text columns that read left. */
+.count-view {
+  /* The columns depend on the room the section has, not the window: the fleet list takes part of it. */
+  container-type: inline-size;
+}
+.count-view > .view-switch {
+  /* The phone rule that pins the Fields | Scan switch must not pin this one over the rows. */
+  position: static;
+  width: fit-content;
+  margin-bottom: 8px;
+}
+.count-table th,
+.count-table td,
+.count-table th:first-child {
+  text-align: left;
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+.count-table tbody th,
+.count-table tbody .count-wide {
+  /* A long name or serial wraps rather than pushing the count out of view. */
+  overflow-wrap: anywhere;
+}
+.count-table tbody th {
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+  font-weight: 400;
+}
+.count-table .count-num {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.count-table tfoot th,
+.count-table tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+}
+.count-sub {
+  display: none;
+}
+@container (max-width: 700px) {
+  /* The name carries the model, institution and serial, so the count stays on screen. */
+  .count-table .count-wide {
+    display: none;
+  }
+  .count-sub {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+  }
+}
+
 .trend-single-point {
   display: flex;
   flex-direction: column;

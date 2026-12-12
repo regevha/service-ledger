@@ -212,7 +212,7 @@ def test_long_text_is_cut_to_a_window_with_ellipses(client, db_session):
     assert len(text) < 200 and "needle" in text
 
 
-def test_search_text_follows_edits_instrument_and_template_changes(client, db_session):
+def test_search_text_follows_report_and_instrument_edits(client, db_session):
     r = _make(db_session, fields={"fault_description": "first wording"})
     assert _search(client, "first") == [str(r.id)]
 
@@ -229,16 +229,47 @@ def test_search_text_follows_edits_instrument_and_template_changes(client, db_se
     assert _search(client, "LSRFortessa") == []
 
 
-def test_search_text_is_rebuilt_when_a_template_stops_listing_a_text_field(client, db_session):
-    r = _make(db_session, fields={"fault_description": "visible words", "work_performed": "hidden words"})
-    assert _search(client, "hidden") == [str(r.id)]
-    template = db_session.get(models.ReportTemplate, r.template_id)
-    schema = dict(template.field_schema)
-    schema["fields"] = [f for f in schema["fields"] if f["name"] != "work_performed"]
-    template.field_schema = schema
+def test_template_edit_does_not_change_existing_reports(client, db_session):
+    instrument = db_session.query(models.Instrument).filter_by(model="LSRFortessa").first()
+    template = models.ReportTemplate(
+        instrument_type=instrument.instrument_type,
+        report_type=models.ReportType.repair,
+        model=instrument.model,
+        field_schema={"fields": [{"name": "old_description", "type": "text", "unit": "old unit"}]},
+    )
+    db_session.add(template)
     db_session.commit()
-    assert _search(client, "hidden") == []
-    assert _search(client, "visible") == [str(r.id)]
+    old = _make(db_session, fields={"old_description": "historical marker"})
+    # Explicitly attach our model-specific definition, not whichever seeded row
+    # the generic _make helper chose.
+    old.template_id = template.id
+    db_session.commit()
+    assert _search(client, "historical", report_type="repair") == [str(old.id)]
+
+    edited = client.patch(
+        f"/report-templates/{template.id}",
+        json={"report_type": "installation_upgrade", "fields": [{"name": "new_description", "type": "text"}]},
+    )
+    assert edited.status_code == 200, edited.text
+
+    still_old = client.get(f"/reports/{old.id}").json()
+    assert still_old["template_id"] == str(template.id)
+    assert still_old["extracted_fields"] == {"old_description": "historical marker"}
+    assert still_old["applied_template"]["field_schema"]["fields"][0]["unit"] == "old unit"
+    assert still_old["applied_template"]["report_type"] == "repair"
+    assert _search(client, "historical", report_type="repair") == [str(old.id)]
+    assert _search(client, "historical", report_type="installation_upgrade") == []
+
+    new = models.Report(
+        instrument_id=instrument.id,
+        template_id=template.id,
+        status=models.ReportStatus.finalized,
+        extracted_fields={"new_description": "recent marker"},
+    )
+    db_session.add(new)
+    db_session.commit()
+    assert _search(client, "recent", report_type="installation_upgrade") == [str(new.id)]
+    assert new.applied_template.field_schema["fields"][0]["name"] == "new_description"
 
 
 def test_builder_unit_cases():

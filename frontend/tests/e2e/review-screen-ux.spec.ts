@@ -25,7 +25,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // It lands on the manual-confirm step first, because its report type is below the threshold.
 async function readSampleWorkOrder(page: Page) {
   await page.goto('/#/new');
-  await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'sample-work-order.pdf')));
+  await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf')));
   await page.click('button:has-text("Upload & classify")');
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   await confirmClassification(page);
@@ -86,9 +86,7 @@ test.describe('scan beside the fields', () => {
     await page.click('button:has-text("Hide scan")');
     await expect(scan).toHaveCount(0);
     await page.reload();
-    await page.getByTestId('tab-reports').click();
-    await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
-    await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
+    await openReviewFromList(page, marker);
     await expect(page.locator('.review-scan')).toHaveCount(0);
     await page.click('button:has-text("Show scan")');
     await expect(page.locator('.review-scan')).toBeVisible();
@@ -178,7 +176,7 @@ test('the banner lines up with the fields instead of being inset twice', async (
   // Below 900px the scan pane is gone and the fields use the full width, so the two edges compare directly.
   await page.setViewportSize({ width: 800, height: 900 });
   await page.goto('/#/new');
-  await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'confident-scan.pdf')));
+  await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')));
   await page.click('button:has-text("Upload & classify")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: TIMEOUT.flow });
   const banner = page.locator('#placeholder-notice');
@@ -259,7 +257,7 @@ test('flagged fields are listed above the fields and clear only when marked as c
 
 // Saving without leaving the screen, and not losing edits (PR 1 of the review-and-finalize plan).
 
-const CONFIDENT_SCAN = path.join(__dirname, 'fixtures', 'confident-scan.pdf');
+const CONFIDENT_SCAN = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
 async function openIntakeReview(page: import('@playwright/test').Page) {
   await page.goto('/#/new');

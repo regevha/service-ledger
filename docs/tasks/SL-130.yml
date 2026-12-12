@@ -1,0 +1,107 @@
+id: SL-130
+title: "Run the email-intake PDF check and text read in a sandboxed child process"
+owner: backend-dev          # writes its own tests too (security wrapper; the tests are the spec of the failure paths)
+branch: SL-130-sandboxed-pdf-check
+wave: R1
+depends_on: [SL-122, SL-129]
+migration: false
+files_touched:
+  - backend/app/tools/pdf_check_child.py            # new: child entry point (stdin bytes -> JSON verdict on stdout)
+  - backend/app/services/pdf_sandbox.py             # new: runner the poller calls (subprocess, scrubbed env, timeout, fail closed)
+  - backend/app/services/email_intake.py            # line ~291 check_pdf and ~313 extract_text -> runner; check_failed reply text
+  - backend/app/services/translation.py             # remember_text_layer: reuse the text the child read (no pypdf in the poller)
+  - backend/app/config.py                           # pdf_sandbox_* settings next to max_pdf_upload_bytes, with validators
+  - backend/app/models/intake.py                    # comment only: add check_failed to the reason_code list (no schema change)
+  - backend/.env.example
+  - backend/README.md
+  - backend/tests/test_pdf_sandbox.py               # new
+  - backend/tests/test_email_intake.py              # only if an existing case needs the runner patched
+  - docs/features/email-intake/ATTACHMENT_SECURITY.md
+  - docs/features/email-intake/DATA_MODEL.md
+  - docs/tasks/SL-130.yml
+acceptance: [SL-130]
+# Source: project doc claude/handoff-sandboxed-pdf-check.md (AC-1..AC-8 below come from it).
+#
+# Why: check_pdf parses the hostile PDF with pypdf inside the poller, which holds the mailbox secrets
+# (EMAIL_GMAIL_OAUTH / EMAIL_APP_PASSWORD) and the database URL. Its deadline is checked only between
+# objects, so one hanging or memory-hungry parse step is not interrupted.
+#
+# Scope note (found while planning): after check_pdf passes, email_intake.py also calls
+# extract_text(part.data) (pypdf, text_reader.py) in the poller. AC-1 says the poller never calls pypdf
+# on attachment bytes, so the child does both: check_pdf, then extract_text only when the verdict is ok,
+# and returns {status, page_count, detail, text}. read_identifiers/_relevance stay in the parent (regex
+# on text only). check_pdf and extract_text stay unchanged pure functions; pdf_safety.py and
+# text_reader.py are NOT edited.
+#
+# Build:
+#   - Child (backend/app/tools/pdf_check_child.py): FIRST sets its own limits with resource.setrlimit
+#     (RLIMIT_CPU, RLIMIT_AS, RLIMIT_NOFILE, RLIMIT_FSIZE=0) from argv values, THEN imports pypdf, reads
+#     stdin, calls check_pdf(data, max_bytes) with max_bytes passed explicitly (never get_settings(): the
+#     child must not construct Settings or read any .env), writes one JSON object to stdout, exits 0.
+#     No database, no file writes, no network use. Limits are set in the child, not via preexec_fn:
+#     poll_once also runs from an API route (threadpool), and preexec_fn is unsafe with threads.
+#   - Runner (backend/app/services/pdf_sandbox.py): subprocess.run([sys.executable, "-I", <child path>,
+#     <backend dir>, <limits...>], input=bytes, env=<allow list, effectively empty; at most LC_ALL=C.UTF-8>,
+#     cwd=<fresh empty temp dir, removed after>, timeout=pdf_sandbox_timeout_seconds (child is killed),
+#     capture stdout/stderr). stderr is never logged beyond its length (hostile content). A module-level
+#     child path is the test seam (tests point it at a synthetic stub script in tmp_path).
+#     Precedent for subprocess use: backend/app/services/html_pdf.py, backend/app/job_trigger.py.
+#   - Fail closed: timeout, crash/signal, non-zero exit, stdout over pdf_sandbox_max_output_bytes, output
+#     that is not one JSON object of the expected shape, or a status outside the known set -> refusal with
+#     reason_code check_failed. Never "ok". Each case logged at WARNING with the cause, never the bytes.
+#   - Reason code: add check_failed (decided: a distinct code, so a run of timeouts is visible in the
+#     email log and not confused with a file that failed a rule). reason_code is String(40), not an enum
+#     (models/intake.py:299, DATA_MODEL.md:101), so NO migration. Reply text in _REPLY_REASONS, e.g.
+#     "This PDF could not be checked safely. Send a fresh PDF export." The frontend never shows reason
+#     codes (held list uses its own map), so no frontend change.
+#   - Settings in config.py next to max_pdf_upload_bytes, positive-int/float validators, documented in
+#     backend/.env.example and backend/README.md. Defaults: pdf_sandbox_timeout_seconds 20 (above the
+#     10 s TIME_BUDGET_SECONDS plus text read), pdf_sandbox_cpu_seconds 15, pdf_sandbox_memory_bytes
+#     1 GiB, pdf_sandbox_max_open_files 64, pdf_sandbox_max_output_bytes 4 MiB. (Named pdf_sandbox_* not
+#     email_*, because SL-131 reuses them for the held-page preview.)
+#   - Platform guard (decided): limits apply when sys.platform == "linux" (WSL, CI, Azure). Elsewhere the
+#     runner does not parse at all and returns check_failed, logged at ERROR once per process ("PDF
+#     sandbox needs Linux; email PDFs are refused"). Fail closed rather than timeout-only, because the
+#     documented run paths are all Linux. Tests that need a real child skip off Linux with that reason.
+#   - Network isolation (decided, option (a) + (b) best effort): the child gets no credentials (scrubbed
+#     env, empty cwd, no Settings), so it has nothing to send; network is NOT otherwise enforced. Where
+#     `unshare --net` (or unshare(CLONE_NEWNET)) works without extra privileges, use it; when it fails,
+#     run without it and log once at INFO. ATTACHMENT_SECURITY.md says plainly which is true by default
+#     on Azure Container Apps (expected: not enforced).
+#
+# Acceptance (testable; tests in backend/tests/test_pdf_sandbox.py, synthetic PDFs built in the test):
+#   AC-1  Email intake never calls check_pdf or extract_text in the poller process: patch both in
+#         app.services.email_intake / text_reader to raise, process a message with a synthetic PDF, and
+#         assert the file is accepted via the runner (child stubbed or real).
+#   AC-2  With EMAIL_GMAIL_OAUTH, EMAIL_APP_PASSWORD, ANTHROPIC_API_KEY and DATABASE_URL set to sentinels
+#         in the parent, a stub child that dumps os.environ shows none of them (no EMAIL_*, ANTHROPIC_*,
+#         DATABASE_*, AZURE_* / Key Vault names at all).
+#   AC-3  A stub child that sleeps past the timeout is killed (no process left), the file is refused as
+#         check_failed, and the next message in the same poll is processed normally.
+#   AC-4  Stub children that crash (signal), exit non-zero, print non-JSON, print a JSON list or wrong
+#         keys, or print more than the output cap each give check_failed, never acceptance.
+#   AC-5  Every existing check_pdf case gives the same status/detail through the runner (encrypted,
+#         JavaScript, Launch, embedded files, rich media, XFA, non-page /OpenAction, page and object
+#         limits, bad magic, missing %%EOF), parametrized over the builders in test_pdf_safety.py; and
+#         the returned text equals extract_text on the same synthetic PDF.
+#   AC-6  On Linux a test child reports its own resource.getrlimit values for CPU, AS, NOFILE and FSIZE
+#         equal to the settings (FSIZE 0). Off Linux the runner returns check_failed without spawning.
+#   AC-7  ATTACHMENT_SECURITY.md: the "Not covered yet" bullet about a separate process is replaced with
+#         what is now true (child process, scrubbed env, limits, timeout, fail closed, check_failed, the
+#         network-isolation answer, Linux-only guard). DATA_MODEL.md lists check_failed. Web upload and
+#         the worker's later read of accepted files are named as still in-process.
+#   AC-8  The PR description lists what was not verified: stub mode only, synthetic PDFs only, live Gmail
+#         acceptance check (DEMO.md) pending (one pass may cover #393, SL-129 and SL-130), unshare on
+#         Azure not tried.
+#   Also: test_pdf_safety.py and the email test files pass unchanged; ruff clean; mypy error count not
+#   above backend/mypy-baseline.txt; coverage floor holds.
+#
+# Overlap (open PRs/branches, checked 2026-12-06):
+#   - #415 SL-129 (base of this branch): email_intake.py, ATTACHMENT_SECURITY.md -> stack on SL-129,
+#     merge #415 first. pdf_safety.py and test_pdf_safety.py are in #415 but not edited here.
+#   - #393 SL-122-email-intake-local: the PR target; the code only exists there.
+#   - #409 (template revisions), #413 SL-128 (unified upload): no intersection.
+#   - #358 dependabot pypdf 7.0.1: no file overlap; AC-5 should be rerun if it merges first.
+#
+# Verification: one reviewer pass by the stronger model reads the child's environment, argv, cwd,
+# limits and every failure path in the runner; no tester or e2e pass needed (no API or UI change).
