@@ -26,6 +26,17 @@ WORKDIR /app
 COPY backend/requirements.txt .
 RUN python -m pip install -r requirements.txt
 
+# Headless Chromium (with the system libraries and fonts it needs, Hebrew included) renders a PDF copy of an
+# HTML report for the review screen. Installed to a shared path so the non-root user below can run it.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+# libatomic1 first: Playwright's own Node driver needs it, and the slim image does not have it (the driver
+# runs before --with-deps installs anything).
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+ && python -m playwright install --with-deps chromium \
+ && apt-get install -y --no-install-recommends fonts-noto-core fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/* \
+ && chmod -R a+rX /ms-playwright
+
 # alembic.ini and alembic/ must sit in the working directory: the migration
 # command is run from here.
 COPY backend/alembic.ini ./
@@ -41,4 +52,9 @@ RUN useradd --system --uid 10001 --home-dir /app app \
 USER app
 
 EXPOSE 8000
+
+# Probe /health with the standard library (the slim image has no curl). The worker runs from the
+# same image but serves nothing, so when PID 1 is `python -m app.worker` the probe passes at once.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["python", "-c", "import sys, urllib.request as u; sys.exit(0 if b'app.worker' in open('/proc/1/cmdline', 'rb').read() else u.urlopen('http://127.0.0.1:8000/health', timeout=3).status != 200)"]
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

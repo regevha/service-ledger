@@ -77,7 +77,7 @@ def test_search_filters_by_report_type_and_status_and_date_range(client, seeded)
     # Denormalized display fields (§7) resolved from the relationships, not raw ids.
     by_id = {r["id"]: r for r in all_reports}
     assert by_id[str(repair.id)]["instrument_model"] == "LSRFortessa"
-    assert by_id[str(repair.id)]["instrument_serial_number"] == "R647794E6092"
+    assert by_id[str(repair.id)]["instrument_serial_number"] == "R900002A0092"
     assert by_id[str(repair.id)]["report_type"] == "repair"
 
     by_type = client.get("/reports", params={"report_type": "installation_upgrade"}).json()
@@ -220,3 +220,123 @@ def test_export_csv_extracted_fields_column_is_valid_json(client, seeded):
     # The whole point: this must parse as JSON, not raise on the boolean/
     # null/list values a real report can have.
     assert json.loads(rows[0]["extracted_fields_json"]) == fields
+
+
+def test_export_csv_protects_editable_text_cells(client, seeded):
+    technician = '=UPPER("sample")'
+    model = "  ＋12"
+    serial = "\t-123"
+    fields = {"note": "=1+1"}
+    report = _make_report(
+        seeded,
+        model="LSRFortessa",
+        report_type=ReportType.repair,
+        status=ReportStatus.draft,
+        report_date=None,
+        technician=technician,
+        extracted_fields=fields,
+    )
+    instrument = seeded.get(Instrument, report.instrument_id)
+    instrument.model = model
+    instrument.serial_number = serial
+    seeded.commit()
+
+    response = client.get("/reports/export")
+    response.raise_for_status()
+    (row,) = csv.DictReader(io.StringIO(response.text))
+    assert row["instrument_model"] == "'" + model
+    assert row["instrument_serial"] == "'" + serial
+    assert row["technician_name"] == "'" + technician
+    assert json.loads(row["extracted_fields_json"]) == fields
+    seeded.refresh(report)
+    seeded.refresh(instrument)
+    assert report.technician_name == technician
+    assert instrument.model == model
+    assert instrument.serial_number == serial
+
+
+def test_export_csv_keeps_new_template_text_fields_in_one_json_cell(client, seeded):
+    fields = {
+        "service_note": '=UPPER("sample")',
+        "vendor_reference": "001234",
+        "follow_up": 'Call, then email "support"\nNext week',
+    }
+    template = client.post(
+        "/report-templates",
+        json={
+            "report_type": "repair",
+            "model": "CSV test model",
+            "fields": [{"name": name, "type": "text"} for name in fields],
+        },
+    ).raise_for_status().json()
+    report = client.post("/reports", json={}).raise_for_status().json()
+    instrument = seeded.query(Instrument).filter_by(model="LSRFortessa").one()
+    client.patch(
+        f"/reports/{report['id']}/template",
+        json={"instrument_id": str(instrument.id), "template_id": template["id"]},
+    ).raise_for_status()
+    client.patch(
+        f"/reports/{report['id']}/fields",
+        json={"extracted_fields": fields},
+    ).raise_for_status()
+
+    response = client.get("/reports/export").raise_for_status()
+    (row,) = csv.DictReader(io.StringIO(response.text))
+    assert row["id"] == report["id"]
+    assert len(row) == 13
+    assert row["extracted_fields_json"].startswith("{")
+    assert json.loads(row["extracted_fields_json"]) == fields
+
+
+def _seed_many(db_session, n):
+    made = [
+        _make_report(db_session, model="FACSAria III", report_type=ReportType.repair, status=ReportStatus.finalized,
+                     report_date=date(2026, 1, 1), technician=f"Tech {i}", extracted_fields={"fault_description": f"scan number {i}"})
+        for i in range(n)
+    ]
+    return made
+
+
+def test_list_pages_with_limit_and_offset_and_reports_the_total(client, seeded):
+    made = _seed_many(seeded, 5)
+    everything = client.get("/reports")
+    assert len(everything.json()) == 5 and everything.headers["X-Total-Count"] == "5"  # no limit: unchanged
+
+    first = client.get("/reports", params={"limit": 2})
+    second = client.get("/reports", params={"limit": 2, "offset": 2})
+    last = client.get("/reports", params={"limit": 2, "offset": 4})
+    assert [len(r.json()) for r in (first, second, last)] == [2, 2, 1]
+    assert all(r.headers["X-Total-Count"] == "5" for r in (first, second, last))
+    ids = [row["id"] for r in (first, second, last) for row in r.json()]
+    assert len(set(ids)) == 5 and set(ids) == {str(r.id) for r in made}  # no overlap, nothing missed
+    assert ids == [row["id"] for row in everything.json()]  # same order as the unpaged list
+
+
+def test_total_counts_matches_not_the_page_and_a_page_past_the_end_is_empty(client, seeded):
+    _seed_many(seeded, 3)
+    page = client.get("/reports", params={"limit": 1, "offset": 10})
+    assert page.json() == [] and page.headers["X-Total-Count"] == "3"
+    assert client.get("/reports", params={"technician": "Tech 1", "limit": 5}).headers["X-Total-Count"] == "1"
+
+
+def test_limit_must_be_between_1_and_the_maximum(client, seeded):
+    assert client.get("/reports", params={"limit": 0}).status_code == 422
+    assert client.get("/reports", params={"limit": 501}).status_code == 422
+    assert client.get("/reports", params={"limit": 500}).status_code == 200
+
+
+def test_ranked_text_search_pages_too(client, seeded):
+    _seed_many(seeded, 4)
+    full = client.get("/reports", params={"q": "scan"}).json()
+    assert len(full) == 4
+    paged = client.get("/reports", params={"q": "scan", "limit": 2, "offset": 2})
+    assert [r["id"] for r in paged.json()] == [r["id"] for r in full[2:4]]
+    assert paged.headers["X-Total-Count"] == "4"
+
+
+def test_one_report_as_a_list_row(client, seeded):
+    made = _seed_many(seeded, 2)
+    row = client.get(f"/reports/{made[1].id}/item")
+    assert row.status_code == 200
+    assert row.json() == next(r for r in client.get("/reports").json() if r["id"] == str(made[1].id))
+    assert client.get("/reports/00000000-0000-0000-0000-000000000000/item").status_code == 404

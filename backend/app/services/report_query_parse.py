@@ -20,11 +20,11 @@ MONTHS["sept"] = 9
 REPORT_TYPES: list[tuple[str, str]] = [
     (r"preventive\s+maintenance|preventative\s+maintenance|\bpm\b|maintenance|service\s+visits?", "preventive_maintenance"),
     (r"installations?|installed|upgrades?|upgraded", "installation_upgrade"),
-    (r"repairs?|repaired|breakdowns?|fix(?:es|ed)?", "repair"),
+    (r"repairs?|repaired|breakdowns?|broke(?:n)?|malfunction(?:s|ed|ing)?|faults?|fix(?:es|ed)?", "repair"),
 ]
 STATUSES: list[tuple[str, str]] = [
     (r"in\s+review", "in_review"),
-    (r"waiting(?:\s+for\s+review)?|needs?\s+review|to\s+review|awaiting\s+review|unreviewed", "extracted"),
+    (r"waiting(?:\s+for\s+review)?|needs?\s+review|to\s+review|awaiting\s+review|unreviewed|(?:not|never)\s+(?:yet\s+)?reviewed|nobody\s+(?:has\s+)?reviewed", "extracted"),
     (r"finali[sz]ed|approved|signed\s+off|done", "finalized"),
     (r"drafts?", "draft"),
 ]
@@ -32,7 +32,112 @@ STOPWORDS = {
     "show", "me", "all", "the", "of", "for", "reports", "report", "from", "in", "at", "with", "a", "an", "and", "on",
     "that", "were", "was", "are", "is", "find", "list", "get", "give", "my", "our", "to", "any", "by", "during", "since",
     "service", "services", "visit", "visits", "please", "which", "have", "has", "been", "last", "this", "past", "recent",
+    "serial", "number", "mentioning", "mentioned", "mentions", "mention", "containing", "about", "what", "did", "we", "do",
+    "does", "how", "many", "had", "ones", "those", "these", "there", "where",
 }
+ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6"}
+
+# Comparisons in plain words, tried in this order ("no more than" before "more than", "at least" before "least").
+OP_WORD = {"gt": "above", "gte": "at least", "lt": "below", "lte": "at most", "eq": "equal to"}
+_COMPARATORS: list[tuple[str, str]] = [
+    ("gte", r"at\s+least|no\s+fewer\s+than|no\s+less\s+than|not\s+less\s+than|>=|\u2265"),
+    ("lte", r"at\s+most|no\s+more\s+than|not\s+more\s+than|up\s+to|<=|\u2264"),
+    ("gt", r"more\s+than|greater\s+than|higher\s+than|bigger\s+than|larger\s+than|exceeding|exceeds|over|above|>"),
+    ("lt", r"fewer\s+than|less\s+than|lower\s+than|smaller\s+than|under|below|<"),
+    ("eq", r"exactly|equal\s+to|equals?|="),
+]
+_OPS = "|".join(f"(?P<{op}>{pattern})" for op, pattern in _COMPARATORS)
+_NUMBER = r"\d{1,6}(?:\.\d+)?"
+# A unit written after the number ("100 mW", "50 psi") is part of the condition, not text to search for.
+_UNIT_TOKENS = {"percent", "pct", "psi", "mw", "us", "ms", "hours", "hrs", "hr", "volts", "v", "c", "nm", "mv"}
+_UNIT_AFTER = r"(?:\s*(?:" + "|".join(sorted(_UNIT_TOKENS, key=len, reverse=True)) + r"|%))?"
+_INSTRUMENT_WORDS = r"(?<![a-z0-9])(?:instruments?|units?|machines?|devices?|equipment)(?![a-z0-9])"
+
+
+def number_text(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else f"{value:g}"
+
+
+def _op_of(m: re.Match[str]) -> str:
+    return next(op for op, _ in _COMPARATORS if m.group(op))
+
+
+def apply_repair_count(out: "Parsed", op: str, count: int) -> None:
+    """"Instruments with more than 2 repairs": a question about instruments, not reports. The condition counts finalized
+    repairs, so a report type, status, text, lab manager or number condition in the same question cannot apply to it; those
+    are left out and said so. Safe to call twice (the rules, then the model's answer)."""
+    dropped = []
+    for key in ("report_type", "status", "technician", "q", "number_field", "number_op", "number_value"):
+        if key in out.filters:
+            if key not in ("report_type", "number_op", "number_value"):
+                dropped.append({"q": "text", "number_field": "number condition"}.get(key, key))
+            del out.filters[key]
+    out.understood[:] = [p for p in out.understood if p["key"] not in ("report_type", "status", "technician", "q", "field", "repairs")]
+    if dropped:
+        note = "Only the model, place and dates apply to a count of repairs per instrument (left out: " + ", ".join(dropped) + ")"
+        if note not in out.notes:
+            out.notes.append(note)
+    out.filters.update({"repairs_op": op, "repairs_count": str(count)})
+    words = "no repairs" if (op == "eq" and count == 0) else f"{OP_WORD[op].capitalize()} {count} repair{'' if count == 1 else 's'}"
+    out.understood.append({"key": "repairs", "label": words})
+
+
+_NO_REPAIRS = re.compile(
+    r"(?<![a-z0-9])(?:(?:no|zero)\s+repairs?|without\s+(?:any\s+|a\s+)?repairs?"
+    r"|never\s+(?:had\s+(?:a\s+|any\s+)?repairs?|been\s+repaired|repaired|needed\s+(?:a\s+|any\s+)?repairs?))(?![a-z0-9])(?!\s+(?:reports?|visits?|forms?))"
+)
+_REPAIR_COUNT = re.compile(
+    rf"(?<![a-z0-9])(?:(?:{_OPS})\s*)?(?P<n>\d{{1,5}})(?:\s+or\s+(?P<tail>more|fewer|less))?\s+repairs?(?![a-z0-9])(?!\s+(?:reports?|visits?|forms?))"
+)
+
+
+def _take_repair_count(rest: str) -> tuple[str, tuple[str, int] | None]:
+    """"more than 2 repairs", "3 or more repairs", "no repairs", "never had a repair": the comparison and the number,
+    and the text with those words (and the word "instruments") removed. A bare "3 repairs" counts only when the
+    question is about instruments."""
+    m = _NO_REPAIRS.search(rest)
+    if m:
+        rest = rest[: m.start()] + " " + rest[m.end() :]
+        return re.sub(_INSTRUMENT_WORDS, " ", rest), ("eq", 0)
+    m = _REPAIR_COUNT.search(rest)
+    if not m:
+        return rest, None
+    op = _op_of(m) if any(m.group(o) for o, _ in _COMPARATORS) else None
+    if op is None and m.group("tail"):
+        op = "gte" if m.group("tail") == "more" else "lte"
+    if op is None:
+        if not re.search(_INSTRUMENT_WORDS, rest):
+            return rest, None
+        op = "eq"
+    rest = rest[: m.start()] + " " + rest[m.end() :]
+    return re.sub(_INSTRUMENT_WORDS, " ", rest), (op, int(m.group("n")))
+
+
+def _field_words(name: str) -> list[str]:
+    """The ways a field may be written: laser_delay as "laser delay", and without a unit at its end (baseline_cv_percent)."""
+    words = [w for w in re.split(r"[_\s\-]+", name.lower()) if w]
+    variants = [words]
+    if len(words) > 1 and words[-1] in _UNIT_TOKENS:
+        variants.append(words[:-1])
+    return [r"[\s\-_]*".join(re.escape(w) for w in v) for v in variants]
+
+
+def _take_field_condition(out: "Parsed", known: "Known", rest: str) -> str:
+    """"Laser delay above 29", "labor hours more than 4", "laser power below 100 mW": a field the app knows, a comparison
+    and a number. Only fields that exist are read; anything else stays text."""
+    for name in sorted(known.fields, key=len, reverse=True):
+        for pattern in _field_words(name):
+            m = re.search(
+                rf"(?<![a-z0-9])(?:{pattern})(?:\s+(?:is|was|were|are|of))?\s*(?:{_OPS})\s*(?P<num>{_NUMBER}){_UNIT_AFTER}(?![a-z0-9%])",
+                rest,
+            )
+            if not m:
+                continue
+            op, value = _op_of(m), float(m.group("num"))
+            out.filters.update({"number_field": name, "number_op": op, "number_value": number_text(value)})
+            out.understood.append({"key": "field", "label": f"{name.replace('_', ' ').capitalize()} {OP_WORD[op]} {number_text(value)}"})
+            return rest[: m.start()] + " " + rest[m.end() :]
+    return rest
 
 
 @dataclass
@@ -42,6 +147,8 @@ class Known:
     models: list[tuple[str, str]] = field(default_factory=list)  # (id, name)
     places: list[tuple[str, str]] = field(default_factory=list)  # (id, name)
     instruments: list[tuple[str, str, str | None]] = field(default_factory=list)  # (id, model, serial)
+    # Names of the fields that hold numbers (see report_filters.numeric_field_names), for a condition like "laser delay above 29".
+    fields: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -49,6 +156,8 @@ class Parsed:
     filters: dict[str, str] = field(default_factory=dict)
     understood: list[dict[str, str]] = field(default_factory=list)
     leftover: str = ""
+    source: str = "rules"  # "rules", "ai" (the model filled gaps) or "rules_fallback" (the model was wanted but failed)
+    notes: list[str] = field(default_factory=list)  # parts of the question that no filter can express
 
     def add(self, key: str, value: str, label: str) -> None:
         self.filters[key] = value
@@ -126,19 +235,33 @@ def _dates(text: str, today: date) -> tuple[date | None, date | None, str]:
         return (None, day, rest) if word in ("before", "until") or word.startswith("up") else (day, None, rest)
 
     # "March 2026", "in March", "since March"
-    m, rest = _take(r"(since\s+|in\s+|during\s+|from\s+)?(" + "|".join(sorted(MONTHS, key=len, reverse=True)) + r")(?:\s+(\d{4}))?", text)
+    m, rest = _take(r"(since\s+|in\s+|during\s+|from\s+|before\s+|until\s+|after\s+)?(" + "|".join(sorted(MONTHS, key=len, reverse=True)) + r")(?:\s+(\d{4}))?", text)
     if m:
         month = MONTHS[m.group(2)]
         year = int(m.group(3)) if m.group(3) else (today.year if month <= today.month else today.year - 1)
         start, end = _month_bounds(year, month)
-        if m.group(1) and m.group(1).strip() == "since":
+        word = (m.group(1) or "").strip()
+        if word == "since":
             return start, None, rest
+        if word in ("before", "until"):
+            return None, (start - timedelta(days=1) if word == "before" else end), rest
+        if word == "after":
+            return end + timedelta(days=1), None, rest
         return start, end, rest
 
     # "in 2025", "2025"
-    m, rest = _take(r"(?:in\s+|during\s+|from\s+)?(20\d{2})", text)
+    m, rest = _take(r"(in\s+|during\s+|from\s+|since\s+|before\s+|until\s+|after\s+)?(20\d{2})", text)
     if m:
-        year = int(m.group(1))
+        word = (m.group(1) or "").strip()
+        year = int(m.group(2))
+        if word == "since":
+            return date(year, 1, 1), None, rest
+        if word == "before":
+            return None, date(year - 1, 12, 31), rest
+        if word == "until":
+            return None, date(year, 12, 31), rest
+        if word == "after":
+            return date(year + 1, 1, 1), None, rest
         return date(year, 1, 1), date(year, 12, 31), rest
     return None, None, text
 
@@ -149,14 +272,55 @@ def _months_back(today: date, months: int) -> date:
     return date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
 
 
+def _model_names(name: str) -> list[str]:
+    """The ways a person might shorten a model name: "LSRFortessa" -> "Fortessa", "BD FACSAria III" -> "FACSAria III"."""
+    names = [name]
+    camel = re.match(r"^([A-Z]{2,})([A-Z][a-z].*)$", name)
+    if camel:
+        names.append(camel.group(2))
+    words = name.split()
+    if len(words) > 1 and len(" ".join(words[1:])) >= 5:
+        names.append(" ".join(words[1:]))
+    return names
+
+
+def _loose(name: str) -> str:
+    """A pattern that ignores case, spaces and dashes, and lets a trailing roman numeral be written as a digit."""
+    words = re.sub(r"[\-_]+", " ", name.lower()).split()
+    tail = ""
+    if len(words) > 1 and words[-1] in ROMAN:
+        tail = ROMAN[words.pop()]
+        last = re.escape(tail)
+    squashed = "".join(words)
+    body = r"[\s\-_]*".join(re.escape(ch) for ch in squashed)
+    if tail:
+        roman = next(r for r, d in ROMAN.items() if d == tail)
+        return rf"{body}[\s\-_]*(?:{roman}|{last})"
+    return body
+
+
+def _model_patterns(models: list[tuple[str, str]]) -> list[tuple[str, str, str]]:
+    """(id, name, pattern) for each model, longest wording first; a short form is used only if no other model shares it."""
+    forms: list[tuple[str, str, str]] = []
+    for model_id, name in models:
+        for alias in _model_names(name):
+            forms.append((model_id, name, alias))
+    count: dict[str, int] = {}
+    for _, _, alias in forms:
+        key = re.sub(r"[^a-z0-9]+", "", alias.lower())
+        count[key] = count.get(key, 0) + 1
+    keep = [f for f in forms if count[re.sub(r"[^a-z0-9]+", "", f[2].lower())] == 1 or f[2] == f[1]]
+    keep.sort(key=lambda f: -len(f[2]))
+    return [(mid, name, _loose(alias)) for mid, name, alias in keep]
+
+
 def parse_search(text: str, known: Known, today: date) -> Parsed:
     """The filters a request asks for, what was understood, and the words left over as free text."""
     out = Parsed()
     rest = " " + re.sub(r"\s+", " ", text.lower()).strip() + " "
 
     # Instrument model, place and serial first: they are the longest, most specific phrases.
-    for model_id, name in sorted(known.models, key=lambda m: -len(m[1])):
-        pattern = r"[\s\-_]*".join(re.escape(ch) for ch in re.sub(r"[\s\-_]+", "", name.lower()))
+    for model_id, name, pattern in _model_patterns(known.models):
         m = re.search(rf"(?<![a-z0-9]){pattern}(?![a-z0-9])", rest)
         if m:
             out.add("model_id", model_id, f"Model: {name}")
@@ -177,6 +341,9 @@ def parse_search(text: str, known: Known, today: date) -> Parsed:
             out.add("place_id", place_id, f"Place: {name}")
             rest = rest[: m.start()] + " " + rest[m.end() :]
             break
+
+    rest = _take_field_condition(out, known, rest)
+    rest, repairs = _take_repair_count(rest)
 
     for pattern, value in REPORT_TYPES:
         m, rest2 = _take(pattern, rest)
@@ -199,7 +366,7 @@ def parse_search(text: str, known: Known, today: date) -> Parsed:
             out.filters["date_to"] = end.isoformat()
         out.understood.append({"key": "date", "label": _label_dates(start, end)})
 
-    m = re.search(r"(?:\bby\b|technician|lab\s+manager|engineer)\s+([a-z][a-z'\-]+(?:\s+[a-z][a-z'\-]+)?)", rest)
+    m = re.search(r"(?:\bby\b|technician|lab\s+manager|engineer)\s+([a-z][a-z'\-]*\.?(?:\s+[a-z][a-z'\-]+)?)", rest)
     if m:
         name = m.group(1)
         words = [w for w in name.split() if w not in STOPWORDS]
@@ -212,4 +379,6 @@ def parse_search(text: str, known: Known, today: date) -> Parsed:
     if len(leftover) >= 2:
         out.leftover = leftover
         out.add("q", leftover, f"Text: {leftover}")
+    if repairs:
+        apply_repair_count(out, *repairs)
     return out

@@ -3,23 +3,34 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+import unicodedata
 import uuid
 from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.db import get_db
+from app.services import downtime, report_filters, report_search
 from app.services.duplicates import find_saved_duplicates
-from app.services import report_filters, report_search
 from app.services.pdf_report import render_report_pdf
 from app.services.report_deletion import count_in_flight_jobs, remove_report_files
 from app.services.report_views import list_item
 
 router = APIRouter(tags=["reports"])
+
+_CSV_FORMULA_PREFIX = re.compile(r"[\s\x00-\x1f\x7f\ufeff]*[=+@-]|[\t\r\n]")
+
+
+def _csv_cell(value: object) -> object:
+    """Protect text at the cell boundary, independent of its source column."""
+    if isinstance(value, str) and _CSV_FORMULA_PREFIX.match(unicodedata.normalize("NFKC", value)):
+        return "'" + value
+    return value
 
 
 def _search_text_param(q: str | None) -> str | None:
@@ -29,6 +40,13 @@ def _search_text_param(q: str | None) -> str | None:
         return report_filters.normalized_search_text(q)
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
+
+
+def _check_field_condition(number_field: str | None, number_op: str | None, number_value: float | None) -> None:
+    """A field condition is all three parts or none; anything else is a 422 with a message the screen can show."""
+    problem = report_filters.field_condition_error(number_field, number_op, number_value)
+    if problem:
+        raise HTTPException(422, problem)
 
 
 def _filtered_reports_query(
@@ -43,6 +61,9 @@ def _filtered_reports_query(
     status: models.ReportStatus | None,
     technician: str | None,
     q: str | None = None,
+    number_field: str | None = None,
+    number_op: str | None = None,
+    number_value: float | None = None,
 ):
     """The filter chain search_reports and export_reports both apply —
     pulled out so export_reports' own docstring promise ("exporting always
@@ -61,6 +82,9 @@ def _filtered_reports_query(
         status=status,
         technician=technician,
         q=q,
+        number_field=number_field,
+        number_op=number_op,
+        number_value=number_value,
     )
 
 
@@ -75,8 +99,19 @@ def create_report(payload: schemas.ReportCreate, db: Session = Depends(get_db)):
     return report
 
 
+MAX_PAGE_SIZE = 500
+
+
+def _page(query, limit: int | None, offset: int):
+    """Apply limit/offset. The caller orders the query first, with a unique tiebreaker so pages never overlap."""
+    if offset:
+        query = query.offset(offset)
+    return query.limit(limit) if limit else query
+
+
 @router.get("/reports", response_model=list[schemas.ReportListItemOut])
 def search_reports(
+    *,
     instrument_id: uuid.UUID | None = None,
     model_id: uuid.UUID | None = None,
     place_id: uuid.UUID | None = None,
@@ -86,6 +121,12 @@ def search_reports(
     status: models.ReportStatus | None = None,
     technician: str | None = None,
     q: str | None = None,
+    number_field: str | None = Query(None, description="With number_op and number_value: only reports whose number in this field passes (finalized only)"),
+    number_op: str | None = Query(None, description="gt, gte, lt, lte or eq"),
+    number_value: float | None = Query(None, description="The number to compare with"),
+    limit: int | None = Query(None, ge=1, le=MAX_PAGE_SIZE, description="Page size. Leave out for every matching report"),
+    offset: int = Query(0, ge=0, description="How many matching reports to skip (with limit)"),
+    response: Response,
     db: Session = Depends(get_db),
 ):
     """§7/§9: filtered search — the browse/list view, not a single report's
@@ -105,8 +146,13 @@ def search_reports(
     required, "quoted phrases" and -excluded words understood. It covers
     finalized reports only, so with a status filter other than finalized the
     answer is empty. Results are ranked best match first, and each row carries
-    a short excerpt around the match."""
+    a short excerpt around the match.
+
+    `limit` and `offset` page the answer; the header `X-Total-Count` always carries how many
+    reports match in all, so a screen can show "40 of 1,203". Without `limit` every match is
+    returned, as before."""
     q = _search_text_param(q)
+    _check_field_condition(number_field, number_op, number_value)
     query = _filtered_reports_query(
         db,
         instrument_id=instrument_id,
@@ -118,10 +164,15 @@ def search_reports(
         status=status,
         technician=technician,
         q=q,
+        number_field=number_field,
+        number_op=number_op,
+        number_value=number_value,
     )
+    response.headers["X-Total-Count"] = str(query.order_by(None).count())
     if q:
         _match, rank = report_search.match_expressions(q)
-        reports = query.order_by(rank.desc(), models.Report.created_at.desc()).all()
+        ranked = query.order_by(rank.desc(), models.Report.created_at.desc(), models.Report.id)
+        reports = _page(ranked, limit, offset).all()
         items = []
         for r in reports:
             item = list_item(r)
@@ -131,7 +182,7 @@ def search_reports(
                 item.matched_field = found[1]
             items.append(item)
         return items
-    reports = query.order_by(models.Report.created_at.desc()).all()
+    reports = _page(query.order_by(models.Report.created_at.desc(), models.Report.id), limit, offset).all()
     return [list_item(r) for r in reports]
 
 
@@ -140,15 +191,18 @@ def parse_report_search(payload: schemas.ReportSearchParseIn, db: Session = Depe
     """A request in plain words ("repairs of the FACSAria III last month") turned into the Reports
     filters. Nothing is searched here: the screen applies the filters, shows what was understood,
     and the person can change any of it."""
-    from app.services.report_query_parse import Known, parse_search  # noqa: PLC0415
+    from app.services.report_query_model import parse as parse_search  # noqa: PLC0415
+    from app.services.report_query_parse import Known  # noqa: PLC0415
 
     known = Known(
         models=[(str(m.id), m.name) for m in db.query(models.InstrumentModel).all()],
         places=[(str(p.id), p.name) for p in db.query(models.Place).all()],
         instruments=[(str(i.id), i.model, i.serial_number) for i in db.query(models.Instrument).all()],
+        fields=report_filters.numeric_field_names(db),
     )
-    parsed = parse_search(payload.text, known, date.today())
-    return {"filters": parsed.filters, "understood": parsed.understood}
+    parsed = parse_search(payload.text, known, date.today(), db)
+    target = "instruments" if "repairs_op" in parsed.filters else "reports"
+    return {"filters": parsed.filters, "understood": parsed.understood, "source": parsed.source, "notes": parsed.notes, "target": target}
 
 
 @router.get("/reports/export")
@@ -162,6 +216,9 @@ def export_reports(
     status: models.ReportStatus | None = None,
     technician: str | None = None,
     q: str | None = None,
+    number_field: str | None = Query(None, description="As on GET /reports"),
+    number_op: str | None = Query(None, description="As on GET /reports"),
+    number_value: float | None = Query(None, description="As on GET /reports"),
     db: Session = Depends(get_db),
 ):
     """§7/§9: bulk CSV export of a filtered view — the same filter set as
@@ -171,6 +228,7 @@ def export_reports(
     string column rather than one column per possible field — the whole
     point of JSONB (§5) is that the field set varies by template, so a fixed
     CSV schema would defeat it."""
+    _check_field_condition(number_field, number_op, number_value)
     query = _filtered_reports_query(
         db,
         instrument_id=instrument_id,
@@ -182,6 +240,9 @@ def export_reports(
         status=status,
         technician=technician,
         q=_search_text_param(q),
+        number_field=number_field,
+        number_op=number_op,
+        number_value=number_value,
     )
     reports = query.order_by(*models.report_chronological_order()).all()
 
@@ -197,32 +258,32 @@ def export_reports(
             "technician_name",
             "report_date",
             "finalized_at",
+            "fault_noticed_date",
+            "fault_noticed_half",
+            "service_end_half",
+            "downtime_working_days",
             "extracted_fields_json",
         ]
     )
     for report in reports:
-        writer.writerow(
-            [
-                report.id,
-                report.status.value,
-                report.instrument.model if report.instrument else "",
-                report.instrument.serial_number if report.instrument else "",
-                report.template.report_type.value if report.template else "",
-                report.technician_name or "",
-                report.report_date.isoformat() if report.report_date else "",
-                report.finalized_at.isoformat() if report.finalized_at else "",
-                # json.dumps, not str() — str() on a dict produces Python
-                # repr syntax (True/None/single-quoted strings), which looks
-                # like JSON but isn't: json.loads() on it throws for any
-                # report with a boolean, null, or nested field (e.g.
-                # a boolean field), even
-                # though this column is named/documented as JSON. default=str
-                # is a defensive backstop, not a real dependency — every
-                # value here already comes from JSON-schema-typed fields
-                # (services/extraction.py), so nothing should ever hit it.
-                json.dumps(report.extracted_fields or {}, default=str),
-            ]
+        row = (
+            report.id,
+            report.status.value,
+            report.instrument.model if report.instrument else "",
+            report.instrument.serial_number if report.instrument else "",
+            report.applied_template.report_type.value if report.applied_template else "",
+            report.technician_name or "",
+            report.report_date.isoformat() if report.report_date else "",
+            report.finalized_at.isoformat() if report.finalized_at else "",
+            report.fault_noticed_date.isoformat() if report.fault_noticed_date else "",
+            report.fault_noticed_half or "",
+            report.service_end_half or "",
+            "" if report.downtime_working_days is None else f"{report.downtime_working_days:g}",
+            # Template fields share one JSON object cell, so their values are
+            # encoded inside the object and cannot start a spreadsheet formula.
+            json.dumps(report.extracted_fields or {}, default=str),
         )
+        writer.writerow(map(_csv_cell, row))
     buffer.seek(0)
     return StreamingResponse(
         buffer,
@@ -237,6 +298,16 @@ def get_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
     if not report:
         raise HTTPException(404, "Report not found")
     return report
+
+
+@router.get("/reports/{report_id}/item", response_model=schemas.ReportListItemOut)
+def get_report_item(report_id: uuid.UUID, db: Session = Depends(get_db)):
+    """One report as a list row (the shape GET /reports returns), for a screen that has a report's
+    address and needs the row without loading the whole list to find it."""
+    report = db.get(models.Report, report_id)
+    if not report:
+        raise HTTPException(404, "Report not found")
+    return list_item(report)
 
 
 @router.get("/reports/{report_id}/duplicates", response_model=list[schemas.DuplicateReportOut])
@@ -321,6 +392,11 @@ def confirm_template(report_id: uuid.UUID, payload: schemas.TemplateConfirmation
         # Discard any prior extraction — it ran (or would run) against the
         # wrong schema.
         report.extracted_fields = {}
+        if template.report_type != models.ReportType.repair:
+            # The fault date and halves belong to repair reports only.
+            report.fault_noticed_date = None
+            report.fault_noticed_half = None
+            report.service_end_half = None
     try:
         db.commit()
     except IntegrityError:
@@ -333,6 +409,40 @@ def confirm_template(report_id: uuid.UUID, payload: schemas.TemplateConfirmation
     return report
 
 
+_DOWNTIME_KEYS = ("fault_noticed_date", "fault_noticed_half", "service_end_half")
+
+
+def _downtime_changes(report: models.Report, data: dict) -> dict:
+    """The fault date and halves to store for this update, and the keys to leave out of it.
+
+    They apply to repair reports only; on any other type they are dropped (ignored). A null fault date
+    clears all three; a date without halves stores the defaults; a fault date after the service date, or
+    a start and end on one day that run backwards, is a 422 and nothing is saved. The service date
+    counts as it will be after this update, so moving it before the fault date is refused too."""
+    given = [key for key in _DOWNTIME_KEYS if key in data]
+    template = report.applied_template
+    if template is None or template.report_type != models.ReportType.repair:
+        for key in given:
+            data.pop(key)
+        return {}
+    touches_service_date = "report_date" in data
+    if not given and not touches_service_date:
+        return {}
+    start = data.pop("fault_noticed_date") if "fault_noticed_date" in data else report.fault_noticed_date
+    start_half = data.pop("fault_noticed_half") if "fault_noticed_half" in data else report.fault_noticed_half
+    end_half = data.pop("service_end_half") if "service_end_half" in data else report.service_end_half
+    if start is None:
+        start_half = end_half = None
+    else:
+        start_half = start_half or downtime.DEFAULT_START_HALF
+        end_half = end_half or downtime.DEFAULT_END_HALF
+    end = data["report_date"] if touches_service_date else report.report_date
+    problem = downtime.order_problem(start, start_half, end, end_half)
+    if problem:
+        raise HTTPException(422, problem)
+    return {"fault_noticed_date": start, "fault_noticed_half": start_half, "service_end_half": end_half}
+
+
 @router.patch("/reports/{report_id}/fields", response_model=schemas.ReportOut)
 def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpdate, db: Session = Depends(get_db)):
     """§9/§6: apply corrections directly to the report's fields — overwrites
@@ -343,6 +453,8 @@ def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpda
         raise HTTPException(404, "Report not found")
 
     data = payload.model_dump(exclude_unset=True)
+    # Checked before anything changes, so a refused request leaves the report as it was.
+    data.update(_downtime_changes(report, data))
     if "extracted_fields" in data:
         incoming = data.pop("extracted_fields")
         if incoming is None:

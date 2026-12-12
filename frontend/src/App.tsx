@@ -1,4 +1,5 @@
 import { ThemeToggle } from './components/ThemeToggle';
+import { TopbarTabs } from './components/TopbarTabs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getAppConfig, listInstruments, type AppConfig, type Instrument, type ReportTemplate } from './api';
 import { AdminScreen } from './components/AdminScreen';
@@ -14,6 +15,8 @@ import { ActiveSearchLine } from './components/ActiveSearch';
 import { OfflineBanner } from './components/OfflineBanner';
 import { AskSheet, AskSheetButton } from './components/AskSheet';
 import { PHONE_QUERY, useMediaQuery } from './hooks/useMediaQuery';
+import { InstrumentAskContext } from './instrumentAskContext';
+import type { InstrumentAsk } from './instrumentAsk';
 import { KeptSearchGate, KeptSearchProvider } from './components/KeptSearchProvider';
 import { NavigationGuardContext, type LeaveGuard } from './navigationGuard';
 import type { ReportFilters } from './api';
@@ -46,7 +49,7 @@ interface Route {
 function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const view = VIEWS.find((v) => v === parts[0]) ?? 'home';
-  return { view, sub: view === 'reports' || view === 'admin' ? parts.slice(1).join('/') : '' };
+  return { view, sub: view === 'reports' || view === 'admin' || view === 'new' ? parts.slice(1).join('/') : '' };
 }
 
 // The top-level app shell: the masthead, the view tabs, and the fleet list
@@ -56,27 +59,6 @@ function parseHash(hash: string): Route {
 // shared across all of them: the instrument list (fetched once here and
 // threaded down, so a create/edit anywhere refreshes it everywhere) and the
 // app-wide confidence-threshold config.
-
-// Small outline icons for the phone's bottom bar (hidden on wide screens, where the tabs are text only).
-function TabIcon({ name }: { name: 'home' | 'new' | 'reports' | 'analytics' | 'templates' | 'instruments' | 'more' }) {
-  const common = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, className: 'tab-icon' };
-  switch (name) {
-    case 'home':
-      return (<svg {...common}><path d="M4 11l8-7 8 7v9H4z" /><path d="M10 20v-6h4v6" /></svg>);
-    case 'new':
-      return (<svg {...common}><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>);
-    case 'reports':
-      return (<svg {...common}><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" /></svg>);
-    case 'analytics':
-      return (<svg {...common}><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /></svg>);
-    case 'templates':
-      return (<svg {...common}><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 10h16M10 10v10" /></svg>);
-    case 'more':
-      return (<svg {...common}><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>);
-    case 'instruments':
-      return (<svg {...common}><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3" /><path d="M8 15h8" /></svg>);
-  }
-}
 
 export default function App() {
   const [instruments, setInstruments] = useState<Instrument[]>([]);
@@ -92,10 +74,15 @@ export default function App() {
   const view = route.view;
   // Changing this discards the intake flow's state (and any work still running in it): "Cancel".
   const [intakeKey, setIntakeKey] = useState(0);
+  const [resumeReportId, setResumeReportId] = useState<string | undefined>(() => route.view === 'new' ? route.sub || undefined : undefined);
   // Once the several-files screen has been opened it stays mounted (hidden), so its list survives checking a report.
   const [batchOpened, setBatchOpened] = useState(false);
   // Files dropped on Home, waiting for the several-files screen to take them (a new nonce is a new drop).
   const [incomingFiles, setIncomingFiles] = useState<{ files: File[]; nonce: number } | null>(null);
+  const openBatchWith = (files: File[]) => {
+    setIncomingFiles((prev) => ({ files, nonce: (prev?.nonce ?? 0) + 1 }));
+    navigate('batch');
+  };
   // Filters a plain-words request on Home turned into, waiting for the Reports screen to start with them.
   const [homeFilters, setHomeFilters] = useState<ReportFilters | null>(null);
   if (view === 'batch' && !batchOpened) setBatchOpened(true);
@@ -133,6 +120,7 @@ export default function App() {
       const go = () => {
         // A pending template request only lives while the Templates tab is showing it.
         if (next !== 'templates') setTemplateRequest(null);
+        if (next === 'new') setResumeReportId(sub || undefined);
         shownHash.current = hash;
         if (window.location.hash !== hash) window.location.hash = hash;
         setRoute((r) => (r.view === next && r.sub === sub ? r : { view: next, sub }));
@@ -143,6 +131,20 @@ export default function App() {
     [requestLeave]
   );
   const selectView = (next: View) => navigate(next);
+
+  // A question about instruments ("more than 2 repairs this year") is answered on the Instruments tab, not by a report search.
+  const [instrumentAsk, setInstrumentAsk] = useState<InstrumentAsk | null>(null);
+  const instrumentAskApi = useMemo(
+    () => ({
+      ask: instrumentAsk,
+      open: (next: InstrumentAsk) => {
+        setInstrumentAsk(next);
+        navigate('instruments');
+      },
+      clear: () => setInstrumentAsk(null),
+    }),
+    [instrumentAsk, navigate]
+  );
 
   // On a phone the Ask box is a sheet opened from the top bar, on the screens that had the box (Home, Reports) and on Analytics, which shows the search.
   const phone = useMediaQuery(PHONE_QUERY);
@@ -161,6 +163,7 @@ export default function App() {
         () => {
           shownHash.current = hash;
           if (next.view !== 'templates') setTemplateRequest(null);
+          if (next.view === 'new') setResumeReportId(next.sub || undefined);
           setRoute(next);
         },
         // Staying puts the address bar back where the screen still is.
@@ -240,46 +243,14 @@ export default function App() {
 
   return (
     <KeptSearchProvider>
+    <InstrumentAskContext.Provider value={instrumentAskApi}>
     <NavigationGuardContext.Provider value={guardApi}>
     <div className="wrap">
       <header className="topbar">
         <button type="button" className="masthead masthead-link" data-testid="masthead-home" aria-label="ServiceLedger, go to Home" onClick={() => selectView('home')}>
           <span className="mark" /> ServiceLedger
         </button>
-        <nav className="view-tabs" aria-label="Main">
-          {/* Wide screens only: on a phone the five-tab bar is full, so Home is the first item of More. */}
-          <button className={`view-tab tab-wide-only ${view === 'home' ? 'active' : ''}`} data-testid="tab-home" aria-current={view === 'home' ? 'page' : undefined} onClick={() => selectView('home')}>
-            <TabIcon name="home" />
-            <span className="tab-label">Home</span>
-          </button>
-          <button className={`view-tab ${view === 'new' || view === 'batch' ? 'active' : ''}`} data-testid="tab-new" aria-current={view === 'new' || view === 'batch' ? 'page' : undefined} onClick={() => selectView('new')}>
-            <TabIcon name="new" />
-            <span className="tab-label">New report</span>
-          </button>
-          <button className={`view-tab ${view === 'reports' ? 'active' : ''}`} data-testid="tab-reports" aria-current={view === 'reports' ? 'page' : undefined} onClick={() => selectView('reports')}>
-            <TabIcon name="reports" />
-            <span className="tab-label">Reports</span>
-          </button>
-          <button className={`view-tab ${view === 'analytics' ? 'active' : ''}`} data-testid="tab-analytics" aria-current={view === 'analytics' ? 'page' : undefined} onClick={() => selectView('analytics')}>
-            <TabIcon name="analytics" />
-            <span className="tab-label">Analytics</span>
-          </button>
-          <button className={`view-tab tab-wide-only ${view === 'templates' ? 'active' : ''}`} data-testid="tab-templates" aria-current={view === 'templates' ? 'page' : undefined} onClick={() => selectView('templates')}>
-            <TabIcon name="templates" />
-            <span className="tab-label">Templates</span>
-          </button>
-          <button className={`view-tab ${view === 'instruments' ? 'active' : ''}`} data-testid="tab-instruments" aria-current={view === 'instruments' ? 'page' : undefined} onClick={() => selectView('instruments')}>
-            <TabIcon name="instruments" />
-            <span className="tab-label">Instruments</span>
-          </button>
-          <button className={`view-tab tab-phone-only ${view === 'more' ? 'active' : ''} ${view === 'templates' || view === 'admin' ? 'within' : ''}`} data-testid="tab-more" aria-current={view === 'more' ? 'page' : undefined} onClick={() => selectView('more')}>
-            <TabIcon name="more" />
-            <span className="tab-label">More</span>
-          </button>
-          <button className={`view-tab tab-wide-only tab-end ${view === 'admin' ? 'active' : ''}`} data-testid="tab-admin" aria-current={view === 'admin' ? 'page' : undefined} onClick={() => selectView('admin')}>
-            <span className="tab-label">Admin</span>
-          </button>
-        </nav>
+        <TopbarTabs view={view} onSelect={selectView} />
         {view !== 'new' && (
           <button className="btn primary topbar-new" data-testid="topbar-new-report" onClick={() => selectView('new')}>
             + New report
@@ -314,7 +285,8 @@ export default function App() {
         {(view === 'new' || templateRequest !== null) && (
           <div hidden={view !== 'new'}>
             <IntakeFlow
-              key={intakeKey}
+              key={`${intakeKey}:${resumeReportId ?? ''}`}
+              resumeReportId={resumeReportId}
               instruments={instruments}
               instrumentsError={instrumentsError}
               fieldConfidenceThreshold={config.field_confidence_threshold}
@@ -327,9 +299,10 @@ export default function App() {
                 navigate('templates', '', { force: true });
               }}
               onOpenBatch={() => navigate('batch')}
+              onBatchFiles={openBatchWith}
               onOpenReport={(reportId) => navigate('reports', reportId)}
               onViewInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
-              onCancel={() => setIntakeKey((k) => k + 1)}
+              onCancel={() => { setIntakeKey((k) => k + 1); navigate('new'); }}
             />
           </div>
         )}
@@ -343,6 +316,7 @@ export default function App() {
             instruments={instruments}
             instrumentsLoading={instrumentsLoading}
             onOpenReport={(reportId) => navigate('reports', reportId)}
+            onContinueReport={(reportId) => navigate('new', reportId)}
             onOpenInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
             onNewReport={() => selectView('new')}
             onOpenReports={() => selectView('reports')}
@@ -351,10 +325,7 @@ export default function App() {
               setHomeFilters(filters);
               navigate('reports');
             }}
-            onFiles={(files) => {
-              setIncomingFiles((prev) => ({ files, nonce: (prev?.nonce ?? 0) + 1 }));
-              navigate('batch');
-            }}
+            onFiles={openBatchWith}
           />
         )}
         {view === 'analytics' && (
@@ -386,7 +357,7 @@ export default function App() {
               // Saved or cancelled, the waiting report is on the New report tab:
               // after a save it reads itself again with the new template.
               if (saved) setTemplateCreated({ template: saved, nonce: Date.now() });
-              navigate('new', '', { force: true });
+              navigate('new', resumeReportId ?? '', { force: true });
             }}
           />
         )}
@@ -396,6 +367,7 @@ export default function App() {
             loading={instrumentsLoading}
             error={instrumentsError}
             onRefresh={refreshInstruments}
+            onOpenTrend={(instrumentId) => navigate('reports', `instrument/${instrumentId}/trend`)}
           />
         )}
         {view === 'reports' && (
@@ -407,6 +379,7 @@ export default function App() {
               onPath={(sub) => navigate('reports', sub)}
               initialFilters={homeFilters ?? undefined}
               onInitialFiltersUsed={() => setHomeFilters(null)}
+              onContinue={(id) => navigate('new', id)}
             />
           </KeptSearchGate>
         )}
@@ -430,6 +403,7 @@ export default function App() {
       )}
     </div>
     </NavigationGuardContext.Provider>
+    </InstrumentAskContext.Provider>
     </KeptSearchProvider>
   );
 }

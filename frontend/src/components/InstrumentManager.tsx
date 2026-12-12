@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { LoadError } from './LoadError';
 import {
   ApiError,
   deleteInstrument,
+  listInstrumentRepairCounts,
   listInstrumentTypes,
   listPlaces,
-  listReports,
+  countReports,
   type Instrument,
   type Place,
 } from '../api';
 import { useInstrumentFilters } from '../hooks/useInstrumentFilters';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { passesRepairCount } from '../instrumentAsk';
+import { useInstrumentAsk } from '../instrumentAskContext';
 import { DeleteInstrumentBanner, type PendingInstrumentDelete } from './DeleteInstrumentBanner';
 import { InstrumentFilters } from './InstrumentFilters';
 import { InstrumentFormScreen } from './InstrumentForm';
@@ -54,11 +57,14 @@ export function InstrumentManagerScreen({
   loading,
   error,
   onRefresh,
+  onOpenTrend,
 }: {
   instruments: Instrument[];
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
+  /** Opens an instrument's page at its Trend section. */
+  onOpenTrend: (instrumentId: string) => void;
 }) {
   const [mode, setMode] = useState<ManagerMode>({ kind: 'list' });
   // The instrument awaiting a delete confirmation, with how many reports go
@@ -71,6 +77,39 @@ export function InstrumentManagerScreen({
   const [section, setSection] = useState<Section>('instruments');
   const [allPlaces, setAllPlaces] = useState<Place[]>([]);
   const filters = useInstrumentFilters(instruments, allPlaces);
+  // A question about instruments from the Ask box: how many repairs, in which dates, for which model or place.
+  const asked = useInstrumentAsk();
+  const ask = asked?.ask ?? null;
+  const [repairCounts, setRepairCounts] = useState<Map<string, number> | null>(null);
+  const [countError, setCountError] = useState<string | null>(null);
+  const { setModelFilter, setPlaceFilter } = filters;
+  useEffect(() => {
+    if (!ask) {
+      setRepairCounts(null);
+      setCountError(null);
+      return;
+    }
+    // The question's own model and place replace the pickers' choice for as long as it lasts.
+    setModelFilter(ask.model_id ?? 'all');
+    setPlaceFilter(ask.place_id ?? '');
+    let cancelled = false;
+    setRepairCounts(null);
+    setCountError(null);
+    listInstrumentRepairCounts({ date_from: ask.date_from, date_to: ask.date_to })
+      .then((rows) => {
+        if (!cancelled) setRepairCounts(new Map(rows.map((r) => [r.instrument_id, r.repairs])));
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setCountError(e instanceof ApiError ? e.message : 'Could not count the repairs.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ask, setModelFilter, setPlaceFilter]);
+  const shownInstruments = useMemo(
+    () => (!ask ? filters.shownInstruments : repairCounts ? filters.shownInstruments.filter((i) => passesRepairCount(ask, repairCounts.get(i.id) ?? 0)) : []),
+    [ask, repairCounts, filters.shownInstruments]
+  );
   useEffect(() => {
     listPlaces()
       .then(setAllPlaces)
@@ -89,12 +128,11 @@ export function InstrumentManagerScreen({
   async function askToDelete(instrument: Instrument) {
     setDeleteError(null);
     try {
-      const reports = await listReports({ instrument_id: instrument.id });
-      setPendingDelete({
-        instrument,
-        total: reports.length,
-        finalized: reports.filter((r) => r.status === 'finalized').length,
-      });
+      const [total, finalized] = await Promise.all([
+        countReports({ instrument_id: instrument.id }),
+        countReports({ instrument_id: instrument.id, status: 'finalized' }),
+      ]);
+      setPendingDelete({ instrument, total, finalized });
     } catch (e) {
       setDeleteError(e instanceof ApiError ? e.message : 'Could not check this instrument’s reports.');
     }
@@ -197,6 +235,21 @@ export function InstrumentManagerScreen({
         />
       )}
 
+      {ask && (
+        <div className="banner banner-info instrument-ask" role="status" data-testid="instrument-ask">
+          <strong>Showing instruments:</strong> {ask.labels.join(' · ')}{' '}
+          <button type="button" className="link-button" data-testid="instrument-ask-clear" onClick={() => asked?.clear()}>
+            Clear
+          </button>
+          {ask.notes.map((note) => (
+            <div key={note} className="ask-notes" data-testid="instrument-ask-note">
+              {note}.
+            </div>
+          ))}
+          {countError && <div className="banner banner-warn">{countError}</div>}
+        </div>
+      )}
+
       {!loading && instruments.length > 0 && (
         <InstrumentFilters
           showPlace={allPlaces.length > 0}
@@ -219,9 +272,9 @@ export function InstrumentManagerScreen({
       ) : instruments.length === 0 ? (
         // A failed load says so above; it is not an empty fleet.
         error ? null : <div className="empty-hint">No instruments yet.</div>
-      ) : filters.shownInstruments.length === 0 ? (
-        <div className="empty-hint">
-          No instruments match these filters.{' '}
+      ) : shownInstruments.length === 0 ? (
+        <div className="empty-hint" data-testid="instruments-empty">
+          {ask && !repairCounts && !countError ? 'Counting repairs…' : 'No instruments match these filters.'}{' '}
           {filters.filtersActive && (
             <button type="button" className="btn small" onClick={filters.clearFilters}>
               Clear filters
@@ -230,10 +283,12 @@ export function InstrumentManagerScreen({
         </div>
       ) : (
         <InstrumentTable
-          instruments={filters.shownInstruments}
+          instruments={shownInstruments}
+          repairCounts={ask && repairCounts ? repairCounts : undefined}
           typeNames={typeNames}
           phone={phone}
           onEdit={(instrument) => setMode({ kind: 'edit', instrument })}
+          onOpenTrend={(instrument) => onOpenTrend(instrument.id)}
           onDelete={(instrument) => void askToDelete(instrument)}
         />
       )}

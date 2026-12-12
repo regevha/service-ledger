@@ -3,6 +3,8 @@ name: Tests
 on:
   push:
     branches: [main]
+    # Test tagged commits through a push event before creating a branch that requires ci-ok.
+    tags: ['ci/**']
   pull_request:
   # The shuffled-order run (random test order, to catch tests that only pass
   # because of what ran before them) happens once a day, not on every push or
@@ -11,8 +13,21 @@ on:
   # workflows run on the default branch. "Run workflow" in the Actions tab
   # starts the same shuffled run on demand.
   schedule:
-    - cron: "17 3 * * *" # 03:17 UTC, about 06:17 in Israel
+    # 03:17 UTC is 05:17 in Israel in winter and 06:17 in summer. GitHub starts scheduled runs late when
+    # it is busy: the twelve runs from 2026-11-11 to 11-22 began between 10:38 and 12:02 UTC, so expect
+    # the result in the Israeli afternoon, not at breakfast.
+    - cron: "17 3 * * *"
   workflow_dispatch:
+
+# A newer push to the same pull request cancels the older, now pointless run (a full run takes
+# about 8 minutes and bills about 45 to 50 minutes over its 10 to 11 jobs). A run that is already
+# going on main, and the scheduled run, are not cancelled by this. But a group holds one running
+# and one waiting run, so a run still waiting on main is replaced by a newer one: when several
+# pull requests merge within minutes, only the last merge gets tested (8 of the last 60 runs on
+# main, as of 2026-11-23, were cancelled; six of those eight were merges within 32 seconds of each other).
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Both the backend's conftest.py and the frontend's playwright.config.ts
 # hardcode this role/password (not just the dev-env default in
@@ -25,10 +40,156 @@ env:
   PGPASSWORD: service_ledger_dev
 
 jobs:
+  # Cheap checks that fail in a minute or two, before the long suites finish: lint, types,
+  # and two kinds of drift (the API's schema against the committed frontend types, and the
+  # models against the migrations).
+  static-checks:
+    name: Static checks (lint, types, drift)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # `actions: write` lets the last step cancel the run (see there); `contents: read` is what
+    # checkout needs. Setting `permissions` replaces the defaults, so both are listed.
+    permissions:
+      contents: read
+      actions: write
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: service_ledger
+          POSTGRES_PASSWORD: service_ledger_dev
+          POSTGRES_DB: service_ledger
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies and Ruff
+        working-directory: backend
+        run: pip install -r requirements.txt ruff==0.17.4
+
+      - name: Ruff (backend lint)
+        working-directory: backend
+        run: ruff check .
+
+      - name: Restore mypy cache
+        # Incremental mypy re-checks only what changed. A fresh key per commit, restored from the
+        # newest earlier one, so each run starts from the last run's cache.
+        uses: actions/cache@v4
+        with:
+          path: backend/.mypy_cache
+          key: mypy-${{ runner.os }}-${{ hashFiles('backend/requirements.txt') }}-${{ github.sha }}
+          restore-keys: |
+            mypy-${{ runner.os }}-${{ hashFiles('backend/requirements.txt') }}-
+
+      - name: Mypy (backend types, error count may not rise)
+        # mypy is pinned here, as ruff is, and is not in requirements.txt. The code has known
+        # errors, so this does not demand zero: it counts the "error:" lines of `mypy app`
+        # (config: backend/mypy.ini) and compares the count with backend/mypy-baseline.txt.
+        # It fails only when the count is higher than the baseline. A PR that lowers the count
+        # must also lower the baseline to the new count (the step prints a notice when the
+        # baseline is higher than the count), so the gain cannot be lost again later.
+        # Locally: see "Type checking" in backend/README.md.
+        working-directory: backend
+        run: |
+          pip install mypy==2.4.1
+          mypy app > /tmp/mypy.out 2>&1 || true
+          cat /tmp/mypy.out
+          # A crash or a bad config prints no summary line; do not read that as "0 errors".
+          grep -qE '^(Found [0-9]+ errors? in|Success: no issues found)' /tmp/mypy.out \
+            || { echo "::error::mypy did not finish with a summary line; see its output above."; exit 1; }
+          count=$(grep -c ': error:' /tmp/mypy.out || true)
+          baseline=$(tr -d '[:space:]' < mypy-baseline.txt)
+          echo "mypy errors: $count (baseline: $baseline)"
+          if [ "$count" -gt "$baseline" ]; then
+            echo "::error::mypy reports $count errors, more than the baseline of $baseline. Fix the new errors."
+            exit 1
+          elif [ "$count" -lt "$baseline" ]; then
+            echo "::notice::mypy reports $count errors, fewer than the baseline of $baseline. Put $count in backend/mypy-baseline.txt in this PR."
+          fi
+
+      - name: Models match the migrations
+        # Fails when a model changed without a migration (alembic finds operations to generate).
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+psycopg2://service_ledger:service_ledger_dev@localhost:5432/service_ledger
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Oxlint (frontend lint)
+        working-directory: frontend
+        run: npx oxlint
+
+      - name: Restore TypeScript incremental build info
+        # tsconfig.*.json keep their .tsbuildinfo in node_modules/.tmp, which `npm ci` wipes,
+        # so this is restored after the install. `tsc -b` then only re-checks changed files.
+        uses: actions/cache@v4
+        with:
+          path: frontend/node_modules/.tmp
+          key: tsbuildinfo-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            tsbuildinfo-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-
+
+      - name: TypeScript type-check
+        working-directory: frontend
+        run: npx tsc -b
+
+      - name: Vitest (frontend unit tests)
+        working-directory: frontend
+        run: npm test
+
+      - name: Frontend API types match the backend
+        # frontend/src/generated/api-schema.ts is committed; this regenerates it from the
+        # backend's OpenAPI schema and fails if the committed file is out of date.
+        # Fix: cd frontend && npm run codegen (see frontend/README.md).
+        run: |
+          (cd backend && python -m scripts.export_openapi > ../frontend/openapi.json)
+          (cd frontend && npm run codegen && git diff --exit-code -- src/generated/api-schema.ts)
+
+      - name: Cancel the run when a static check failed
+        # The jobs that run alongside this one take about 8 minutes of wall-clock time and about 45
+        # billed minutes in all, and a change that fails lint or types cannot be merged anyway, so stop
+        # them rather than let them finish. Only on pull
+        # requests: a push to main and the scheduled run keep going so they show every failing job.
+        # The token of a fork's or Dependabot's pull request is read-only and cannot cancel; that is
+        # a warning, not a second failure. The static-checks job itself ends as "cancelled" (the cancel stops
+        # this step), not "failure": the failing step is marked and its log is intact. The "ci-ok" check
+        # fails on such a run.
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}" \
+            || echo "::warning::Could not cancel the run (read-only token?); the other jobs will finish."
+
   backend:
     name: Backend (pytest)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -61,6 +222,44 @@ jobs:
       - name: Install backend dependencies
         run: pip install -r requirements.txt
 
+      - name: Restore Playwright's browsers
+        # The e2e shards save Chromium under this key (see "Cache Playwright's browsers" in the
+        # frontend-shards job). Restore only, never save: this job's Playwright is the Python package,
+        # whose Chromium build may differ from the frontend's, and a copy saved here under the shards'
+        # key would make them skip their own install. The install step below fetches whatever is missing.
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Install Chromium for the HTML PDF copy tests
+        # services/html_pdf.py renders a PDF copy of an HTML report with headless Chromium
+        # (tests/test_html_pdf_copy.py skips itself when none can be launched, but fails when CI is
+        # set, as it is on GitHub Actions: a failed install here must not turn into a silent skip).
+        # The system packages come first, each attempt capped and tried again, because the Ubuntu
+        # package mirror on the runner sometimes hangs for many minutes (see the WebKit step in the
+        # "webkit" job); then the browser itself, which is a plain download.
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            if timeout 3m python -m playwright install-deps chromium; then ok=1; break; fi
+            echo "install-deps attempt $attempt did not finish; trying again."
+            sudo pkill -x apt-get || true
+            sudo pkill -x dpkg || true
+            sleep 3
+            sudo dpkg --configure -a || true
+          done
+          [ "$ok" = 1 ] || { echo "::error::Chromium's system packages did not install in 3 attempts."; exit 1; }
+          python -m playwright install chromium
+
+      - name: Let Chromium's sandbox start on the runner
+        # services/html_pdf.py keeps Chromium's own sandbox on (it renders untrusted HTML). The Ubuntu 24.04
+        # runner blocks the unprivileged user namespaces that sandbox needs ("Chromium sandboxing failed!"),
+        # so without this the PDF copy tests could not launch a browser (and, before they failed on CI, were
+        # silently skipped). Allowing them on this throwaway VM keeps the tests on the same sandboxed path as
+        # production, instead of setting HTML_PDF_NO_SANDBOX and testing a different one.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Create service_ledger_test database
         run: psql -d service_ledger -c "CREATE DATABASE service_ledger_test;"
 
@@ -87,19 +286,19 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             SEED=$(( (RANDOM << 15) | RANDOM ))
             echo "pytest-randomly seed: $SEED" | tee -a "$GITHUB_STEP_SUMMARY"
-            pytest -q --cov -p randomly --randomly-seed=$SEED
+            pytest -q --cov -n auto --dist loadfile -p randomly --randomly-seed=$SEED
           else
-            pytest -q --cov -p no:randomly
+            pytest -q --cov -n auto --dist loadfile -p no:randomly
           fi
 
-  # The e2e suite runs as three shards (`playwright test --shard=N/3`), each in its own job with its own
+  # The e2e suite runs as six shards (`playwright test --shard=N/6`), each in its own job with its own
   # Postgres service: the specs share one database with no reset between them, so shards cannot
   # share one. Each shard writes its Istanbul coverage files and uploads them; the job after the shards
   # (named "Frontend (Playwright e2e)" as before) merges all the sets and applies the coverage thresholds
-  # once, on the whole suite, as the single run used to. Add a shard (matrix, the name and `/3` below) when a
+  # once, on the whole suite, as the single run used to. Add a shard (matrix, the name and `/6` below) when a
   # shard's run nears 15 minutes.
   frontend-shards:
-    name: Playwright e2e shard ${{ matrix.shard }} of 3
+    name: Playwright e2e shard ${{ matrix.shard }} of 6
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -107,7 +306,7 @@ jobs:
       # Let the other shard finish when one fails, so a run shows every failing spec at once.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
 
     services:
       postgres:
@@ -155,13 +354,37 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Cache Playwright's browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('frontend/package-lock.json') }}
+
       - name: Install Playwright's Chromium
         # playwright.config.ts only pins the sandbox's own pre-installed
         # Chromium when that exact path exists (see its SANDBOX_CHROMIUM
         # comment); anywhere else, including here, it falls back to
-        # Playwright's own browser cache, which this installs.
+        # Playwright's own browser cache, which this installs. With the browser
+        # restored from the cache, only the browser download is skipped; the system packages are
+        # always installed. Those come first, each attempt capped and tried again, because the
+        # Ubuntu package mirror on the runner sometimes hangs for many minutes (see the WebKit
+        # step in the "webkit" job).
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            if timeout 3m npx playwright install-deps chromium; then ok=1; break; fi
+            echo "install-deps attempt $attempt did not finish; trying again."
+            sudo pkill -x apt-get || true
+            sudo pkill -x dpkg || true
+            sleep 3
+            sudo dpkg --configure -a || true
+          done
+          [ "$ok" = 1 ] || { echo "::error::Chromium's system packages did not install in 3 attempts."; exit 1; }
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install chromium
+          fi
 
       - name: Run this shard's specs with coverage
         # COVERAGE=1 runs the suite against an Istanbul-instrumented build; the files land in
@@ -169,7 +392,9 @@ jobs:
         # the shards, by the "Frontend (Playwright e2e)" job, on all the shards together.
         working-directory: frontend
         env:
-          SHARD: ${{ matrix.shard }}/3
+          SHARD: ${{ matrix.shard }}/6
+          # Deal out single tests, not whole spec files, so the shards take about the same time.
+          E2E_SPLIT_TESTS: "1"
         #
         # Pushes and pull requests run the specs in the fixed order. The daily
         # scheduled run (and a manual "Run workflow") runs the spec files in a
@@ -197,18 +422,22 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload traces/screenshots on failure
+      - name: Upload traces/screenshots on failure or a flaky retry
         # playwright.config.ts writes an HTML report to playwright-report/ and
         # retain-on-failure traces and only-on-failure screenshots to
         # test-results/ (the report links to both). Open the report with
         # `npx playwright show-report <unzipped folder>`.
-        if: failure()
+        # `always()` (not just `failure()`) so a test that failed once and passed on its retry
+        # (reported as "flaky") leaves its trace too; on a clean run the folders are empty and
+        # nothing is uploaded.
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-test-results-shard-${{ matrix.shard }}
           path: |
             frontend/playwright-report/
             frontend/test-results/
+          if-no-files-found: ignore
           retention-days: 7
 
   frontend:
@@ -237,8 +466,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
+        # Only nyc is run here, so skip install scripts and the audit/funding lookups.
         working-directory: frontend
-        run: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Collect every shard's coverage files
         uses: actions/download-artifact@v8
@@ -259,7 +489,7 @@ jobs:
   built:
     name: Built page behind the password (Playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     # The production build of the page, served by the backend behind the shared password
     # (frontend/playwright.built.config.ts). Runs on every push and pull request. The post-deploy
@@ -305,9 +535,30 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Cache Playwright's browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ hashFiles('frontend/package-lock.json') }}
+
       - name: Install Playwright's Chromium
+        # Same capped, retried install of the system packages as in the shard jobs.
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: |
+          ok=0
+          for attempt in 1 2 3; do
+            if timeout 3m npx playwright install-deps chromium; then ok=1; break; fi
+            echo "install-deps attempt $attempt did not finish; trying again."
+            sudo pkill -x apt-get || true
+            sudo pkill -x dpkg || true
+            sleep 3
+            sudo dpkg --configure -a || true
+          done
+          [ "$ok" = 1 ] || { echo "::error::Chromium's system packages did not install in 3 attempts."; exit 1; }
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install chromium
+          fi
 
       - name: Run the built-page suite
         # The config builds the page itself (an empty API base, into a temp folder), so there is no
@@ -406,3 +657,38 @@ jobs:
             frontend/playwright-report/
             frontend/test-results/
           retention-days: 7
+
+  # The one check the main branch ruleset requires. It needs every job above and passes only
+  # when each of them succeeded, or was skipped on purpose (the WebKit job, which runs only on
+  # the daily schedule and on "Run workflow"). A job that failed, was cancelled or was skipped
+  # by accident makes it fail, so a required check cannot be satisfied by a job that never ran.
+  # `always()` so it runs, and fails, after a failed job and also on a cancelled run (SL-117 cancels the
+  # run when a static check fails): a required check that never reports could otherwise read as a pass.
+  # Seen on throwaway pull requests: with `!cancelled()` the check ended "cancelled", with `always()`
+  # "failure" and a list of the jobs that did not pass.
+  # Add every new job of this workflow to `needs` below.
+  ci-ok:
+    name: ci-ok
+    needs: [static-checks, backend, frontend-shards, frontend, built, webkit]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Every job passed or was skipped on purpose
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          # The only intended skip: "webkit" outside the schedule and "Run workflow".
+          WEBKIT_EXPECTED: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          bad=$(jq -r --arg wk "$WEBKIT_EXPECTED" '
+            to_entries[]
+            | select(.value.result != "success")
+            | select((.key == "webkit" and $wk != "true" and .value.result == "skipped") | not)
+            | "\(.key): \(.value.result)"' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            echo "::error::These jobs did not pass:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "All jobs passed or were skipped on purpose."

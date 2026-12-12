@@ -13,6 +13,7 @@ then still lets a person draw a box and type the name.
 """
 from __future__ import annotations
 
+import io
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,40 @@ from pathlib import Path
 # pdfium is not thread-safe: two requests using it at once (the page image and the page's words are
 # fetched together) can corrupt its heap and kill the server. Every pdfium use in a request holds this.
 PDFIUM_LOCK = threading.RLock()
+
+# The largest page bitmap accepted by the PDF preview endpoints.
+MAX_RENDER_PIXELS = 25_000_000
+
+
+class PdfRenderError(Exception):
+    """The stored PDF or the requested page could not be rendered."""
+
+
+def render_pdf_page(path: Path, page: int, width: int) -> bytes:
+    """Render one 1-based page to PNG using bounded bitmap dimensions."""
+    import pypdfium2 as pdfium
+
+    try:
+        with PDFIUM_LOCK:
+            pdf = pdfium.PdfDocument(str(path))
+            try:
+                if not 1 <= page <= len(pdf):
+                    raise IndexError("Page not found")
+                pdf.init_forms()  # Include filled form values when rendering.
+                pdf_page = pdf[page - 1]
+                page_w, page_h = pdf_page.get_size()
+                if page_w <= 0 or page_h <= 0:
+                    raise PdfRenderError("Invalid page size")
+                # Leave room for rounding when the output is limited by area.
+                scale = min(width / page_w, (0.98 * MAX_RENDER_PIXELS / (page_w * page_h)) ** 0.5)
+                image = pdf_page.render(scale=scale, may_draw_forms=True).to_pil().convert("RGB")
+            finally:
+                pdf.close()
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+    except (OSError, pdfium.PdfiumError) as exc:
+        raise PdfRenderError("Could not render the stored PDF") from exc
 
 # A gap wider than this many character heights starts a new word, so two
 # columns that sit on one line ("Laser delay      Range") are not one word.
@@ -86,9 +121,9 @@ def _page_words_locked(pdfium, path: str | Path, page: int) -> tuple[list[WordBo
 
         for i in range(count):
             ch = text_page.get_text_range(i, 1)
-            l, b, r, t = text_page.get_charbox(i)
+            cl, b, r, t = text_page.get_charbox(i)
             # Spaces, line breaks and characters with no box (generated breaks) end a word.
-            if not ch.strip() or r <= l or t <= b:
+            if not ch.strip() or r <= cl or t <= b:
                 flush()
                 continue
             char_h = t - b
@@ -98,7 +133,7 @@ def _page_words_locked(pdfium, path: str | Path, page: int) -> tuple[list[WordBo
             ref_h = max(char_h, (top - bottom) if buf else last_h)
             if buf:
                 new_line = last_centre is not None and abs(centre - last_centre) > _LINE_SHIFT_IN_HEIGHTS * ref_h
-                wide_gap = l - right > _GAP_IN_HEIGHTS * ref_h
+                wide_gap = cl - right > _GAP_IN_HEIGHTS * ref_h
                 if new_line or wide_gap:
                     flush()
                     if new_line:
@@ -106,9 +141,9 @@ def _page_words_locked(pdfium, path: str | Path, page: int) -> tuple[list[WordBo
             elif last_centre is not None and abs(centre - last_centre) > _LINE_SHIFT_IN_HEIGHTS * ref_h:
                 line += 1
             if not buf:
-                left, bottom, right, top = l, b, r, t
+                left, bottom, right, top = cl, b, r, t
             else:
-                left, bottom, right, top = min(left, l), min(bottom, b), max(right, r), max(top, t)
+                left, bottom, right, top = min(left, cl), min(bottom, b), max(right, r), max(top, t)
             buf += ch
             last_centre = centre
             last_h = char_h
@@ -118,3 +153,20 @@ def _page_words_locked(pdfium, path: str | Path, page: int) -> tuple[list[WordBo
         return words, count > 0
     finally:
         pdf.close()
+
+
+def count_pdf_pages(contents: bytes) -> int:
+    """How many pages a PDF has, read from the bytes already in memory at upload. A PDF that
+    cannot be opened counts as one page: the upload is still stored, and the later steps
+    (reading, the scan view) report the real problem when they open it."""
+    import pypdfium2 as pdfium
+
+    try:
+        with PDFIUM_LOCK:
+            pdf = pdfium.PdfDocument(contents)
+            try:
+                return max(1, len(pdf))
+            finally:
+                pdf.close()
+    except pdfium.PdfiumError:
+        return 1

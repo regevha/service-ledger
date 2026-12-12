@@ -7,6 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
+from app.services.read_compare import blank as _blank
+from app.services.read_compare import same_value
 
 ACCURACY_DAYS = 30
 
@@ -21,16 +23,6 @@ def _month_start(day: date) -> date:
 
 def _previous_month_start(day: date) -> date:
     return _month_start(_month_start(day) - timedelta(days=1))
-
-
-def _blank(value: object) -> bool:
-    return value is None or (isinstance(value, str) and value.strip() == "") or value == [] or value == {}
-
-
-def _same(read: object, kept: object) -> bool:
-    if isinstance(read, str) and isinstance(kept, str):
-        return read.strip() == kept.strip()
-    return read == kept
 
 
 def read_accuracy(db: Session, today: date) -> schemas.HomeReadAccuracyOut:
@@ -54,7 +46,7 @@ def read_accuracy(db: Session, today: date) -> schemas.HomeReadAccuracyOut:
             if _blank(read):
                 continue
             counted += 1
-            if _same(read, kept.get(key)):
+            if same_value(key, read, kept.get(key)):
                 unchanged += 1
         if counted:
             reports += 1
@@ -88,4 +80,36 @@ def home_summary(db: Session, today: date) -> schemas.HomeSummaryOut:
             this_month=finalized_between(this_start, None), last_month=finalized_between(last_start, this_start)
         ),
         read_without_edits=read_accuracy(db, today),
+        email_drafts=email_drafts_needing_attention(db),
+    )
+
+
+def email_drafts_needing_attention(db: Session) -> schemas.HomeEmailDraftsOut:
+    rows = db.execute(
+        select(
+            models.Report.id, models.ReportSource.received_at, models.ReportTemplate.report_type,
+            models.IntakeFile.receipt_type_hint, models.IntakeFile.outcome, func.count().over(),
+        )
+        .select_from(models.Report)
+        .join(models.ReportSource, models.ReportSource.report_id == models.Report.id)
+        .join(models.IntakeFile, models.IntakeFile.id == models.ReportSource.intake_file_id)
+        .outerjoin(models.ReportTemplate, models.ReportTemplate.id == models.Report.template_id)
+        .where(
+            models.ReportSource.channel == models.ReportSourceChannel.email,
+            models.Report.status.in_((models.ReportStatus.draft, models.ReportStatus.classified)),
+            models.IntakeFile.read_state == models.IntakeReadState.needs_person,
+        )
+        .order_by(models.ReportSource.received_at.desc(), models.Report.id.desc())
+        .limit(6)
+    ).all()
+    return schemas.HomeEmailDraftsOut(
+        count=rows[0][-1] if rows else 0,
+        items=[
+            schemas.HomeEmailDraftOut(
+                id=report_id, received_at=received_at,
+                report_type=report_type or (models.ReportType(hint) if hint else None),
+                reason="needs_report_type" if outcome == models.IntakeFileOutcome.needs_report_type else "needs_reading",
+            )
+            for report_id, received_at, report_type, hint, outcome, _ in rows
+        ],
     )

@@ -328,6 +328,15 @@
   border-top: 1px solid var(--border);
   font-size: var(--text-sm);
 }
+.home-email-drafts {
+  border-top: 1px solid var(--border);
+}
+.home-email-drafts h3 {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+  font-size: var(--text-base);
+}
 @media (max-width: 899px) {
   .home {
     padding: var(--space-4);
@@ -552,6 +561,17 @@
   color: var(--fg, inherit);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.ask-badge {
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 0.8rem;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+.ask-notes {
+  flex-basis: 100%;
+  font-size: 0.85rem;
 }
 /* A condition of the search is a button: tapping it takes that one condition out. */
 button.ask-chip {
@@ -932,4 +952,16 @@ button.ask-chip {
 .ask-sheet .ask-voice {
   min-height: 44px;
   min-width: 44px;
+}
+
+/* A condition on a number ("Laser delay above 29") in the filter bar, with its own remove button. */
+.number-condition {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.number-condition .link-button {
+  padding: 0 2px;
+  font-size: 1rem;
+  line-height: 1;
 }

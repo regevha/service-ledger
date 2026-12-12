@@ -1,9 +1,12 @@
 import logging
+import tempfile
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app import schemas, seed_instruments, seed_templates
 from app.config import get_settings
@@ -11,27 +14,44 @@ from app.db import SessionLocal
 from app.debug_claude_log import announce_debug_log
 from app.frontend_static import mount_frontend
 from app.request_trace import RequestTraceMiddleware
-from app.shared_password import SharedPasswordMiddleware
-from app.trace import configure_logging
-from app.services.instrument_types import ensure_default_types
-from app.services.manufacturers import ensure_default_makers
-from app.services.places import PlaceTextError
-from app.services.domain_errors import ConflictError, InvalidError, NotFoundError
 from app.routers import (
+    accuracy,
     analytics,
-    home,
     attachments,
+    email_intake,
+    email_unsubscribe,
+    field_aliases,
+    home,
     instrument_models,
-    places,
     instrument_types,
     instruments,
     manufacturers,
+    places,
     report_templates,
     reports,
     saved_filters,
-    field_aliases,
     translations,
+    worker_status,
 )
+from app.services.domain_errors import ConflictError, InvalidError, NotFoundError
+from app.services.instrument_types import ensure_default_types
+from app.services.manufacturers import ensure_default_makers
+from app.services.places import PlaceTextError
+from app.shared_password import SharedPasswordMiddleware
+from app.trace import configure_logging
+
+
+def run_startup_seeds(db: Session, seed_demo_data: bool) -> None:
+    """The default instrument types and makers are part of how the app works, so they are always ensured. The
+    demo fleet and the six templates are seeded only when SEED_ON_STARTUP is on (see config.py): where it is
+    off, anything a person deleted or edited stays that way."""
+    ensure_default_types(db)
+    ensure_default_makers(db)
+    if seed_demo_data:
+        seed_instruments.seed(db)
+        seed_templates.seed(db, prune_obsolete=False)
+    else:
+        logger.info("SEED_ON_STARTUP is off: the demo instruments and templates were not seeded.")
 
 
 @asynccontextmanager
@@ -40,11 +60,10 @@ async def lifespan(app: FastAPI):
     # (§1) and the six report_templates rows (§5) if they're not there yet.
     # Idempotent — safe to run on every startup.
     announce_debug_log()
+    if (warning := get_settings().stub_mode_warning):
+        logger.warning(warning)
     with SessionLocal() as db:
-        ensure_default_types(db)
-        ensure_default_makers(db)
-        seed_instruments.seed(db)
-        seed_templates.seed(db)
+        run_startup_seeds(db, get_settings().seed_on_startup)
     yield
 
 
@@ -57,11 +76,11 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Single-user dev/eval scope (§1) — the frontend build is a standalone static
-# HTML file that may be opened from file:// or served from a different port,
-# so it needs a permissive dev CORS policy to reach this API at all. Tighten
-# this to a real allowlist before this system has more than one evaluator (§1).
-CORS_ORIGINS = ["*"]
+# Development: the Vite server (another port) and file:// pages call this API, so
+# every origin is allowed. Deployed (FRONTEND_DIST_DIR set): the API serves the page
+# itself, so the browser sees one origin and no cross-origin access is granted
+# unless CORS_ALLOWED_ORIGINS lists it (see Settings.cors_origins).
+CORS_ORIGINS = get_settings().cors_origins
 
 app.add_middleware(
     CORSMiddleware,
@@ -69,10 +88,12 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Total-Count", "X-Held-Preview-Key"],
 )
 
 # Added after CORS, so it is the outermost layer: nothing, not even a preflight
-# or an error page, is answered before the password check (except /health).
+# or an error page, is answered before the password check. Health probes
+# and the configured token-based receipt confirmation route are exceptions.
 app.add_middleware(SharedPasswordMiddleware)
 # Outermost of all: every request gets an id and a log line, including a refused one.
 app.add_middleware(RequestTraceMiddleware)
@@ -137,13 +158,40 @@ app.include_router(reports.router)
 app.include_router(saved_filters.router)
 app.include_router(field_aliases.router)
 app.include_router(attachments.router)
+app.include_router(email_intake.router)
+app.include_router(email_unsubscribe.router)
 app.include_router(translations.router)
+app.include_router(translations.settings_router)
 app.include_router(analytics.router)
 app.include_router(home.router)
+app.include_router(accuracy.router)
+app.include_router(worker_status.router)
 
 
 @app.get("/health", tags=["meta"])
 def health():
+    return {"status": "ok"}
+
+
+@app.get("/health/ready", tags=["meta"])
+def health_ready():
+    """Ready to serve: the database answers and the attachment folder can be written.
+    `/health` only says the process is up; this one is for the platform's readiness probe."""
+    problems = []
+    try:
+        with SessionLocal() as session:
+            session.execute(text("SELECT 1"))
+    except Exception:  # any failure means not ready; the reason stays out of the response
+        problems.append("database")
+    try:
+        folder = get_settings().attachment_storage_path
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=folder, prefix=".ready-"):
+            pass
+    except OSError:
+        problems.append("storage")
+    if problems:
+        return JSONResponse(status_code=503, content={"status": "not ready", "problems": problems})
     return {"status": "ok"}
 
 

@@ -1,0 +1,30 @@
+id: SL-129
+title: "Make the email-intake PDF check and receipt hint linear; docs say addresses only"
+owner: lead
+branch: SL-129-pdf-check-linear-scan
+wave: R1
+depends_on: [SL-122]
+migration: false
+files_touched:
+  - backend/app/services/pdf_safety.py
+  - backend/app/services/email_intake.py
+  - backend/tests/test_pdf_safety.py
+  - docs/features/email-intake/ATTACHMENT_SECURITY.md
+  - docs/tasks/SL-129.yml
+acceptance: [SL-129]
+# Why: found in the PR #393 review (2026-12-06). The stream-body regex in check_pdf rescans to the end
+# of the file for every `stream` without `endstream` (quadratic; 140 KB took 13 s, a 20 MB file would
+# run for hours and hold the poll lock). The receipt-hint patterns used \s*, which also matches newlines.
+#
+# Change: linear find loop for stream bodies (same result as the regex); [ \t]* in the receipt-hint
+# patterns; ATTACHMENT_SECURITY.md says individual addresses only and notes the linear scans.
+#
+# Acceptance (testable):
+#   1. test_pdf_safety.py: 2,000,000 repeated `stream\n` (and `stream\r\n`) lines refuse in under 5 s;
+#      forbidden names inside a stream are not refused, outside (also #xx escaped, after an unterminated
+#      stream) are refused; the receipt hint on 200,000 blank lines runs in under 5 s and is unchanged
+#      for existing cases.
+#   2. The email test files pass; ruff clean; mypy error count not above backend/mypy-baseline.txt.
+#   3. The live Gmail acceptance check (DEMO.md) is recorded before email-intake approval; one pass can
+#      cover SL-129, the sandbox task and PR #393.
+# Details: project doc handoff-pdf-check-slow-patterns-and-allow-list.md.

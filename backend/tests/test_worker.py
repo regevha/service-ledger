@@ -341,3 +341,104 @@ def test_worker_tick_survives_the_database_being_completely_unreachable(monkeypa
     # Must not raise, and reports "nothing processed" so run_forever sleeps
     # and retries on the next tick rather than busy-looping.
     assert _worker_tick() is False
+
+
+def _in_progress_job(db, *, heartbeat_age_seconds):
+    attachment = _make_attachment(db)
+    beat = None if heartbeat_age_seconds is None else datetime.now(timezone.utc) - timedelta(seconds=heartbeat_age_seconds)
+    job = models.ExtractionJob(
+        attachment_id=attachment.id,
+        kind=models.ExtractionJobKind.extract,
+        status=models.ExtractionJobStatus.extracting,
+        started_at=datetime.now(timezone.utc),
+        heartbeat_at=beat,
+    )
+    db.add(job)
+    db.commit()
+    return job
+
+
+def test_recovery_leaves_a_job_with_a_fresh_heartbeat_alone(seeded):
+    """With a second worker or replica, a job in progress may be running right now
+    on the other one: only a missing or stale heartbeat marks it as orphaned."""
+    live = _in_progress_job(seeded, heartbeat_age_seconds=5)
+    assert _recover_orphaned_jobs(seeded) == 0
+    seeded.refresh(live)
+    assert live.status == models.ExtractionJobStatus.extracting
+
+
+def test_recovery_fails_a_job_whose_heartbeat_went_stale(seeded):
+    dead = _in_progress_job(seeded, heartbeat_age_seconds=10_000)
+    assert _recover_orphaned_jobs(seeded) == 1
+    seeded.refresh(dead)
+    assert dead.status == models.ExtractionJobStatus.failed
+
+
+def test_claiming_a_job_starts_its_heartbeat(seeded):
+    from app.job_queue import _claim_next_job
+
+    attachment = _make_attachment(seeded)
+    seeded.add(models.ExtractionJob(attachment_id=attachment.id, kind=models.ExtractionJobKind.classify,
+                                    status=models.ExtractionJobStatus.pending, started_at=datetime.now(timezone.utc)))
+    seeded.commit()
+    claimed = _claim_next_job(seeded)
+    assert claimed.heartbeat_at is not None
+
+
+def test_heartbeat_context_refreshes_the_beat_while_the_job_runs(seeded, monkeypatch):
+    import time as _time
+
+    from app import job_queue
+    from tests.conftest import TestSessionLocal
+
+    job = _in_progress_job(seeded, heartbeat_age_seconds=10_000)
+    monkeypatch.setattr(job_queue, "SessionLocal", TestSessionLocal)
+    monkeypatch.setattr(job_queue.get_settings(), "worker_heartbeat_interval_seconds", 0.05)
+    with job_queue._heartbeat(job.id):
+        _time.sleep(0.4)
+    seeded.refresh(job)
+    assert (datetime.now(timezone.utc) - job.heartbeat_at).total_seconds() < 5
+
+
+def _finished_job(db, attachment, kind, status, *, age_days):
+    when = datetime.now(timezone.utc) - timedelta(days=age_days)
+    job = models.ExtractionJob(
+        attachment_id=attachment.id, kind=kind, status=status, started_at=when, completed_at=when
+    )
+    db.add(job)
+    db.commit()
+    return job
+
+
+def test_prune_keeps_the_newest_finished_job_per_kind_and_anything_recent_or_running(seeded):
+    from app.job_queue import prune_finished_jobs
+
+    K, S = models.ExtractionJobKind, models.ExtractionJobStatus
+    a = _make_attachment(seeded)
+    old_extract = _finished_job(seeded, a, K.extract, S.succeeded, age_days=90)
+    newer_old_extract = _finished_job(seeded, a, K.extract, S.failed, age_days=60)  # newest extract: kept
+    old_classify = _finished_job(seeded, a, K.classify, S.succeeded, age_days=80)  # only classify: kept
+    recent_extra = _finished_job(seeded, a, K.extract, S.failed, age_days=0)  # recent, makes the 60d one non-newest
+    running = _in_progress_job(seeded, heartbeat_age_seconds=5)
+    running.started_at = datetime.now(timezone.utc) - timedelta(days=90)
+    seeded.commit()
+
+    gone = {old_extract.id, newer_old_extract.id}
+    kept = {old_classify.id, recent_extra.id, running.id}
+    assert prune_finished_jobs(seeded, retention_days=30) == 2
+    remaining = {row[0] for row in seeded.query(models.ExtractionJob.id).all()}
+    assert not (gone & remaining)
+    assert kept <= remaining
+
+
+def test_prune_is_off_at_zero_days_and_never_prunes_inside_the_cap_window(seeded):
+    from app.job_queue import prune_finished_jobs
+
+    K, S = models.ExtractionJobKind, models.ExtractionJobStatus
+    a = _make_attachment(seeded)
+    _finished_job(seeded, a, K.extract, S.succeeded, age_days=90)
+    _finished_job(seeded, a, K.extract, S.succeeded, age_days=1)
+    _finished_job(seeded, a, K.extract, S.succeeded, age_days=0)
+    assert prune_finished_jobs(seeded, retention_days=0) == 0
+    assert prune_finished_jobs(seeded, retention_days=1) == 1  # clamped to 2 days: only the 90 day one goes
+    assert seeded.query(models.ExtractionJob).count() == 2

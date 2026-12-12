@@ -1,4 +1,4 @@
-import { API_BASE, apiFetch } from './http';
+import { API_BASE, apiFetch, apiFetchWithHeaders } from './http';
 import type { Report, ReportListItem, ReportStatus, ReportType } from './types';
 
 // ---------- Reports ----------
@@ -41,15 +41,53 @@ export interface ReportFilters {
   technician?: string;
   /** Free-text search over finalized reports (two or more characters). */
   q?: string;
+  /** A condition on a number in the report (finalized only): the field, gt/gte/lt/lte/eq, and the number. All three or none. */
+  number_field?: string;
+  number_op?: string;
+  number_value?: string;
+  /** Set only on the answer to a question about instruments; never sent to the Reports list. */
+  repairs_op?: string;
+  repairs_count?: string;
 }
 
-export function listReports(filters: ReportFilters = {}): Promise<ReportListItem[]> {
+function reportsQuery(filters: ReportFilters, extra: Record<string, string> = {}): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value);
   }
+  for (const [key, value] of Object.entries(extra)) params.set(key, value);
   const qs = params.toString();
-  return apiFetch(`/reports${qs ? `?${qs}` : ''}`);
+  return qs ? `?${qs}` : '';
+}
+
+/** Every matching report. For screens that need them all; the Reports list pages instead (listReportsPage). */
+export function listReports(filters: ReportFilters = {}): Promise<ReportListItem[]> {
+  return apiFetch(`/reports${reportsQuery(filters)}`);
+}
+
+export interface ReportsPage {
+  items: ReportListItem[];
+  /** How many reports match in all, not how many are in this page. */
+  total: number;
+}
+
+/** One page of the matching reports, with the total that match. */
+export async function listReportsPage(filters: ReportFilters, limit: number, offset: number): Promise<ReportsPage> {
+  const { data, headers } = await apiFetchWithHeaders<ReportListItem[]>(
+    `/reports${reportsQuery(filters, { limit: String(limit), offset: String(offset) })}`
+  );
+  const total = Number(headers.get('X-Total-Count'));
+  return { items: data, total: Number.isFinite(total) && headers.has('X-Total-Count') ? total : data.length };
+}
+
+/** One report as a list row, without loading the list. */
+export function getReportItem(reportId: string): Promise<ReportListItem> {
+  return apiFetch(`/reports/${reportId}/item`);
+}
+
+/** How many reports match, without loading them. */
+export async function countReports(filters: ReportFilters = {}): Promise<number> {
+  return (await listReportsPage(filters, 1, 0)).total;
 }
 
 // Not routed through apiFetch — this is a direct link href, not a fetch: the
@@ -77,7 +115,14 @@ export function updateReportFields(
   reportId: string,
   // report_date: the service-visit date. Extraction fills it in from the
   // document; the review screen sends it back as corrected (null clears it).
-  payload: { extracted_fields?: Record<string, unknown>; report_date?: string | null }
+  // fault_noticed_date / fault_noticed_half / service_end_half: repair reports only; nulls clear them.
+  payload: {
+    extracted_fields?: Record<string, unknown>;
+    report_date?: string | null;
+    fault_noticed_date?: string | null;
+    fault_noticed_half?: 'am' | 'pm' | null;
+    service_end_half?: 'am' | 'pm' | null;
+  }
 ): Promise<Report> {
   return apiFetch(`/reports/${reportId}/fields`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
@@ -100,6 +145,17 @@ export interface ReportSearchPart {
 }
 
 /** A request in plain words turned into the Reports filters it names, plus what was understood from it. */
-export function parseReportSearch(text: string): Promise<{ filters: ReportFilters; understood: ReportSearchPart[] }> {
+export interface ReportSearchResult {
+  filters: ReportFilters;
+  understood: ReportSearchPart[];
+  /** "rules" (built-in rules), "ai" (a small model filled what the rules could not), "rules_fallback" (the model was wanted but unavailable). */
+  source: 'rules' | 'ai' | 'rules_fallback';
+  /** Parts of the question that no filter can express yet, for example "overdue". */
+  notes: string[];
+  /** "instruments" for a question about instruments ("more than 2 repairs this year"); the filters then hold repairs_op and repairs_count. */
+  target?: 'reports' | 'instruments';
+}
+
+export function parseReportSearch(text: string): Promise<ReportSearchResult> {
   return apiFetch('/reports/parse-search', { method: 'POST', body: JSON.stringify({ text }) });
 }

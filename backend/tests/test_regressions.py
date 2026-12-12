@@ -238,7 +238,7 @@ def test_deleting_a_referenced_template_is_refused_by_the_database_not_nulled(se
         assert fresh.get(models.Report, report.id).template_id == template.id
 
 
-def test_seed_templates_skips_a_stale_row_that_a_report_still_uses(seeded, capsys):
+def test_seed_templates_never_deletes_a_row_a_report_uses(seeded):
     db = seeded
     stale = models.ReportTemplate(
         instrument_type="flow_cytometer",
@@ -251,10 +251,9 @@ def test_seed_templates_skips_a_stale_row_that_a_report_still_uses(seeded, capsy
     db.add(models.Report(template_id=stale.id, status=models.ReportStatus.finalized))
     db.commit()
 
-    seed_templates.seed(db)  # used to crash with IntegrityError
+    seed_templates.seed(db)  # insert-only: used to crash with IntegrityError when it pruned
 
     assert db.get(models.ReportTemplate, stale.id) is not None
-    assert "LeftoverModel" in capsys.readouterr().out
 
 
 # ---------- analytics, PDF, ordering ----------
@@ -344,7 +343,7 @@ def test_stub_sample_detection_uses_the_uploaded_file_name_only():
     from app.services.claude_client import is_sample_document
 
     # The spec's sample work order, by number or by the dedicated fixture's name.
-    assert is_sample_document("storage/attachments/ab12/cd34_WO-04587090_sample.pdf")
+    assert is_sample_document("storage/attachments/ab12/cd34_WO-91000001_sample.pdf")
     assert is_sample_document("storage/attachments/ab12/cd34_sample-work-order.pdf")
     # A real BD file is *titled* "Work Order Service Report" — that must not be
     # enough, or a FACSDiscover S8 PM gets the LSRFortessa repair data.

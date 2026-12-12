@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoadError } from './LoadError';
 import {
-  listReports,
+  ApiError,
+  getReportItem,
+  listReportsPage,
   type Instrument,
   type ReportFilters,
   type ReportListItem,
@@ -12,6 +14,7 @@ import { ReportDetailScreen } from './ReportDetailScreen';
 import { ReportFilterBar } from './ReportFilterBar';
 import { AskReportsBox } from './AskReportsBox';
 import { useKeptSearch, useKeptSearchSync } from '../keptSearchContext';
+import { mergePage, REPORTS_PAGE_SIZE } from './reports/paging';
 import { ReportGroups } from './reports/ReportGroups';
 import { ReportRow } from './reports/ReportRow';
 import { ReportTableHead } from './reports/ReportTableHead';
@@ -28,7 +31,7 @@ import { defaultOrder, sortReports, type SortState } from '../reportSort';
 // page returns to that instrument page, not all the way out to the list.
 type ReportsScreen =
   | { kind: 'list' }
-  | { kind: 'instrument'; instrumentId: string }
+  | { kind: 'instrument'; instrumentId: string; /** Opened from a "Trend" link: show the Trend section first. */ trend?: boolean }
   | {
       kind: 'report';
       item: ReportListItem;
@@ -38,7 +41,11 @@ type ReportsScreen =
     };
 
 function screenPath(screen: ReportsScreen): string {
-  return screen.kind === 'list' ? '' : screen.kind === 'instrument' ? `instrument/${screen.instrumentId}` : screen.item.id;
+  return screen.kind === 'list'
+    ? ''
+    : screen.kind === 'instrument'
+      ? `instrument/${screen.instrumentId}${screen.trend ? '/trend' : ''}`
+      : screen.item.id;
 }
 
 // Free-text search needs at least this many characters (the backend refuses less).
@@ -50,6 +57,7 @@ export function ReportsListScreen({
   onPath,
   initialFilters,
   onInitialFiltersUsed,
+  onContinue,
 }: {
   instruments: Instrument[];
   fieldConfidenceThreshold: number;
@@ -60,6 +68,7 @@ export function ReportsListScreen({
   /** Filters to start with, from a request typed on Home. Used once, when the screen opens. */
   initialFilters?: ReportFilters;
   onInitialFiltersUsed?: () => void;
+  onContinue?: (reportId: string) => void;
 }) {
   // Starts from what was just asked on Home, else from the search kept since the last visit (see keptSearch.ts).
   const { kept } = useKeptSearch();
@@ -78,6 +87,10 @@ export function ReportsListScreen({
   }, []);
   useKeptSearchSync(filters, adoptKept);
   const [items, setItems] = useState<ReportListItem[]>([]);
+  // How many reports match in all; `items` holds only the pages loaded so far.
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   // Column the table is sorted by (null: the server's order). Sorting is done here, on the rows already loaded.
   const [sort, setSort] = useState<SortState | null>(null);
   const [groupMode, setGroupMode] = useState<GroupMode>(readGroupMode);
@@ -97,12 +110,29 @@ export function ReportsListScreen({
 
   const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
-      const list = await listReports(filters);
-      if (!isCancelled()) setItems(list);
+      const page = await listReportsPage(filters, REPORTS_PAGE_SIZE, 0);
+      if (isCancelled()) return;
+      setItems(page.items);
+      setTotal(page.total);
+      setLoadMoreFailed(false);
     },
     [filters, refreshNonce],
     'Could not load reports.'
   );
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const page = await listReportsPage(filters, REPORTS_PAGE_SIZE, items.length);
+      // Reports saved meanwhile can shift the pages by a row; never show one twice.
+      setItems((have) => mergePage(have, page.items));
+      setTotal(page.total);
+    } catch {
+      setLoadMoreFailed(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   // The address bar and this screen's own nav stack follow each other: opening a report
   // or instrument here updates the path; a path set elsewhere (the Back button, a link,
@@ -116,20 +146,22 @@ export function ReportsListScreen({
       return;
     }
     if (path.startsWith('instrument/')) {
-      setScreen({ kind: 'instrument', instrumentId: path.slice('instrument/'.length) });
+      const rest = path.slice('instrument/'.length);
+      const trend = rest.endsWith('/trend');
+      setScreen({ kind: 'instrument', instrumentId: trend ? rest.slice(0, -'/trend'.length) : rest, trend });
       return;
     }
     // The list endpoint gives the full list item the detail screen takes; unfiltered,
     // so the current filters can't hide it.
     let cancelled = false;
-    listReports({})
-      .then((all) => {
-        if (cancelled) return;
-        const item = all.find((r) => r.id === path);
-        if (item) setScreen({ kind: 'report', item, returnTo: { kind: 'list' } });
-        else onPath?.('');
+    getReportItem(path)
+      .then((item) => {
+        if (!cancelled) setScreen({ kind: 'report', item, returnTo: { kind: 'list' } });
       })
-      .catch(() => undefined);
+      .catch((e: unknown) => {
+        // A report that no longer exists, or an address that is not a report: back to the list. Any other failure leaves the screen as it is.
+        if (!cancelled && e instanceof ApiError && (e.status === 404 || e.status === 422)) onPath?.('');
+      });
     return () => {
       cancelled = true;
     };
@@ -155,6 +187,7 @@ export function ReportsListScreen({
       <ReportDetailScreen
         key={screen.item.id}
         item={screen.item}
+        onContinue={onContinue}
         instruments={instruments}
         onBack={() => leaveReport(screen.returnTo)}
         onDeleted={() => leaveReport(screen.returnTo)}
@@ -172,6 +205,7 @@ export function ReportsListScreen({
       <InstrumentDetailScreen
         instrumentId={instrumentId}
         instruments={instruments}
+        focusTrend={screen.trend}
         onBack={() => setScreen({ kind: 'list' })}
         onOpenReport={(item) => setScreen({ kind: 'report', item, returnTo: { kind: 'instrument', instrumentId } })}
       />
@@ -263,6 +297,7 @@ export function ReportsListScreen({
               groups={groups}
               renderRow={renderRow}
               onOpenInstrument={(instrumentId) => setScreen({ kind: 'instrument', instrumentId })}
+              onOpenTrend={(instrumentId) => setScreen({ kind: 'instrument', instrumentId, trend: true })}
             />
           ) : (
           <>
@@ -271,6 +306,17 @@ export function ReportsListScreen({
             {shown.map(renderRow)}
           </div>
           </>
+          )}
+          {items.length < total && (
+            <div className="load-more" data-testid="load-more">
+              <div className="muted">
+                Showing {items.length} of {total}. Sorting and grouping apply to the reports shown.
+              </div>
+              {loadMoreFailed && <div className="error">Could not load more reports. Try again.</div>}
+              <button className="btn" disabled={loadingMore} onClick={() => { setLoadMoreFailed(false); void loadMore(); }}>
+                {loadingMore ? 'Loading…' : 'Load more'}
+              </button>
+            </div>
           )}
         </>
       )}

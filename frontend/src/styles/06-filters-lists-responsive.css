@@ -319,12 +319,12 @@
     display: none;
   }
   .admin-screen {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 16px;
   }
   .admin-nav {
     flex-direction: row;
-    overflow-x: auto;
+    flex-wrap: wrap;
   }
   .view-tabs {
     position: fixed;

@@ -251,6 +251,60 @@
   font-weight: 600;
 }
 
+/* Reports per instrument / model (Analytics): the trend table, with text columns that read left. */
+.count-view {
+  /* The columns depend on the room the section has, not the window: the fleet list takes part of it. */
+  container-type: inline-size;
+}
+.count-view > .view-switch {
+  /* The phone rule that pins the Fields | Scan switch must not pin this one over the rows. */
+  position: static;
+  width: fit-content;
+  margin-bottom: 8px;
+}
+.count-table th,
+.count-table td,
+.count-table th:first-child {
+  text-align: left;
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+.count-table tbody th,
+.count-table tbody .count-wide {
+  /* A long name or serial wraps rather than pushing the count out of view. */
+  overflow-wrap: anywhere;
+}
+.count-table tbody th {
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+  font-weight: 400;
+}
+.count-table .count-num {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.count-table tfoot th,
+.count-table tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+}
+.count-sub {
+  display: none;
+}
+@container (max-width: 700px) {
+  /* The name carries the model, institution and serial, so the count stays on screen. */
+  .count-table .count-wide {
+    display: none;
+  }
+  .count-sub {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+  }
+}
+
 .trend-single-point {
   display: flex;
   flex-direction: column;
@@ -466,4 +520,60 @@
     padding: 6px 8px;
     font-size: 0.85rem;
   }
+}
+
+/* Work dates timeline: clickable markers, the card they open, and the zoom row. */
+.timeline-dot {
+  cursor: pointer;
+}
+.timeline-dot:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}
+.timeline-dot-selected {
+  stroke: var(--text, currentColor);
+}
+.timeline-hit {
+  cursor: pointer;
+}
+.timeline-svg {
+  touch-action: pan-y; /* a horizontal drag moves the timeline, a vertical one still scrolls the page */
+}
+.timeline-pannable {
+  cursor: grab;
+}
+.timeline-wrap {
+  position: relative;
+}
+.timeline-zoom {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 6px;
+}
+.timeline-card {
+  position: absolute;
+  top: 100%;
+  transform: translateX(-50%);
+  z-index: 2;
+  min-width: 170px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+.timeline-card-date {
+  font-weight: 600;
+}
+.timeline-card-type {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timeline-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }

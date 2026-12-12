@@ -38,13 +38,13 @@ def make_pdf(lines: list[str]) -> bytes:
 REPAIR_LINES = [
     "Service Report",
     "CASE NUMBER : 02000001 WORK ORDER NUMBER: WO-04000001",
-    "665158 - ARIA III ACDU",
+    "900003 - ARIA III ACDU",
     "Serial/Lot Number:",
-    "P648282B3003",
+    "P900001A0003",
     "Work Order Task Code T113 Repair / Troubleshooting",
     "SERVICE REQUESTED / REPORTED SYMPTOM",
-    ": Stream is unstable - ARIA III S/N P648282B3003Subject",
-    ": Stream is unstable - ARIA III S/N P648282B3003Description",
+    ": Stream is unstable - ARIA III S/N P900001A0003Subject",
+    ": Stream is unstable - ARIA III S/N P900001A0003Description",
     "CAUSE",
     "Stream is moving down and fsc ssc position shifts",
     "WORK PERFORMED / SOLUTION COMMENTS",
@@ -74,14 +74,14 @@ REPAIR_LINES = [
 PM_LINES = [
     "Service Report",
     "CASE NUMBER : 02000002 WORK ORDER NUMBER: WO-04000002",
-    "665158 - FACSDiscover S8",
+    "900003 - FACSDiscover S8",
     "Serial/Lot Number:",
-    "MP6651580000057",
+    "MP9000030000057",
     "Work Order Task Code T111 Preventive Maintenance",
     "Service Contract Start / Service Contract End 03/17/2025 - 03/16/2026",
     "SERVICE REQUESTED / REPORTED SYMPTOM",
-    ": 11 Month Recurring / SMX0457374Subject",
-    ": 11 Month Recurring / SMX0457374Description",
+    ": 11 Month Recurring / SMX9000001Subject",
+    ": 11 Month Recurring / SMX9000001Description",
     "CAUSE",
     "WORK PERFORMED / SOLUTION COMMENTS",
     "Replaced all parts from the kit.",
@@ -197,15 +197,15 @@ def test_date_order_comes_from_any_date_that_settles_it(text, expected):
 
 
 def test_a_form_that_does_not_settle_the_date_order_gets_a_low_date_confidence():
-    lines = [l for l in PM_LINES if "03/17/2025" not in l and "11/17/2025" not in l and "03/24/2025" not in l]
-    lines = [l for l in lines if not l.startswith("T-")]
+    lines = [line for line in PM_LINES if "03/17/2025" not in line and "11/17/2025" not in line and "03/24/2025" not in line]
+    lines = [line for line in lines if not line.startswith("T-")]
     _, conf, visit = read(lines, "pm")
     assert visit == date(2026, 10, 2)  # a best reading is still given: BD EU forms are mostly day-first
     assert conf["report_date"] == 0.5
 
 
 def test_an_implausible_visit_date_is_dropped():
-    lines = [l.replace("10/11/2025", "10/11/1850").replace("12/11/2025", "12/11/1850").replace("18/11/2025", "18/11/1850") for l in REPAIR_LINES]
+    lines = [line.replace("10/11/2025", "10/11/1850").replace("12/11/2025", "12/11/1850").replace("18/11/2025", "18/11/1850") for line in REPAIR_LINES]
     _, conf, visit = read(lines, "repair")
     assert visit is None and conf["report_date"] == 0.0
 

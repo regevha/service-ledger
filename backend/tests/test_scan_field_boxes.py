@@ -8,7 +8,7 @@ import pytest
 
 from app import models
 from app.services import extraction
-from app.services.extraction_prompt import _build_extract_tool, _box_key
+from app.services.extraction_prompt import _box_key, _build_extract_tool
 from tests.conftest import TestSessionLocal
 from tests.test_live_claude_parsing import _FakeClient, _template, _tool_use_response
 
@@ -85,7 +85,7 @@ def _png() -> bytes:
     from PIL import Image
 
     buf = io.BytesIO()
-    Image.new("RGB", (60, 80), "white").save(buf, "PNG")
+    Image.new("RGB", (600, 800), "white").save(buf, "PNG")
     return buf.getvalue()
 
 

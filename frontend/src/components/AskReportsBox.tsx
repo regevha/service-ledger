@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, parseReportSearch, type ReportFilters } from '../api';
+import { ApiError, parseReportSearch, type ReportFilters, type ReportSearchResult } from '../api';
 import { ActiveSearchChips } from './ActiveSearch';
 import { useKeptSearch } from '../keptSearchContext';
 import { PHONE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { addRecent, readRecent, writeRecent } from '../recentSearches';
+import { instrumentAskOf } from '../instrumentAsk';
+import { useInstrumentAsk } from '../instrumentAskContext';
 import { listen, PROBLEM_TEXT, speechSupported, type VoiceProblem } from '../speech';
 
-const EXAMPLES = ['repairs of the FACSAria III last month', 'waiting for review', 'maintenance in 2025 at Bar-Ilan University'];
+const EXAMPLES = ['repairs of the FACSAria III last month', 'waiting for review', 'maintenance in 2025 at Alpha University'];
 
 /**
  * One text box above the filters: "repairs of the FACSAria III last month". The server turns the sentence into the
@@ -40,11 +42,14 @@ export function AskReportsBox({
   onDone?: () => void;
 }) {
   const phone = useMediaQuery(PHONE_QUERY);
+  const instrumentAsk = useInstrumentAsk();
   const { kept, notice, save, dismissNotice } = useKeptSearch();
   const [text, setText] = useState(kept?.text ?? '');
   const [busy, setBusy] = useState(false);
   // True when the last question set nothing, so it is not kept and there are no chips to show for it.
   const [nothingMatched, setNothingMatched] = useState(false);
+  // How the last question was read: by the built-in rules or with a small AI model, and what could not be applied.
+  const [details, setDetails] = useState<Pick<ReportSearchResult, 'source' | 'notes'>>({ source: 'rules', notes: [] });
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState(readRecent);
   // Speaking the question: whether the microphone is on, and why the last try gave nothing.
@@ -70,7 +75,19 @@ export function AskReportsBox({
     setError(null);
     try {
       const result = await parseReportSearch(trimmed);
+      // A question about instruments is answered on the Instruments tab, so it is neither kept nor applied here.
+      const forInstruments = instrumentAskOf(result);
+      if (forInstruments && instrumentAsk) {
+        setNothingMatched(false);
+        const next = addRecent(readRecent(), trimmed);
+        writeRecent(next);
+        setRecent(next);
+        instrumentAsk.open(forInstruments);
+        onDone?.();
+        return;
+      }
       setNothingMatched(result.understood.length === 0);
+      setDetails({ source: result.source, notes: result.notes ?? [] });
       // Kept before it is applied, so the screen that receives the filters already finds them in the kept search.
       save({ text: trimmed, filters: result.filters, understood: result.understood });
       onApply(result.filters);
@@ -237,10 +254,20 @@ export function AskReportsBox({
             <div className="ask-conditions">
               <span>Showing</span>
               <ActiveSearchChips chipTestId="ask-chip" clearTestId="ask-clear" />
+              {details.source === 'ai' && (
+                <span className="ask-badge" data-testid="ask-ai-badge" title="The built-in rules could not read all of it, so a small AI model helped.">
+                  Read with AI
+                </span>
+              )}
               <span className="ask-hint">Tap a condition to remove it, or change it in the filters below.</span>
             </div>
           ) : (
             <span>Nothing in that matched a filter, so all reports are shown.</span>
+          )}
+          {details.notes.length > 0 && (
+            <div className="ask-notes" data-testid="ask-notes">
+              Not supported yet, so not applied: {details.notes.join(', ')}.
+            </div>
           )}
         </div>
       )}

@@ -29,6 +29,8 @@ what's already shown in the repair-review-demo artifact.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
@@ -38,30 +40,36 @@ from app.models import Attachment, ReportTemplate
 from app.schemas import REPORT_DATE_KEY, TemplateFieldType
 from app.services.attachment_names import source_name
 from app.services.claude_client import (
-    is_sample_document as _is_sample_document,
     call_claude_tool,
     extract_tool_use,
     raise_if_truncated,
+)
+from app.services.claude_client import (
     get_client as _get_client,
+)
+from app.services.claude_client import (
+    is_sample_document as _is_sample_document,
+)
+from app.services.claude_client import (
     stable_unit as _stable_unit,
 )
 from app.services.documents import UnsupportedDocumentError
-from app.services.translation import source_block
 from app.services.errors import ExtractionError
+from app.services.extraction_prompt import (  # noqa: F401  (moved; re-exported here)
+    _BOX_PROMPT,
+    _EXTRACT_PROMPT_HEADER,
+    _EXTRACT_TOOL_NAME,
+    _box_key,
+    _build_extract_tool,
+    _confidence_key,
+    _field_list_for_prompt,
+    _field_value_schema,
+    _leaf_json_schema,
+)
 from app.services.field_values import normalize_values
 from app.services.privacy import scrub_values
 from app.services.text_extraction import text_extract
-from app.services.extraction_prompt import (  # noqa: F401  (moved; re-exported here)
-    _EXTRACT_TOOL_NAME,
-    _EXTRACT_PROMPT_HEADER,
-    _leaf_json_schema,
-    _field_value_schema,
-    _confidence_key,
-    _build_extract_tool,
-    _field_list_for_prompt,
-    _box_key,
-    _BOX_PROMPT,
-)
+from app.services.translation import source_block
 
 logger = logging.getLogger("app.services.extraction")
 settings = get_settings()
@@ -220,6 +228,29 @@ def _confidence_value(confidence: object, name: str, attachment_path: str) -> fl
         return 0.0
 
 
+def _extract_prompt(fields: list[dict], with_boxes: bool) -> tuple[dict, str]:
+    """The tool schema and the text block sent for a template's fields."""
+    tool = _build_extract_tool(fields, with_boxes)
+    prompt = _EXTRACT_PROMPT_HEADER + "\n\nFields to extract:\n" + _field_list_for_prompt(fields)
+    if with_boxes:
+        prompt += _BOX_PROMPT
+    return tool, prompt
+
+
+def hash_prompt(texts: list, tools: list) -> str:
+    """Short fingerprint of what is sent to the model (text blocks and tool schema). `scripts/prompt_eval.py`
+    uses the same function, so a hash there and a hash stored on a job compare."""
+    material = json.dumps({"text": texts, "tools": tools}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(material.encode()).hexdigest()[:12]
+
+
+def prompt_fingerprint(template: ReportTemplate) -> dict:
+    """What a job records in `params` so accuracy can be compared per prompt: the hash of the text prompt
+    (without the optional box-location block) and the model name."""
+    tool, prompt = _extract_prompt(template.field_schema.get("fields", []), False)
+    return {"prompt_hash": hash_prompt([prompt], [tool]), "model": settings.anthropic_model}
+
+
 def _live_extract(attachment: Attachment, template: ReportTemplate) -> ExtractionResult:
     fields = template.field_schema.get("fields", [])
     try:
@@ -227,10 +258,7 @@ def _live_extract(attachment: Attachment, template: ReportTemplate) -> Extractio
     except UnsupportedDocumentError as e:
         raise ExtractionError(str(e)) from e
     with_boxes = _wants_boxes(attachment, document_block)
-    tool = _build_extract_tool(fields, with_boxes)
-    prompt = _EXTRACT_PROMPT_HEADER + "\n\nFields to extract:\n" + _field_list_for_prompt(fields)
-    if with_boxes:
-        prompt += _BOX_PROMPT
+    tool, prompt = _extract_prompt(fields, with_boxes)
 
     response = call_claude_tool(
         client=_get_client(),
@@ -307,7 +335,7 @@ def _live_extract(attachment: Attachment, template: ReportTemplate) -> Extractio
 
 
 # Real values from the BD Care EU Work Order Service Report used throughout
-# the spec (Case 03191457 / WO-04587090, LSRFortessa S/N R647794E6092),
+# the spec (Case 02000003 / WO-91000001, LSRFortessa S/N R900002A0092),
 # already surfaced in repair-review-demo.html.
 _SAMPLE_REPAIR_VALUES = {
     "fault_description": "No see events",

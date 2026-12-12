@@ -31,6 +31,20 @@ If you are developing a production application, we recommend enabling type-aware
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
 
+## Running through one port (same-origin API)
+
+By default the app talks to the backend at `http://localhost:8000`. A browser that can reach only the dev
+server's port (a browser pane, a port forwarded from WSL) cannot do that. Start the dev server with an empty
+API base and Vite forwards the API calls itself:
+
+```bash
+VITE_API_BASE_URL= npm run dev                         # forwards to http://localhost:8000
+VITE_API_BASE_URL= API_PROXY_TARGET=http://localhost:8001 npm run dev   # another backend port
+```
+
+Only the empty value turns it on (`VITE_API_BASE_URL` unset is the old behaviour), and only the dev server
+does it: `npm run build`, Vitest and Playwright are unaffected.
+
 ## Regenerating API types from the backend
 
 `src/api/` derives its six backend-enum types (`InstrumentStatus`,
@@ -60,6 +74,14 @@ The other hand-written interfaces in `src/api/types.ts` (`Instrument`, `Report`,
 more readable authored directly than as a deep generated-schema lookup; only
 the enums, where backend/frontend drift is easy and silent, are sourced from
 the generated file.
+
+## Unit tests (Vitest)
+
+`npm test` runs Vitest once (`vitest run`, node environment) over `src/**/*.test.ts`,
+for pure modules such as `numberCondition` or `isoDay`. Put a test next to the module
+it covers (`src/isoDay.test.ts`) and import `describe`, `it`, `expect` from `vitest`.
+It needs no browser or backend. Playwright only looks in `tests/`, so the two runners
+never pick up each other's files.
 
 ## End-to-end tests (Playwright)
 
@@ -166,7 +188,7 @@ identifies a unit, and changing their option text would only churn labels.
 Covered by `instrument-manufacturer.spec.ts`.
 
 **Distributor** is optional free text: the local seller / service company when it
-is not the maker (for example Rhenium or almog diagnostic). A column in the
+is not the maker (for example Omega Distribution or sigma diagnostics). A column in the
 list, a field on the create/edit form (blank or cleared means none), and
 "Distributor: …" at the end of the detail page's header line. Like the
 manufacturer, it is not in the model pickers or Analytics. Covered by
@@ -247,6 +269,23 @@ provides it. Run just the phone tests with `npx playwright test --project=phone`
 The same tests also run in WebKit (an iPhone profile) as the `phone-webkit` project, which is off
 unless `E2E_WEBKIT=1` and needs `npx playwright install --with-deps webkit`. CI runs it
 only on the daily schedule and on "Run workflow".
+
+### Screenshot tests (visual)
+
+`visual.spec.ts` compares screenshots of the trend chart, the review screen's field list and the Reports
+list (tagged `@visual`, in the `visual` Playwright project). The baseline images in
+`tests/e2e/visual.spec.ts-snapshots/` are drawn on the Linux CI runner, and fonts and anti-aliasing differ
+between machines, so these tests fail on a developer's machine even when nothing is wrong. Leave them out
+of local runs:
+
+```bash
+npm run test:e2e -- --project=chromium --project=phone   # everything except the visual tests
+npx playwright test --grep-invert @visual                # the same, by tag
+```
+
+`E2E_VISUAL=0` does not do this: the project is on whenever the baseline folder exists, and the variable is
+only read for `E2E_VISUAL=1` (which the "Update visual baselines" workflow sets to run before any baseline
+exists). To change a baseline, run that workflow from the Actions tab, review the images it commits, and merge.
 
 ### Built page behind the password
 
