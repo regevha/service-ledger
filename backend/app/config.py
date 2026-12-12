@@ -6,8 +6,9 @@ codebase, so §4/§12's open questions have exactly one place to answer them.
 """
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,13 @@ class Settings(BaseSettings):
     )
 
     attachment_storage_dir: str = "./storage/attachments"
+
+    # Seed the demo fleet and the six report templates (seed_instruments, seed_templates) every time the API
+    # starts. On (the default) for development, WSL and the tests. The Azure apps set it to false: a seed
+    # re-inserts anything deleted, so deletions made in the app would be undone at every update, restart or
+    # resume. Seeding is insert-only: it never overwrites or deletes a template. deploy.sh seeds once, at the first
+    # deploy, with a separate job (docs: claude/handoff-no-seeding-on-azure-update.md).
+    seed_on_startup: bool = True
 
     # One shared password in front of the whole app (HTTP Basic: any user name,
     # this password). Empty means no gate, as in development. When it is set it
@@ -33,6 +41,57 @@ class Settings(BaseSettings):
     # is none. Without FRONTEND_DIST_DIR (development) every origin is allowed.
     cors_allowed_origins: str = ""
 
+    # Email intake is opt-in. Gmail uses a dedicated mailbox.
+    email_intake_enabled: bool = False
+    email_intake_local_no_auth: bool = False
+    email_mailbox: Literal["folder", "imap", "gmail"] = "folder"
+    email_sender: Literal["folder", "smtp", "gmail"] = "folder"
+    email_fake_inbox_dir: str = "./storage/email/inbox"
+    email_fake_outbox_dir: str = "./storage/email/outbox"
+    email_intake_address: str = "intake@example.invalid"
+    email_report_base_url: str = ""
+    email_unsubscribe_base_url: str = ""
+    email_trusted_authserv_id: str = ""
+    email_max_message_bytes: int = 50 * 1024 * 1024
+    email_max_pdfs_per_message: int = 10
+    # Attachments that are not a readable type get one refused row each, up to this many per message.
+    email_max_other_files_per_message: int = 10
+    email_max_messages_per_sender_per_hour: int = 20
+    email_log_retention_days: int = 90
+    email_poll_interval_seconds: float = 60.0
+    email_imap_host: str = "imap.gmail.com"
+    email_imap_port: int = 993
+    email_imap_folder: str = "INBOX"
+    email_imap_trash_folder: str = "[Gmail]/Trash"
+    email_smtp_host: str = "smtp.gmail.com"
+    email_smtp_port: int = 465
+    email_username: SecretStr = SecretStr("")
+    email_app_password: SecretStr = SecretStr("")
+    email_gmail_oauth: SecretStr = SecretStr("")
+
+    @property
+    def local_imap_without_password(self) -> bool:
+        return (
+            self.email_intake_enabled
+            and self.email_mailbox in {"imap", "gmail"}
+            and self.email_intake_local_no_auth
+            and not self.shared_password
+            and not self.frontend_dist_dir
+        )
+
+    @property
+    def imap_intake_allowed(self) -> bool:
+        return bool(self.shared_password) or self.local_imap_without_password
+
+    @field_validator("email_max_message_bytes", "email_max_pdfs_per_message", "email_max_other_files_per_message",
+                     "email_max_messages_per_sender_per_hour", "email_log_retention_days",
+                     "email_poll_interval_seconds", "email_imap_port", "email_smtp_port")
+    @classmethod
+    def _positive_email_limit(cls, value):
+        if value <= 0:
+            raise ValueError("email limits must be positive")
+        return value
+
     # Claude call debug log (docs: claude/proposal-debug-log.md). Off by default and
     # switched on only by the project owner, by this environment setting (never in the
     # app): "light" records each call without the prompt text or tool schema, "deep"
@@ -42,6 +101,30 @@ class Settings(BaseSettings):
     debug_claude_log: str = ""
     debug_claude_log_dir: str = ""
     debug_claude_log_days: int = 7
+
+    @field_validator("pdf_sandbox_timeout_seconds", "pdf_sandbox_cpu_seconds", "pdf_sandbox_memory_bytes",
+                     "pdf_sandbox_max_open_files", "pdf_sandbox_max_output_bytes",
+                     "pdf_sandbox_render_memory_bytes", "pdf_sandbox_max_image_bytes", "pdf_sandbox_max_concurrent")
+    @classmethod
+    def _positive_pdf_sandbox_limit(cls, value):
+        if value <= 0:
+            raise ValueError("PDF sandbox limits must be positive")
+        return value
+
+    @field_validator("always_on_worker_warn_hours")
+    @classmethod
+    def _warn_hours_positive(cls, value: float) -> float:
+        # nan and inf pass a plain "<= 0" test, so check finiteness too.
+        if not (0 < value < 24 * 365):
+            raise ValueError("ALWAYS_ON_WORKER_WARN_HOURS must be greater than 0 and less than one year (8760)")
+        return value
+
+    @field_validator("min_image_long_side", "min_image_short_side", "max_image_long_side", "max_image_pixels_total")
+    @classmethod
+    def _positive_image_limit(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError("image size limits must be at least 1 pixel")
+        return v
 
     @field_validator("debug_claude_log_days")
     @classmethod
@@ -68,7 +151,41 @@ class Settings(BaseSettings):
     # much smaller per-image limit (5 MB at the time of writing — check the
     # API docs if either changes).
     max_pdf_upload_bytes: int = 20 * 1024 * 1024
+    # Sandboxed PDF check (services/pdf_sandbox.py): an email PDF is checked and its text read in a child process
+    # with an empty environment and these limits. Wall-clock timeout (the child is killed), CPU seconds, address
+    # space, open files, and the most stdout the parent will accept from the child. Read again by the held-page preview.
+    pdf_sandbox_timeout_seconds: float = 20.0
+    pdf_sandbox_cpu_seconds: int = 15
+    pdf_sandbox_memory_bytes: int = 384 * 1024 * 1024
+    pdf_sandbox_max_open_files: int = 64
+    pdf_sandbox_max_output_bytes: int = 4 * 1024 * 1024
+    # Sandboxed held-page preview (pdf_sandbox.render_page, tools/pdf_render_child.py): the page is rendered to PNG in
+    # the same kind of child. Address space of a render child: pdfium plus Pillow need about 250 MiB for the largest
+    # page bitmap allowed (MAX_RENDER_PIXELS, measured), so it has its own setting, default 1 GiB for pages that are
+    # heavy on images. Most PNG bytes the parent accepts (default 16 MiB). Most children running at once, for the
+    # preview and the check together (default 2), so a burst of requests cannot start dozens of large children.
+    pdf_sandbox_render_memory_bytes: int = 1024 * 1024 * 1024
+    pdf_sandbox_max_image_bytes: int = 16 * 1024 * 1024
+    pdf_sandbox_max_concurrent: int = 2
     max_image_upload_bytes: int = 5 * 1024 * 1024
+    # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than
+    # max_image_long_side: shrunk, only the copy sent to the model (the stored original is untouched).
+    # Above max_image_pixels_total: refused, to protect the server while decoding. Starting values, to tune on real files.
+    min_image_long_side: int = 600
+    min_image_short_side: int = 300
+    max_image_long_side: int = 2000
+    max_image_pixels_total: int = 100_000_000
+    max_html_upload_bytes: int = 5 * 1024 * 1024
+    # Free keyword check on an HTML report's text before any model call
+    # (services/report_keywords.py). Starting values: tune them on real files.
+    report_keyword_min_score: int = 4
+    report_min_text_chars: int = 80
+    # PDF copy of an HTML report for the review view, made with headless Chromium (services/html_pdf.py).
+    # Empty path: Playwright's own installed Chromium. Without any Chromium the text view is shown instead.
+    html_pdf_chromium_path: str = ""
+    html_pdf_timeout_seconds: int = 30
+    # Run Chromium without its own sandbox (only if the container forbids it; scripts and network stay off).
+    html_pdf_no_sandbox: bool = False
 
     # §4: fields below this confidence are flagged for mandatory review.
     field_confidence_threshold: float = 0.7
@@ -95,6 +212,31 @@ class Settings(BaseSettings):
     # the 24 hour windows the job caps count over.
     job_retention_days: int = 90  # D-4 / D-10
     worker_retention_interval_seconds: float = 3600.0
+
+    # On-demand worker (`python -m app.worker --once`): instead of one process polling
+    # forever, a run is started each time a job is queued, drains the queue, waits
+    # worker_idle_exit_seconds for more (a classify is usually followed by an extract within
+    # seconds, so this saves a cold start), and exits. Only one run works the queue at a
+    # time (a Postgres advisory lock); a second run waits up to worker_run_lock_wait_seconds
+    # for it, which closes the gap where the first run is just exiting as a job arrives.
+    worker_idle_exit_seconds: float = 30.0
+    worker_run_lock_wait_seconds: float = 10.0
+    # A run stops claiming jobs after this long (0 = no limit), so the platform's run timeout
+    # (1800 s for the Azure job) never cuts a job off half done. One job takes a few minutes at most.
+    worker_max_run_seconds: float = 1500.0
+    # What the API does after it queues a job. "none": nothing (the always-on worker polls).
+    # "local": start `python -m app.worker --once` as a child process (dev and demo).
+    # "azure_job": start the Azure Container Apps job named by azure_worker_job_id, using the
+    # app's managed identity. Calls closer together than worker_trigger_min_interval_seconds
+    # are merged: the run already started is alive for at least worker_idle_exit_seconds.
+    worker_trigger: Literal["none", "local", "azure_job"] = "none"
+    worker_trigger_min_interval_seconds: float = 3.0
+    # Full Azure resource id of the worker job, /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.App/jobs/<name>.
+    azure_worker_job_id: str = ""
+
+    # Warn (Admin screen, red notice) when the always-on worker (WORKER_MODE=app, python -m app.worker) has been up
+    # continuously for more than this many hours: it bills around the clock. Never shown with the on-demand worker.
+    always_on_worker_warn_hours: float = 24.0
 
     # Debug aid: before each live Claude call the job stops and the intake screen
     # shows the exact prompt; the person presses Send or Cancel. Off by default.
@@ -144,6 +286,14 @@ class Settings(BaseSettings):
     translate_max_tokens: int = 16000
     translate_timeout_seconds: float = 240.0
 
+    @model_validator(mode="after")
+    def _idle_exit_covers_trigger_merging(self) -> "Settings":
+        # Triggers closer together than worker_trigger_min_interval_seconds are merged; that is only safe
+        # while a started run stays alive at least that long after its last job.
+        if self.worker_idle_exit_seconds < self.worker_trigger_min_interval_seconds:
+            raise ValueError("WORKER_IDLE_EXIT_SECONDS must be at least WORKER_TRIGGER_MIN_INTERVAL_SECONDS")
+        return self
+
     @property
     def cors_origins(self) -> list[str]:
         if not self.frontend_dist_dir:
@@ -153,13 +303,21 @@ class Settings(BaseSettings):
     @property
     def stub_mode_warning(self) -> str | None:
         """Said at startup by the API and the worker when no real model is used, so
-        invented demo values are not mistaken for a reading of the document."""
+        stand-in values are not mistaken for a reading of the document."""
         if self.use_live_claude:
             return None
+        if self.stub_extract_from_text:
+            extraction = (
+                "extraction reads only the PDF's own text layer (what it cannot read stays empty, "
+                "and a scan with no text layer fails)"
+            )
+        else:
+            extraction = "extraction returns invented demo values (STUB_EXTRACT_FROM_TEXT is off)"
         return (
-            "USE_LIVE_CLAUDE is off: documents are NOT read by the model. Classification and "
-            "extraction return invented demo values. Set USE_LIVE_CLAUDE=true (and ANTHROPIC_API_KEY) "
-            "for real use."
+            "USE_LIVE_CLAUDE is off: documents are NOT read by the model. Classification is a "
+            "stand-in that does not look at the content (the report type and instrument may be "
+            f"wrong), {extraction}, and Hebrew documents cannot be translated. Set "
+            "USE_LIVE_CLAUDE=true (and ANTHROPIC_API_KEY) for real use."
         )
 
     @property

@@ -97,7 +97,7 @@ test('Analytics: the same Model choice narrows the charts, and a maker change dr
 
   // These reports are not finalized, so count every status.
   await bar.getByLabel('Status').selectOption('all');
-  const perInstrument = page.getByTestId('reports-per-instrument-chart');
+  const perInstrument = page.getByTestId('reports-per-instrument-table');
   await expect(perInstrument).toContainText(a.name, { timeout: TIMEOUT.ui });
   await expect(perInstrument).toContainText(b.name);
 

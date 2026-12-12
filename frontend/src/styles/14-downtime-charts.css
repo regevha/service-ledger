@@ -1,0 +1,18 @@
+/* Downtime on the instrument's Work dates timeline (bars) and the model page's monthly chart. */
+.timeline-bar {
+  stroke: var(--surface);
+  stroke-width: 2;
+  cursor: pointer;
+}
+.timeline-bar:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}
+.model-downtime-table {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.model-downtime-table td:last-child,
+.model-downtime-table th:last-child {
+  text-align: right;
+}

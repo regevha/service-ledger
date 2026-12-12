@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    CheckConstraint,
     Date,
     DateTime,
     Enum,
@@ -31,6 +32,7 @@ from .enums import (
 from .instruments import Instrument
 
 if TYPE_CHECKING:
+    from .intake import ReportSource
     from .jobs import ExtractionJob, Translation
 
 
@@ -101,6 +103,8 @@ class Report(Base):
             postgresql_using="gin",
             postgresql_where=text("status = 'finalized'"),
         ),
+        CheckConstraint("fault_noticed_half in ('am', 'pm')", name="ck_reports_fault_noticed_half"),
+        CheckConstraint("service_end_half in ('am', 'pm')", name="ck_reports_service_end_half"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -113,6 +117,8 @@ class Report(Base):
     status: Mapped[ReportStatus] = mapped_column(
         Enum(ReportStatus, name="report_status"), nullable=False, default=ReportStatus.draft, index=True
     )
+    # Immutable definition captured when this report selected its template.
+    template_snapshot: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     extracted_fields: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # What the reading first produced, copied once when it finishes and never edited afterwards, so the
     # Home screen can tell how many fields needed no correction. NULL for a report read before this existed.
@@ -128,7 +134,7 @@ class Report(Base):
     # Real columns regardless of report type or template variant (§5): the
     # reporting layer (§7) filters/sorts on these across every report.
     technician_name: Mapped[str | None] = mapped_column(String, nullable=True)
-    # Who issued the form (a distributor such as Rhenium) when the model read
+    # Who issued the form (a distributor such as Omega Distribution) when the model read
     # one off the document; not the instrument's maker. Free text.
     issuer: Mapped[str | None] = mapped_column(String, nullable=True)
     # When a document fits two report types (an upgrade plus a preventive
@@ -140,12 +146,48 @@ class Report(Base):
     next_service_due: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     report_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # Repair reports only: the day the fault was first noticed, with the half of the day ("am" or "pm"), and
+    # the half of the service date the service ended in. Downtime is computed from them (services/downtime.py),
+    # never stored. All NULL when nobody entered them; the halves are only set together with the date.
+    fault_noticed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    fault_noticed_half: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    service_end_half: Mapped[str | None] = mapped_column(String(2), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     instrument: Mapped[Instrument | None] = relationship(back_populates="reports")
     template: Mapped[ReportTemplate | None] = relationship(back_populates="reports")
     attachments: Mapped[list["Attachment"]] = relationship(back_populates="report", cascade="all, delete-orphan")
+    # Where the report came from (models/intake.py); None for a web upload. Loaded with the report
+    # (selectin), so the reports list gets every source in one extra query, not one per row. Deleting
+    # the report through the ORM deletes the source too; the foreign key cascades as well.
+    source: Mapped["ReportSource | None"] = relationship(
+        back_populates="report",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+    )
+
+    @property
+    def downtime_working_days(self) -> float | None:
+        """Working days from the fault date to the service date; None when unknown (services/downtime.py)."""
+        from app.services.downtime import report_downtime
+
+        return report_downtime(self)
+
+    @property
+    def applied_template(self) -> ReportTemplate | None:
+        if self.template_id is None or self.template_snapshot is None:
+            return None
+        saved = self.template_snapshot
+        return ReportTemplate(
+            id=self.template_id,
+            instrument_type=saved["instrument_type"],
+            report_type=ReportType(saved["report_type"]),
+            model=saved["model"],
+            field_schema=saved["field_schema"],
+        )
 
 
 class Attachment(Base):
@@ -170,8 +212,8 @@ class Attachment(Base):
     # visit recorded twice. NULL for attachments that predate this column.
     content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     # The work-order number Claude read off the document at classify time, in
-    # the normalized form services/duplicates.py compares ("04587090" for
-    # "WO-04587090"): the same visit scanned twice as two different files has
+    # the normalized form services/duplicates.py compares ("91000001" for
+    # "WO-91000001"): the same visit scanned twice as two different files has
     # different bytes but the same work order. NULL until classified.
     work_order_number: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

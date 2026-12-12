@@ -20,3 +20,4 @@ export * from './savedFilters';
 export * from './instrumentModels';
 export * from './manufacturers';
 export * from './accuracy';
+export * from './workerStatus';

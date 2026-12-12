@@ -39,7 +39,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.banner-warn, [role="alertdialog"]').first()).toBeVisible();
   });
 
-  test('Templates: the title has its own line and Compare / Field aliases are in a menu', async ({ page }) => {
+  test('Templates: the title has its own line and Compare, field aliases, export and import are in the menu', async ({ page }) => {
     await page.goto('/#/templates');
     const title = page.locator('.templates-head .section-title');
     await expect(title).toBeVisible({ timeout: TIMEOUT.ui });
@@ -48,7 +48,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     expect(n!.y).toBeGreaterThan(t!.y + t!.height - 1); // under the title, not beside it
     await expect(page.locator('#compare-templates')).toHaveCount(0);
     await page.getByRole('button', { name: 'More template actions' }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Compare templates', 'Field aliases']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Compare templates', 'Field aliases', 'Export templates', 'Import templates']);
   });
 
   test('Analytics bars: the number is on the name line, the bar under it, and an empty bar is just "none"', async ({ page }) => {
@@ -56,7 +56,14 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     const toggle = page.locator('.chart-toggle', { hasText: 'Finalized reports per instrument' }).first();
     await expect(toggle).toBeVisible({ timeout: TIMEOUT.ui });
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-    const row = page.locator('.bar-row').first();
+    // The table comes first: the model, institution and serial sit under the name, and the switch scrolls away.
+    const table = page.getByTestId('reports-per-instrument-table');
+    await expect(table.locator('.count-sub').first()).toBeVisible();
+    await expect(table.locator('thead .count-wide').first()).toBeHidden();
+    const viewSwitch = page.getByRole('group', { name: 'Show reports per instrument as' });
+    await expect(viewSwitch).toHaveCSS('position', 'static');
+    await viewSwitch.getByRole('button', { name: 'Chart' }).click();
+    const row = page.getByTestId('reports-per-instrument-chart').locator('.bar-row').first();
     await expect(row).toBeVisible();
     const [label, value, track] = await Promise.all([
       row.locator('.bar-row-label').boundingBox(),

@@ -6,6 +6,8 @@
 #     that fill a database with sample data for screenshots and the trend chart.
 #   - testing/reset_db.py: the command-line helper the Playwright config runs
 #     to reset the e2e database; the e2e suite exercises it for real.
+#   - tools/pdf_check_child.py, tools/pdf_render_child.py: run in a separate sandboxed process, so the
+#     coverage of the test process cannot see them; tests/test_pdf_sandbox.py runs both for real.
 # Everything else, including the race-handling branches (tests/
 # test_race_conditions.py), counts.
 [run]
@@ -16,6 +18,8 @@ omit =
     app/seed_trend_demo.py
     app/seed_accuracy_demo.py
     app/testing/reset_db.py
+    app/tools/pdf_check_child.py
+    app/tools/pdf_render_child.py
 
 [report]
 show_missing = True
