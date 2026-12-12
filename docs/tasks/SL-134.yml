@@ -1,0 +1,32 @@
+id: SL-134
+title: "Improve the email-intake backend tests (findings T1 to T7 and coverage gaps)"
+owner: tester
+branch: SL-134-email-intake-tests
+wave: R1
+depends_on: [SL-129, SL-130, SL-131]
+migration: false
+files_touched:
+  - backend/tests/pdf_handmade.py                    # new: hand-written PDF bytes (no pypdf add_js)
+  - backend/tests/test_pdf_safety.py                 # T1, T3, T5, walk bounds
+  - backend/tests/test_email_message.py              # T2
+  - backend/tests/test_email_sender_policy.py        # new: T2 end to end, T4
+  - backend/tests/test_attachment_storage_failure.py # new: T6 (web upload and email)
+  - backend/tests/test_email_gmail_errors.py         # new: T7
+  - backend/tests/test_email_mailbox_errors.py       # new: IMAP and folder error branches
+  - backend/tests/test_receipt_unsubscribe.py        # new: base URL validation, token life cycle
+  - backend/tests/test_attachment_names.py           # edge cases appended
+  - backend/tests/test_email_edge_cases.py           # new: caps, repeated Message-ID, routes, read queue, worker helpers
+  - backend/tests/test_email_poller_branches.py      # new: poller branches
+  - backend/tests/test_pdf_sandbox_branches.py       # new: runner failure branches, PNG shape check
+  - docs/tasks/SL-134.yml
+acceptance: [SL-134]
+# Source: project doc claude/task-email-intake-test-improvements.md (AC-1..AC-5 below come from it).
+# No product code is changed. A test that exposes a bug is marked xfail(strict=True) with the reason and reported
+# to the lead as a request; the marker is removed when the bug is fixed.
+#
+# Acceptance:
+#   AC-1  every refusal test in test_pdf_safety.py asserts the status and the detail code.
+#   AC-2  each of T2 to T7 has a test that fails when the behavior is removed (shown against a scratch copy).
+#   AC-3  branch coverage of the listed email modules is at least 95%; the full suite is run once with the CI floor.
+#   AC-4  no sleep-based or order-dependent tests; each new test under 5 s.
+#   AC-5  nothing outside backend/tests/ and this file changes; synthetic data only.

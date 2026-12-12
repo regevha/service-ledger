@@ -8,10 +8,13 @@ import { REPORT_TYPE_LABEL } from '../labels';
 import { fieldLabel } from '../fieldLabels';
 import { markFor, sameValue, type FieldMark } from '../reviewMarks';
 import { FieldsOnPage } from './review/FieldsOnPage';
+import { useAttachmentKind } from '../hooks/useAttachmentKind';
 import type { ReportTemplate } from '../api';
 import { AttentionStrip } from './review/AttentionStrip';
 import { EditConfirm, FinalizeConfirm } from './review/ConfirmBanners';
 import { ReportDateField } from './review/ReportDateField';
+import { DowntimeFields } from './review/DowntimeFields';
+import type { DowntimeEntry } from '../downtime';
 import { ReviewActions } from './review/ReviewActions';
 import { ReviewField } from './review/ReviewField';
 import { ReviewHeader } from './review/ReviewHeader';
@@ -34,6 +37,10 @@ export function ReviewScreen({
   fields,
   reportDate,
   onReportDateChange,
+  downtime,
+  onDowntimeChange,
+  downtimeDays = null,
+  downtimeSaved = true,
   fieldConfidences,
   fieldConfidenceThreshold,
   placeholderValues = false,
@@ -67,6 +74,11 @@ export function ReviewScreen({
   // reserves, so it can't clash with a template field). YYYY-MM-DD or null.
   reportDate: string | null;
   onReportDateChange: (value: string | null) => void;
+  // Repair reports only (undefined otherwise): the fault date and halves, and the server's number of working days.
+  downtime?: DowntimeEntry;
+  onDowntimeChange?: (value: DowntimeEntry) => void;
+  downtimeDays?: number | null;
+  downtimeSaved?: boolean;
   fieldConfidences: Record<string, number>;
   fieldConfidenceThreshold: number;
   // True when extraction ran without an API key: the values and their
@@ -158,6 +170,7 @@ export function ReviewScreen({
       : undefined);
 
   const preview = useScanPreview(scanInlineUrl, scanAttachmentId);
+  const scanKind = useAttachmentKind(scanAttachmentId);
   const { phone, phoneScan } = preview;
 
   // The fields drawn on the page: what each is called, how much it needs a person, and which one is pointed at.
@@ -292,7 +305,7 @@ export function ReviewScreen({
       <ScanSplit
         preview={preview}
         scanOverride={
-          preview.showScan && scanAttachmentId ? (
+          preview.showScan && scanAttachmentId && scanKind === 'pages' ? (
             <FieldsOnPage
               attachmentId={scanAttachmentId}
               marks={marks}
@@ -338,6 +351,9 @@ export function ReviewScreen({
           onChange={onReportDateChange}
           onMarkChecked={() => markChecked('report_date')}
         />
+        {downtime && onDowntimeChange && (
+          <DowntimeFields value={downtime} onChange={onDowntimeChange} days={downtimeDays} saved={downtimeSaved} readOnly={readOnly} />
+        )}
         {template.field_schema.fields.map((field, i) => (
           <ReviewField
             key={field.name}

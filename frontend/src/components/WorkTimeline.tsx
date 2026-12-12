@@ -3,13 +3,16 @@ import { useElementWidth } from '../hooks/useElementWidth';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
-import { SERIES_COLORS, TrendViewSwitch, formatDate } from './InstrumentTrendChart';
+import { TrendViewSwitch, formatDate } from './InstrumentTrendChart';
+import { reportTypeColor } from '../reportTypeColor';
+import { barExtent, formatWorkingDays, hasDowntimeBar } from '../downtime';
 
 /**
  * The "Work dates" choice of the instrument page's Trend section: every report that has a date, as a
  * marker on one time axis, colored by report type. It needs no numeric field, so an instrument whose
  * reports hold only text still gets a picture of when it was worked on. Like the numeric trend it opens
- * as a table (date, type, lab manager, status) with the timeline one click away.
+ * as a table (date, type, downtime, lab manager, status) with the timeline one click away. A repair with
+ * downtime is a bar from the day the fault was noticed to the service day; any other report is a dot.
  */
 
 const MARGIN = { left: 24, right: 24, top: 18 };
@@ -107,17 +110,20 @@ export function WorkTimeline({
   );
   const undated = reports.length - dated.length;
 
+  // A finalized repair with downtime spans the days from the fault to the service; the rest sit on their one day.
+  const startDay = (r: Dated) => (hasDowntimeBar(r) ? Math.min(dayNumber(r.fault_noticed_date), dayNumber(r.report_date)) : dayNumber(r.report_date));
+  const endDay = (r: Dated) => dayNumber(r.report_date);
+
   // Colors follow the report type, in a fixed order, so a type never changes color as the data does.
   const typeKeys = Object.keys(REPORT_TYPE_LABEL);
-  const colorOf = (type: string | null) => {
-    const i = type ? typeKeys.indexOf(type) : -1;
-    return i < 0 ? 'var(--muted, #888)' : SERIES_COLORS[i % SERIES_COLORS.length];
-  };
+  const colorOf = reportTypeColor;
+  const hasBars = dated.some(hasDowntimeBar);
   const typesPresent = typeKeys.filter((k) => dated.some((r) => r.report_type === k));
 
   // The whole range: from a few days before the first report to a few days after the last one.
   const hasData = dated.length > 0;
-  const first = hasData ? dayNumber(dated[0].report_date) : 0;
+  // A bar can begin before the first service date, so the range starts at the earliest bar start.
+  const first = hasData ? Math.min(...dated.map(startDay)) : 0;
   const last = hasData ? dayNumber(dated[dated.length - 1].report_date) : 0;
   const pad = Math.max(3, Math.round((last - first) * 0.04));
   const fullFrom = first - pad;
@@ -163,25 +169,36 @@ export function WorkTimeline({
   const plotW = width - MARGIN.left - MARGIN.right;
   const xAt = (day: number) => MARGIN.left + ((day - from) / span) * plotW;
 
-  // Only the markers inside the window are drawn.
-  const visible = dated.filter((r) => {
-    const d = dayNumber(r.report_date);
-    return d >= from - 0.5 && d <= to + 0.5;
-  });
+
+  // Only the markers that touch the window are drawn.
+  const visible = dated
+    .filter((r) => endDay(r) >= from - 0.5 && startDay(r) <= to + 0.5)
+    .sort((a, b) => startDay(a) - startDay(b));
   const selected = visible.find((r) => r.id === selectedId) ?? null;
 
+  // Where each marker sits, clipped to the plot. A bar is never narrower than a dot.
+  const extentOf = (r: Dated) => {
+    if (!hasDowntimeBar(r)) {
+      const cx = xAt(endDay(r));
+      return { x: cx - dotR, width: dotR * 2, bar: false };
+    }
+    const x0 = Math.max(MARGIN.left, xAt(startDay(r)));
+    const x1 = Math.min(width - MARGIN.right, xAt(endDay(r)) + dotR);
+    return { ...barExtent(x0, x1, dotR * 2), bar: true };
+  };
+
   // Markers that would touch (the same day, or days close together at this width) stack upwards
-  // instead of covering each other: each goes in the lowest row whose last marker is far enough left.
+  // instead of covering each other: each goes in the lowest row whose last marker ends far enough left.
   const rowOf = new Map<string, number>();
-  const lastXInRow: number[] = [];
+  const lastEndInRow: number[] = [];
   for (const r of visible) {
-    const x = xAt(dayNumber(r.report_date));
-    let row = lastXInRow.findIndex((lastX) => x - lastX >= dotR * 2 + 3);
-    if (row < 0) row = lastXInRow.length;
-    lastXInRow[row] = x;
+    const { x, width: w } = extentOf(r);
+    let row = lastEndInRow.findIndex((lastEnd) => x - lastEnd >= 3);
+    if (row < 0) row = lastEndInRow.length;
+    lastEndInRow[row] = x + w;
     rowOf.set(r.id, row);
   }
-  const rows = Math.max(1, lastXInRow.length);
+  const rows = Math.max(1, lastEndInRow.length);
   const axisY = MARGIN.top + (rows - 1) * rowH + AXIS_GAP;
   const height = axisY + 30;
 
@@ -213,7 +230,7 @@ export function WorkTimeline({
     if (justDragged.current) return;
     setSelectedId((cur) => (cur === id ? null : id));
   };
-  const onDotKey = (e: KeyboardEvent<SVGCircleElement>, id: string) => {
+  const onDotKey = (e: KeyboardEvent<SVGElement>, id: string) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       toggle(id);
@@ -221,7 +238,14 @@ export function WorkTimeline({
   };
 
   const labelOf = (r: Dated) =>
-    [formatDate(r.report_date), r.report_type ? REPORT_TYPE_LABEL[r.report_type] : null, r.technician_name].filter(Boolean).join(' · ');
+    [
+      formatDate(r.report_date),
+      r.report_type ? REPORT_TYPE_LABEL[r.report_type] : null,
+      r.technician_name,
+      hasDowntimeBar(r) ? `down ${formatWorkingDays(r.downtime_working_days)} from ${formatDate(r.fault_noticed_date)}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
   return (
     <div className="trend-chart-card" ref={cardRef}>
@@ -234,6 +258,7 @@ export function WorkTimeline({
               {REPORT_TYPE_LABEL[k as keyof typeof REPORT_TYPE_LABEL]}
             </span>
           ))}
+          {!showTable && hasBars && <span className="legend-item muted">Bar: fault noticed to service</span>}
         </div>
         <TrendViewSwitch showTable={showTable} onChange={onShowTable} pictureLabel="Timeline" />
       </div>
@@ -275,28 +300,45 @@ export function WorkTimeline({
               </g>
             ))}
             {visible.map((r) => {
-              const cx = xAt(dayNumber(r.report_date));
+              const e = extentOf(r);
               const cy = axisY - 14 - (rowOf.get(r.id) ?? 0) * rowH;
+              const isSel = r.id === selectedId;
+              const common = {
+                'data-testid': e.bar ? 'timeline-bar' : 'timeline-dot',
+                fill: colorOf(r.report_type),
+                tabIndex: 0,
+                role: 'button',
+                'aria-label': labelOf(r),
+                'aria-expanded': isSel,
+                onClick: () => toggle(r.id),
+                onKeyDown: (ev: KeyboardEvent<SVGElement>) => onDotKey(ev, r.id),
+              };
               return (
-                <g key={r.id} onPointerDown={(e) => e.stopPropagation()}>
-                  {/* A larger invisible target, so a dot is easy to hit with a finger. */}
-                  <circle cx={cx} cy={cy} r={Math.max(dotR + 6, 12)} fill="transparent" className="timeline-hit" onClick={() => toggle(r.id)} />
-                  <circle
-                    className={`timeline-dot${r.id === selectedId ? ' timeline-dot-selected' : ''}`}
-                    data-testid="timeline-dot"
-                    cx={cx}
-                    cy={cy}
-                    r={dotR}
-                    fill={colorOf(r.report_type)}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={labelOf(r)}
-                    aria-expanded={r.id === selectedId}
-                    onClick={() => toggle(r.id)}
-                    onKeyDown={(e) => onDotKey(e, r.id)}
-                  >
-                    <title>{labelOf(r)}</title>
-                  </circle>
+                <g key={r.id} onPointerDown={(ev) => ev.stopPropagation()}>
+                  {e.bar ? (
+                    <>
+                      <rect x={e.x - 4} y={cy - Math.max(dotR + 6, 12)} width={e.width + 8} height={Math.max(dotR + 6, 12) * 2} fill="transparent" className="timeline-hit" onClick={() => toggle(r.id)} />
+                      <rect
+                        {...common}
+                        className={`timeline-bar${isSel ? ' timeline-dot-selected' : ''}`}
+                        x={e.x}
+                        y={cy - dotR}
+                        width={e.width}
+                        height={dotR * 2}
+                        rx={dotR}
+                      >
+                        <title>{labelOf(r)}</title>
+                      </rect>
+                    </>
+                  ) : (
+                    <>
+                      {/* A larger invisible target, so a dot is easy to hit with a finger. */}
+                      <circle cx={e.x + dotR} cy={cy} r={Math.max(dotR + 6, 12)} fill="transparent" className="timeline-hit" onClick={() => toggle(r.id)} />
+                      <circle {...common} className={`timeline-dot${isSel ? ' timeline-dot-selected' : ''}`} cx={e.x + dotR} cy={cy} r={dotR}>
+                        <title>{labelOf(r)}</title>
+                      </circle>
+                    </>
+                  )}
                 </g>
               );
             })}
@@ -315,6 +357,11 @@ export function WorkTimeline({
                 {selected.report_type ? REPORT_TYPE_LABEL[selected.report_type] : 'Report'}
               </div>
               {selected.technician_name && <div className="stat-label">{selected.technician_name}</div>}
+              {hasDowntimeBar(selected) && (
+                <div className="stat-label">
+                  Down {formatWorkingDays(selected.downtime_working_days)}, from {formatDate(selected.fault_noticed_date)}
+                </div>
+              )}
               <div className="timeline-card-actions">
                 <a className="btn small primary" data-testid="timeline-open" href={`#/reports/${selected.id}`}>
                   Open
@@ -335,6 +382,7 @@ export function WorkTimeline({
               <tr>
                 <th>Date</th>
                 <th>Type</th>
+                <th>Downtime (working days)</th>
                 <th>Lab manager</th>
                 <th>Status</th>
               </tr>
@@ -349,6 +397,7 @@ export function WorkTimeline({
                       {r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}
                     </span>
                   </td>
+                  <td data-testid="downtime-cell">{r.status === 'finalized' ? (r.downtime_working_days ?? '') : ''}</td>
                   <td>{r.technician_name ?? '—'}</td>
                   <td>{STATUS_LABEL[r.status]}</td>
                 </tr>

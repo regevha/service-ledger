@@ -88,7 +88,7 @@ class SearchModelCall(Base):
 class Translation(Base):
     """One English translation of one attachment, awaiting or past review.
     The original attachment is never changed; this row is linked to it and
-    holds both the model's text and the text a person accepted. The English is
+    holds the model's text and the text used after the review step. The English is
     shown on screen only and is not downloadable."""
 
     __tablename__ = "translations"
@@ -110,7 +110,7 @@ class Translation(Base):
     # [{"page": 2, "reason": "..."}]. A person can ask for them to be included.
     ignored_pages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     included_pages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
-    # {"checked": n, "missing": ["Y1033"]}: identifiers (serials, order and part
+    # {"checked": n, "missing": ["Y9004"]}: identifiers (serials, order and part
     # numbers) listed for the document that do not appear verbatim in the text.
     identifier_check: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # Things the model could not read.
@@ -118,6 +118,7 @@ class Translation(Base):
     reader: Mapped[str] = mapped_column(String, nullable=False, default="model")
     model: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Set when a person accepts the translation in the review screen.
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     attachment: Mapped[Attachment] = relationship(back_populates="translations")

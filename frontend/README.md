@@ -188,7 +188,7 @@ identifies a unit, and changing their option text would only churn labels.
 Covered by `instrument-manufacturer.spec.ts`.
 
 **Distributor** is optional free text: the local seller / service company when it
-is not the maker (for example Rhenium or almog diagnostic). A column in the
+is not the maker (for example Omega Distribution or sigma diagnostics). A column in the
 list, a field on the create/edit form (blank or cleared means none), and
 "Distributor: …" at the end of the detail page's header line. Like the
 manufacturer, it is not in the model pickers or Analytics. Covered by
@@ -269,6 +269,23 @@ provides it. Run just the phone tests with `npx playwright test --project=phone`
 The same tests also run in WebKit (an iPhone profile) as the `phone-webkit` project, which is off
 unless `E2E_WEBKIT=1` and needs `npx playwright install --with-deps webkit`. CI runs it
 only on the daily schedule and on "Run workflow".
+
+### Screenshot tests (visual)
+
+`visual.spec.ts` compares screenshots of the trend chart, the review screen's field list and the Reports
+list (tagged `@visual`, in the `visual` Playwright project). The baseline images in
+`tests/e2e/visual.spec.ts-snapshots/` are drawn on the Linux CI runner, and fonts and anti-aliasing differ
+between machines, so these tests fail on a developer's machine even when nothing is wrong. Leave them out
+of local runs:
+
+```bash
+npm run test:e2e -- --project=chromium --project=phone   # everything except the visual tests
+npx playwright test --grep-invert @visual                # the same, by tag
+```
+
+`E2E_VISUAL=0` does not do this: the project is on whenever the baseline folder exists, and the variable is
+only read for `E2E_VISUAL=1` (which the "Update visual baselines" workflow sets to run before any baseline
+exists). To change a baseline, run that workflow from the Actions tab, review the images it commits, and merge.
 
 ### Built page behind the password
 

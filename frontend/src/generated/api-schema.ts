@@ -486,6 +486,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/report-templates/transfer/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export Template Bundle */
+        post: operations["export_template_bundle_report_templates_transfer_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-templates/transfer/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Template Bundle */
+        post: operations["preview_template_bundle_report_templates_transfer_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-templates/transfer/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Template Bundle */
+        post: operations["import_template_bundle_report_templates_transfer_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/report-templates/{template_id}": {
         parameters: {
             query?: never;
@@ -1098,6 +1149,212 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/email-intake/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Email Status */
+        get: operations["email_status_email_intake_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/automatic-polling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change Automatic Polling */
+        put: operations["change_automatic_polling_email_intake_automatic_polling_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Poll Email */
+        post: operations["poll_email_email_intake_poll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/allowed-senders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Allowed Senders */
+        get: operations["list_allowed_senders_email_intake_allowed_senders_get"];
+        put?: never;
+        /** Add Allowed Sender */
+        post: operations["add_allowed_sender_email_intake_allowed_senders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/allowed-senders/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Allowed Sender */
+        delete: operations["remove_allowed_sender_email_intake_allowed_senders__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Allowed Sender */
+        patch: operations["change_allowed_sender_email_intake_allowed_senders__entry_id__patch"];
+        trace?: never;
+    };
+    "/email-intake/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Email Log */
+        get: operations["email_log_email_intake_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/held": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Held Files */
+        get: operations["list_held_files_email_intake_held_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/held/{file_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Held File */
+        get: operations["download_held_file_email_intake_held__file_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/held/{file_id}/pages/{page}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Held Page */
+        get: operations["preview_held_page_email_intake_held__file_id__pages__page__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/held/{file_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Release Held File */
+        post: operations["release_held_file_email_intake_held__file_id__release_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/email-intake/held/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Held File */
+        delete: operations["delete_held_file_email_intake_held__file_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/intake-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report Intake State */
+        get: operations["report_intake_state_reports__report_id__intake_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attachments/{attachment_id}/translate": {
         parameters: {
             query?: never;
@@ -1195,6 +1452,24 @@ export interface paths {
          * @description Drop the translation and go on with the original document as before.
          */
         post: operations["discard_translation_translations__translation_id__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/translation-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Translation Review Setting */
+        get: operations["get_translation_review_setting_admin_translation_review_get"];
+        /** Update Translation Review Setting */
+        put: operations["update_translation_review_setting_admin_translation_review_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1311,6 +1586,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/worker-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Worker Status */
+        get: operations["get_worker_status_admin_worker_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1391,6 +1683,60 @@ export interface components {
             /** Names */
             names: string[];
         };
+        /** AllowedSenderChange */
+        AllowedSenderChange: {
+            /** Label */
+            label?: string | null;
+            /** Send Receipts */
+            send_receipts?: boolean | null;
+        };
+        /** AllowedSenderCreate */
+        AllowedSenderCreate: {
+            /**
+             * Kind
+             * @default address
+             * @constant
+             */
+            kind: "address";
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /**
+             * Send Receipts
+             * @default true
+             */
+            send_receipts: boolean;
+        };
+        /** AllowedSenderOut */
+        AllowedSenderOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "address";
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /** Send Receipts */
+            send_receipts: boolean;
+            /**
+             * Receipts Opted Out
+             * @default false
+             */
+            receipts_opted_out: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * AppConfigOut
          * @description GET /config (§4/§12): the confidence thresholds the frontend used to
@@ -1438,6 +1784,13 @@ export interface components {
              */
             duplicate_report_ids: string[];
         };
+        /** AutomaticPollingChange */
+        AutomaticPollingChange: {
+            /** Enabled */
+            enabled: boolean;
+            /** Interval Minutes */
+            interval_minutes: number;
+        };
         /** Body_upload_attachment_reports__report_id__attachments_post */
         Body_upload_attachment_reports__report_id__attachments_post: {
             /** File */
@@ -1469,6 +1822,10 @@ export interface components {
             technician_name: string | null;
             /** Report Date */
             report_date: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Downtime Working Days */
+            downtime_working_days?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -1476,6 +1833,8 @@ export interface components {
             created_at: string;
             /** Finalized At */
             finalized_at: string | null;
+            /** @default web */
+            source_channel: components["schemas"]["ReportSourceChannel"];
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
@@ -1487,6 +1846,106 @@ export interface components {
             reason: "same_file" | "same_work_order";
             /** Work Order Number */
             work_order_number?: string | null;
+        };
+        /** EmailCheckOut */
+        EmailCheckOut: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Succeeded At */
+            succeeded_at: string | null;
+            /** Error Code */
+            error_code: string | null;
+        };
+        /** EmailIntakeStatusOut */
+        EmailIntakeStatusOut: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Mailbox Setup
+             * @enum {string}
+             */
+            mailbox_setup: "off" | "required" | "configured";
+            /**
+             * Mailbox
+             * @enum {string}
+             */
+            mailbox: "folder" | "imap" | "gmail";
+            /**
+             * Sender
+             * @enum {string}
+             */
+            sender: "folder" | "smtp" | "gmail";
+            /** Intake Address */
+            intake_address: string | null;
+            /** Max Pdfs Per Message */
+            max_pdfs_per_message: number;
+            /** Max Pdf Megabytes */
+            max_pdf_megabytes: number;
+            /** Poll Interval Seconds */
+            poll_interval_seconds: number;
+            /** Automatic Enabled */
+            automatic_enabled: boolean;
+            /**
+             * Automatic Status
+             * @enum {string}
+             */
+            automatic_status: "off" | "never_run" | "healthy" | "failing" | "stale";
+            automatic_check: components["schemas"]["EmailCheckOut"] | null;
+            manual_check: components["schemas"]["EmailCheckOut"] | null;
+            receipt_check: components["schemas"]["EmailCheckOut"] | null;
+            /** Receipt Links Enabled */
+            receipt_links_enabled: boolean;
+        };
+        /** EmailLogPage */
+        EmailLogPage: {
+            /** Items */
+            items: components["schemas"]["EmailLogRow"][];
+            /** Total */
+            total: number;
+        };
+        /** EmailLogRow */
+        EmailLogRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            outcome: components["schemas"]["IntakeMessageOutcome"];
+            /** Reason */
+            reason: string | null;
+            /** File Count */
+            file_count: number;
+            /** Files Loaded */
+            files_loaded: number;
+            /** Files Held */
+            files_held: number;
+            /** Files Refused */
+            files_refused: number;
+            /** Files Skipped */
+            files_skipped: number;
+            /** Sender Address */
+            sender_address: string | null;
+            /** Sender Label */
+            sender_label: string | null;
+            reply_status: components["schemas"]["IntakeReplyStatus"];
+        };
+        /** EmailPollResult */
+        EmailPollResult: {
+            /** Handled */
+            handled: number;
+        };
+        /** ExportRequest */
+        ExportRequest: {
+            /** Ids */
+            ids?: string[] | null;
         };
         /**
          * ExtractionJobKind
@@ -1680,6 +2139,70 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HeldFileOut */
+        HeldFileOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Sender Address */
+            sender_address: string | null;
+            /** Sender Label */
+            sender_label: string | null;
+            /** Original Filename */
+            original_filename: string | null;
+            /** Position */
+            position: number;
+            /** Reason */
+            reason: string;
+            /** Page Count */
+            page_count: number | null;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** HeldReleaseRequest */
+        HeldReleaseRequest: {
+            /**
+             * Preview Key
+             * Format: uuid
+             */
+            preview_key: string;
+        };
+        /** HomeEmailDraftOut */
+        HomeEmailDraftOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            report_type: components["schemas"]["ReportType"] | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "needs_report_type" | "needs_reading";
+        };
+        /** HomeEmailDraftsOut */
+        HomeEmailDraftsOut: {
+            /**
+             * Count
+             * @default 0
+             */
+            count: number;
+            /** Items */
+            items?: components["schemas"]["HomeEmailDraftOut"][];
+        };
         /**
          * HomeFinalizedOut
          * @description Reports finalized (by the day of finalizing, not the visit date) this month and in the month before.
@@ -1710,6 +2233,7 @@ export interface components {
             waiting: components["schemas"]["HomeWaitingOut"];
             finalized: components["schemas"]["HomeFinalizedOut"];
             read_without_edits: components["schemas"]["HomeReadAccuracyOut"];
+            email_drafts?: components["schemas"]["HomeEmailDraftsOut"];
         };
         /**
          * HomeWaitingOut
@@ -1720,6 +2244,113 @@ export interface components {
             count: number;
             /** Oldest Created At */
             oldest_created_at: string | null;
+        };
+        /**
+         * ImportChoices
+         * @description Per item, keyed by natural key. A missing item means reuse.
+         */
+        ImportChoices: {
+            /** Types */
+            types?: {
+                [key: string]: "reuse" | "replace";
+            };
+            /** Manufacturers */
+            manufacturers?: {
+                [key: string]: "reuse" | "replace";
+            };
+            /** Models */
+            models?: {
+                [key: string]: "reuse" | "replace";
+            };
+        };
+        /** ImportItem */
+        ImportItem: {
+            /** Key */
+            key: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "new" | "same" | "different" | "blocked";
+            /** Before */
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            /** Incoming */
+            incoming: {
+                [key: string]: unknown;
+            };
+            /** Used By */
+            used_by?: number[];
+        };
+        /** ImportItems */
+        ImportItems: {
+            /** Types */
+            types?: components["schemas"]["ImportItem"][];
+            /** Manufacturers */
+            manufacturers?: components["schemas"]["ImportItem"][];
+            /** Models */
+            models?: components["schemas"]["ImportItem"][];
+        };
+        /** ImportPreview */
+        ImportPreview: {
+            /** Revision */
+            revision: string;
+            /** Rows */
+            rows: components["schemas"]["ImportRow"][];
+            items: components["schemas"]["ImportItems"];
+        };
+        /** ImportRequest */
+        ImportRequest: {
+            bundle: components["schemas"]["TemplateBundle"];
+            /** Revision */
+            revision: string;
+            /** Selected */
+            selected: number[];
+            choices?: components["schemas"]["ImportChoices"];
+        };
+        /** ImportResult */
+        ImportResult: {
+            /** Created */
+            created: number;
+            /** Updated */
+            updated: number;
+            /**
+             * Types Created
+             * @default 0
+             */
+            types_created: number;
+            /**
+             * Manufacturers Created
+             * @default 0
+             */
+            manufacturers_created: number;
+            /**
+             * Models Created
+             * @default 0
+             */
+            models_created: number;
+            /**
+             * Replaced
+             * @default 0
+             */
+            replaced: number;
+        };
+        /** ImportRow */
+        ImportRow: {
+            /** Index */
+            index: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "update" | "unchanged";
+            /** Before Fields */
+            before_fields?: components["schemas"]["TemplateFieldIn"][] | null;
+            /** Needs */
+            needs?: components["schemas"]["ItemRef"][];
+            /** Blocked By */
+            blocked_by?: components["schemas"]["ItemRef"][];
         };
         /** InstrumentCreate */
         InstrumentCreate: {
@@ -2000,6 +2631,54 @@ export interface components {
             status?: components["schemas"]["InstrumentStatus"] | null;
         };
         /**
+         * IntakeMessageOutcome
+         * @description What happened to one email as a whole. Per-file results are in `IntakeFileOutcome`.
+         * @enum {string}
+         */
+        IntakeMessageOutcome: "processed" | "unknown_sender" | "sender_not_verified" | "rate_limited" | "no_pdf" | "too_large" | "auto_reply_ignored" | "error";
+        /**
+         * IntakeReadState
+         * @description Where reading stopped for a file that made a draft (AC-10 outcome 2, AC-16).
+         * @enum {string}
+         */
+        IntakeReadState: "queued" | "waiting_for_limit" | "needs_person";
+        /**
+         * IntakeReplyStatus
+         * @description The one reply per email (AC-13). `none` means no reply is due (unknown sender, auto-reply).
+         * @enum {string}
+         */
+        IntakeReplyStatus: "none" | "pending" | "sent" | "failed";
+        /** IntakeStateOut */
+        IntakeStateOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            status: components["schemas"]["ReportStatus"];
+            /** Attachment Id */
+            attachment_id: string | null;
+            /** Translation Status */
+            translation_status: string | null;
+            /** Translation Required */
+            translation_required: boolean;
+            /** Latest Jobs */
+            latest_jobs: {
+                [key: string]: components["schemas"]["ExtractionJobOut"] | null;
+            };
+            source: components["schemas"]["ReportSourceOut"] | null;
+        };
+        /** ItemRef */
+        ItemRef: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "type" | "manufacturer" | "model";
+            /** Key */
+            key: string;
+        };
+        /**
          * ItemSchemaColumn
          * @description One column of an object[] field's row shape. A *list* of these, not a
          *     `{name: type}` dict — Postgres's JSONB storage does not preserve object
@@ -2016,6 +2695,13 @@ export interface components {
             /** Name */
             name: string;
             type: components["schemas"]["TemplateFieldType"];
+        };
+        /** MakerDefinition */
+        MakerDefinition: {
+            /** Name */
+            name: string;
+            /** Aliases */
+            aliases?: string[];
         };
         /** ManufacturerCreate */
         ManufacturerCreate: {
@@ -2070,6 +2756,24 @@ export interface components {
             /** Trend Fields */
             trend_fields: components["schemas"]["TrendFieldOut"][];
         };
+        /** ModelDefinition */
+        ModelDefinition: {
+            /** Name */
+            name: string;
+            /** Instrument Type */
+            instrument_type: string;
+            /** Manufacturer */
+            manufacturer?: string | null;
+            /** Service Interval Months */
+            service_interval_months?: number | null;
+        };
+        /** ModelDowntimeMonthOut */
+        ModelDowntimeMonthOut: {
+            /** Month */
+            month: string;
+            /** Working Days */
+            working_days: number;
+        };
         /** ModelFaultCategoryOut */
         ModelFaultCategoryOut: {
             /** Category */
@@ -2108,6 +2812,10 @@ export interface components {
             repairs_with_labor_hours: number;
             /** Total Labor Hours */
             total_labor_hours: number;
+            /** Repairs With Downtime */
+            repairs_with_downtime: number;
+            /** Downtime Months */
+            downtime_months: components["schemas"]["ModelDowntimeMonthOut"][];
             /** Units */
             units: components["schemas"]["ModelUnitReliabilityOut"][];
             /** Fault Categories */
@@ -2496,6 +3204,15 @@ export interface components {
             /** H */
             h: number;
         };
+        /** ReleaseOut */
+        ReleaseOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            read_state: components["schemas"]["IntakeReadState"];
+        };
         /**
          * RepairCountOut
          * @description How many finalized repair reports one instrument has in a date range.
@@ -2585,6 +3302,12 @@ export interface components {
             next_service_due?: string | null;
             /** Report Date */
             report_date?: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Fault Noticed Half */
+            fault_noticed_half?: ("am" | "pm") | null;
+            /** Service End Half */
+            service_end_half?: ("am" | "pm") | null;
         };
         /**
          * ReportListItemOut
@@ -2612,6 +3335,10 @@ export interface components {
             technician_name: string | null;
             /** Report Date */
             report_date: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Downtime Working Days */
+            downtime_working_days?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -2619,6 +3346,8 @@ export interface components {
             created_at: string;
             /** Finalized At */
             finalized_at: string | null;
+            /** @default web */
+            source_channel: components["schemas"]["ReportSourceChannel"];
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
@@ -2635,6 +3364,7 @@ export interface components {
             instrument_id: string | null;
             /** Template Id */
             template_id: string | null;
+            applied_template?: components["schemas"]["ReportTemplateOut"] | null;
             status: components["schemas"]["ReportStatus"];
             /** Extracted Fields */
             extracted_fields: {
@@ -2654,6 +3384,14 @@ export interface components {
             next_service_due: string | null;
             /** Report Date */
             report_date: string | null;
+            /** Fault Noticed Date */
+            fault_noticed_date?: string | null;
+            /** Fault Noticed Half */
+            fault_noticed_half?: ("am" | "pm") | null;
+            /** Service End Half */
+            service_end_half?: ("am" | "pm") | null;
+            /** Downtime Working Days */
+            downtime_working_days?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -2666,6 +3404,7 @@ export interface components {
              * @default []
              */
             attachments: components["schemas"]["AttachmentOut"][];
+            source?: components["schemas"]["ReportSourceOut"] | null;
         };
         /** ReportSearchParseIn */
         ReportSearchParseIn: {
@@ -2709,6 +3448,34 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+        };
+        /**
+         * ReportSourceChannel
+         * @description How a report arrived. Only `email` rows are written today; no row means a web upload.
+         *     `web` is here so recording the uploader later (AC-31) needs no enum migration.
+         * @enum {string}
+         */
+        ReportSourceChannel: "email" | "web";
+        /** ReportSourceOut */
+        ReportSourceOut: {
+            channel: components["schemas"]["ReportSourceChannel"];
+            /** Sender Address */
+            sender_address: string | null;
+            /** Sender Label */
+            sender_label: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Original Filename */
+            original_filename?: string | null;
+            read_state?: components["schemas"]["IntakeReadState"] | null;
+            /**
+             * Needs Report Type
+             * @default false
+             */
+            needs_report_type: boolean;
         };
         /**
          * ReportStatus
@@ -2850,6 +3617,31 @@ export interface components {
             matched: boolean;
         };
         /**
+         * TemplateBundle
+         * @description Version 2 adds the instrument types, makers and models the templates reference. Version 1 files
+         *     read as version 2 with empty lists.
+         */
+        TemplateBundle: {
+            /**
+             * Format
+             * @constant
+             */
+            format: "service-ledger-report-templates";
+            /**
+             * Version
+             * @enum {integer}
+             */
+            version: 1 | 2;
+            /** Instrument Types */
+            instrument_types?: components["schemas"]["TypeDefinition"][];
+            /** Manufacturers */
+            manufacturers?: components["schemas"]["MakerDefinition"][];
+            /** Models */
+            models?: components["schemas"]["ModelDefinition"][];
+            /** Templates */
+            templates: components["schemas"]["TemplateDefinition"][];
+        };
+        /**
          * TemplateCompareOut
          * @description Two templates of one instrument type, their fields lined up. Read-only
          *     advice for a person; nothing is changed by asking.
@@ -2940,6 +3732,16 @@ export interface components {
              * Instrument Type
              * @default flow_cytometer
              */
+            instrument_type: string;
+            report_type: components["schemas"]["ReportType"];
+            /** Model */
+            model?: string | null;
+            /** Fields */
+            fields: components["schemas"]["TemplateFieldIn"][];
+        };
+        /** TemplateDefinition */
+        TemplateDefinition: {
+            /** Instrument Type */
             instrument_type: string;
             report_type: components["schemas"]["ReportType"];
             /** Model */
@@ -3127,10 +3929,15 @@ export interface components {
             /** Accepted At */
             accepted_at: string | null;
         };
+        /** TranslationReviewSetting */
+        TranslationReviewSetting: {
+            /** Show Translation Review */
+            show_translation_review: boolean;
+        };
         /**
          * TranslationStatus
-         * @description Life of one translation record. A person always reviews a translation
-         *     (`pending_review` -> `accepted`); `discarded` means the original is used as
+         * @description Life of one translation record. A translation can be reviewed before acceptance or used automatically.
+         *     `discarded` means the original is used as
          *     it is today; `superseded` is a replaced translation kept as history;
          *     `not_needed` records that the document was checked and is not Hebrew.
          * @enum {string}
@@ -3179,6 +3986,13 @@ export interface components {
             value: number | {
                 [key: string]: number;
             };
+        };
+        /** TypeDefinition */
+        TypeDefinition: {
+            /** Key */
+            key: string;
+            /** Display Name */
+            display_name: string;
         };
         /**
          * UnitComparisonOut
@@ -3239,6 +4053,20 @@ export interface components {
             h: number;
             /** Line */
             line: number;
+        };
+        /** WorkerStatus */
+        WorkerStatus: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "always_on" | "on_demand";
+            /** Always On Uptime Hours */
+            always_on_uptime_hours: number | null;
+            /** Warn After Hours */
+            warn_after_hours: number;
+            /** Warning */
+            warning: boolean;
         };
     };
     responses: never;
@@ -4230,6 +5058,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SampleScanOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_template_bundle_report_templates_transfer_export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateBundle"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_template_bundle_report_templates_transfer_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateBundle"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_template_bundle_report_templates_transfer_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
                 };
             };
             /** @description Validation Error */
@@ -5311,6 +6238,406 @@ export interface operations {
             };
         };
     };
+    email_status_email_intake_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailIntakeStatusOut"];
+                };
+            };
+        };
+    };
+    change_automatic_polling_email_intake_automatic_polling_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutomaticPollingChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailIntakeStatusOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    poll_email_email_intake_poll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailPollResult"];
+                };
+            };
+        };
+    };
+    list_allowed_senders_email_intake_allowed_senders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllowedSenderOut"][];
+                };
+            };
+        };
+    };
+    add_allowed_sender_email_intake_allowed_senders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowedSenderCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllowedSenderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_allowed_sender_email_intake_allowed_senders__entry_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_allowed_sender_email_intake_allowed_senders__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowedSenderChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllowedSenderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    email_log_email_intake_log_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailLogPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_held_files_email_intake_held_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldFileOut"][];
+                };
+            };
+        };
+    };
+    download_held_file_email_intake_held__file_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_held_page_email_intake_held__file_id__pages__page__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+                page: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_held_file_email_intake_held__file_id__release_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["HeldReleaseRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_held_file_email_intake_held__file_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_intake_state_reports__report_id__intake_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeStateOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     translate_attachment_attachments__attachment_id__translate_post: {
         parameters: {
             query?: never;
@@ -5461,6 +6788,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranslationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_translation_review_setting_admin_translation_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationReviewSetting"];
+                };
+            };
+        };
+    };
+    update_translation_review_setting_admin_translation_review_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslationReviewSetting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationReviewSetting"];
                 };
             };
             /** @description Validation Error */
@@ -5694,6 +7074,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_worker_status_admin_worker_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerStatus"];
                 };
             };
         };

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ModelDowntime } from './ModelDowntime';
 import { getModelReliability, type ModelReliability } from '../api';
 
 function days(value: number | null | undefined): string {
@@ -77,6 +78,9 @@ export function ModelReliabilitySection({ modelId }: { modelId: string }) {
         {data.repairs_with_fault_category} of {data.repair_count} repairs have a fault category.
       </p>
 
+      <ModelDowntime data={data} />
+
+      <div className="section-title">Instruments</div>
       <div className="template-table">
         <div className="instrument-row model-rel-row template-row-head">
           <span>Instrument</span>
