@@ -53,7 +53,7 @@ Layout:
 Tray tiles are buttons (`aria-label="Photo 2 of 4, saved"`) and show a state as text plus mark, never colour alone: checking (spinner), ready (no mark), "Saved" (`--good`), "Dropped" (faded, text), "Error" (`--crit`). The current one has a 2 px `--accent` ring.
 
 ### 2.3 Face step, per photo (AC-11, AC-11b, AC-12)
-The same step for camera, library and desktop files. Each photo is shrunk with the `imageUpload.ts` code (2000 px long side, JPEG) and checked. Photo 1 is checked first and shown as soon as it is ready; the others are checked in order in the background. Moving to a photo that is still being checked shows its checking state.
+The same step for camera, library and desktop files. Each photo is shrunk through `prepareUpload([file])` from `imageUpload.ts` (2000 px long side, JPEG; `scaledSize` gives the size) and checked. Photo 1 is checked first and shown as soon as it is ready; the others are checked in order in the background. Moving to a photo that is still being checked shows its checking state.
 
 Status text sits in the stage, centred, `spinner` + text, and is repeated in an `aria-live="polite"` region:
 
@@ -76,7 +76,7 @@ The two-tone line keeps at least 3:1 against any photo; the label text is about 
 
 Summary under the stage (`hint-text`, also announced): S-14 or S-15, then S-16 when the person drew boxes. Automatic face blurs cannot be removed in this version (AC-12).
 
-The stage element has `role="img"` and `aria-label` "Photo 2 of 4 as it will be saved. 2 faces blurred."
+The photo's own `img` or `canvas` element (not the stage wrapper, so the blur boxes and crop handles stay reachable) has `role="img"` and `aria-label` "Photo 2 of 4 as it will be saved. 2 faces blurred."
 
 ### 2.5 Blurring an area (AC-17)
 Tools row: **Blur an area**, **Crop** (toggle buttons, `aria-pressed`, one mode at a time), **Undo** (undoes the last box or crop; disabled when there is nothing to undo).
@@ -115,22 +115,22 @@ Shown in a `banner banner-crit` with `role="alert"` in the panel, above the acti
 
 | Answer | Message | Next step |
 |---|---|---|
-| 409 | S-30 "This report already has 10 photos." | Drop photo; the remaining photos are dropped too, with S-07 |
+| 409 | S-30 "This report already has 10 photos." | Drop photo; the remaining photos are dropped too, with S-44 |
 | 413 | S-33 "This photo is too large (over 5 MB)." | Crop it smaller and Save again, or Drop photo |
 | 415 | S-31 "Only JPEG, PNG and WebP photos can be added." | Drop photo |
 | 422 | S-32 "This photo could not be read." or the existing `image_size` message | Drop photo |
 | 500 | S-34 "The photo could not be checked. Nothing was saved." | **Try again**, or Drop photo |
 | 404 `Report not found` | S-35 then S-36 | **Close** (closes the editor) |
 | 404 `Not found` (switch turned off meanwhile) | S-37 | **Close** |
-| network failure, no answer | S-38 | **Try again** |
+| network failure, no answer | S-38 | **Try again** (first reload the report's photo list; if the photo count went up, the first try landed: count the photo as saved and do not send it again) |
 | caption PATCH failed after a saved photo | S-39 (as `banner-warn`) | The photo counts as saved; the caption can be added from the viewer |
 
 ### 2.11 Closing the editor
 Close, Escape, or the phone's Back button (recommended: push a history entry when the editor opens; drop this and say so in the hand-off if it fights the hash router).
 
 - Nothing unsaved: closes.
-- Photos still ready or checking: a confirm in the `leave-dialog` style (reuse the classes, own buttons): title S-40, text S-41, buttons **Keep editing** (`btn`, focused) and **Close without saving** (`btn danger`). Photos already saved stay on the report.
-- While the editor holds unsaved photos, `useUnsavedChangesGuard(true)` so closing the tab or reloading asks too.
+- Photos still ready or checking: a confirm rendered inside the editor's dialog as `photo-editor-confirm` (looks like `leave-dialog`, own backdrop at z-index 90 so it sits above the editor at 80), `role="alertdialog"`, focus trapped in it: title S-40, text S-41, buttons **Keep editing** (`btn`, focused) and **Close without saving** (`btn danger`). Escape answers Keep editing. Photos already saved stay on the report.
+- While the editor holds unsaved photos, `useUnsavedChangesGuard(true)` so closing the tab or reloading asks too (the browser shows its own fixed wording).
 
 On close, focus returns to **Add photos**. Object URLs are revoked and nothing is kept in storage or IndexedDB (SL-168 spec).
 
@@ -152,7 +152,7 @@ The strip looks the same in every status; only the heading count, **Add photos**
 - A thumbnail that fails to load: the tile shows S-51 in `--text-faint` on `--surface-2`; the tile still opens the viewer, which tries the full photo.
 
 ### 3.2 Removing a photo (AC-05)
-In the viewer only, while unlocked: **Remove photo** (`btn small danger`). It opens an inline confirm in the viewer, a `banner banner-crit` with `role="alertdialog"`: S-60, buttons **Remove photo** (`btn small danger solid`) and **Cancel** (`btn small`, focused first). On success: `showToast` S-61; the viewer shows the next photo (the previous one if it was the last; it closes if none is left), and the strip and counts update. Failure: S-62 in the banner, buttons stay.
+In the viewer only, while unlocked: **Remove photo** (`btn small danger`). It opens an inline confirm in the viewer, a `banner banner-crit` with `role="alertdialog"`: S-60, buttons **Remove photo** (`btn small danger solid`) and **Cancel** (`btn small`, focused first). On success: S-61 in the viewer's polite live region (`photo-viewer-status`, in the top bar; a toast would sit under the viewer); the viewer shows the next photo (the previous one if it was the last; it closes if none is left), and the strip and counts update. Failure: S-62 in the banner, buttons stay.
 
 ### 3.3 Report delete confirm (existing banner, `ReportDetailScreen`)
 "Every delete says exactly what it deletes." With the switch on and `photo_count > 0`, the existing texts become S-63 (finalized) and S-64 (other). With 0 photos or the switch off they stay as today (Open question 4).
@@ -183,7 +183,7 @@ A full-screen dialog in both widths: `role="dialog" aria-modal="true"`, `aria-la
 - Motion: a 150 ms fade between photos; none under `prefers-reduced-motion: reduce`.
 
 ### 4.1 Editing a caption (AC-02a)
-While unlocked, **Edit caption** turns the caption into the same input as 2.7 (label, counter, hint), with **Save caption** (`btn small primary`) and **Cancel** (`btn small`). Arrow keys and swipe do nothing while editing. Saving shows "Saving…"; on success the caption shows the stored (scrubbed) value and `showToast` S-65; failure shows S-66 under the input. An empty caption removes it.
+While unlocked, **Edit caption** turns the caption into the same input as 2.7 (label, counter, hint), with **Save caption** (`btn small primary`) and **Cancel** (`btn small`). Arrow keys and swipe do nothing while editing. Saving shows "Saving…"; on success the caption shows the stored (scrubbed) value and S-65 shows in `photo-viewer-status`; failure shows S-66 under the input. An empty caption removes it.
 
 ## 5. Photo counts (SL-170, AC-10)
 
@@ -212,9 +212,9 @@ On the instrument's report history (`InstrumentDetailScreen`) and the reports li
 
 ## 8. Classes
 
-Reuse: `btn`, `btn small`, `btn primary`, `btn danger`, `btn danger solid`, `banner banner-info|banner-warn|banner-crit`, `hint-text`, `spinner`, `working-panel`, `status-pill`, `field-list-title`, `field-list-count`, `leave-dialog*` (editor close confirm), `sr-only`, `showToast`.
+Reuse: `btn`, `btn small`, `btn primary`, `btn danger`, `btn danger solid`, `banner banner-info|banner-warn|banner-crit`, `hint-text`, `spinner`, `working-panel`, `status-pill`, `field-list-title`, `field-list-count`, `sr-only`, `showToast` (S-08 only, after the editor closes).
 
-New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-strip`, `photo-tile`, `photo-tile-caption`, `photo-tile-missing`, `photo-count-pill`, `photo-editor` (+ `-backdrop`, `-head`, `-stage`, `-panel`, `-tools`, `-tray`, `-tray-tile`, `-actions`), `photo-mark`, `photo-mark-auto`, `photo-mark-drawn`, `photo-crop`, `photo-viewer` (+ `-bar`, `-img`, `-caption`, `-nav`). Local custom properties only for the photo stage and marks (4, 2.4); no new global tokens.
+New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-strip`, `photo-tile`, `photo-tile-caption`, `photo-tile-missing`, `photo-count-pill`, `photo-editor` (+ `-backdrop`, `-head`, `-stage`, `-panel`, `-tools`, `-tray`, `-tray-tile`, `-actions`), `photo-mark`, `photo-mark-auto`, `photo-mark-drawn`, `photo-crop`, `photo-viewer` (+ `-bar`, `-img`, `-caption`, `-nav`, `-status`), `photo-editor-confirm` (+ `-backdrop`, z-index 90). Local custom properties only for the photo stage and marks (4, 2.4); no new global tokens.
 
 ## 9. UI strings
 
@@ -257,7 +257,7 @@ New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-st
 | S-40 | Editor close confirm, title | Close without saving? |
 | S-41 | Editor close confirm, text | 1 photo is not saved yet. / {n} photos are not saved yet. They will not be added to the report. Photos you already saved stay. |
 | S-42 | Editor close confirm, buttons | Keep editing · Close without saving |
-| S-43 | Unsaved guard message | You have photos that are not saved yet. If you leave, they are not added to the report. |
+| S-44 | Editor, 409 on a batch | The other photos were not added. |
 | S-50 | Strip load failed | Photos could not be loaded. |
 | S-51 | Thumbnail missing | Photo not available |
 | S-52 | Server blurred | 1 photo had a face this browser missed. It was blurred when the photo was saved. Open it to check. / {n} photos had … |
@@ -275,9 +275,10 @@ New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-st
 
 `photo(s)` in S-63 and S-64 means "photo" for 1 and "photos" otherwise; never print "(s)".
 
-## Open questions
+## Decisions on the open questions (2026-12-13)
 
-1. **AC-09 vs AC-02.** AC-09 says the review screen shows the strip read-only; AC-02 says photos can be added and removed while a report is in review. In this app the report page *is* the review screen (`ReportDetailScreen` renders `ReviewScreen`). This brief makes the strip follow the fields' lock (editable unless finalized and not in Edit) and shows no strip in the intake flow's review step. product-manager to confirm.
-2. **Cancel during Edit.** Photo changes go to the server one by one (API.md), so Cancel on a finalized report in Edit cannot undo them, while AC-02a says "saving locks both again". This brief saves photo changes at once and says so (S-06). product-manager to confirm, or ask the architect for a deferred save.
-3. **Instrument delete text.** `DeleteInstrumentBanner.tsx` says "…and their scans." It also deletes photos (AC-28), but the file is in no task's `files_touched`. Suggest adding it to SL-170 with "…their scans and photos."
-4. **Delete text with the switch off.** With `REPORT_PHOTOS_ENABLED=false` the report delete still removes stored photos (AC-28), but this brief hides photos everywhere (AC-27a), including the delete text. product-manager to say whether the delete text should still name the photos.
+1. **AC-09 vs AC-02:** assumed by the lead. The strip follows the fields' lock (editable unless finalized and not in Edit); the intake flow's review step shows no strip.
+2. **Cancel during Edit:** decided by the user. Photo changes save at once and S-06 says that Cancel does not undo them; no deferred save is built.
+3. **Instrument delete text:** assumed by the lead. `DeleteInstrumentBanner.tsx` is added to SL-170's `files_touched` and says "…their scans and photos."
+4. **Delete text with the switch off:** assumed by the lead. The delete text names photos only with the switch on and `photo_count > 0`, as section 3.3 says.
+5. **Hand-written frontend types:** `report_photos_enabled` (`AppConfig`) and `photo_count` (`ReportListItem` and the report type) live in `frontend/src/api/types.ts`, which the lead adds to the `files_touched` of SL-168 and SL-170.
