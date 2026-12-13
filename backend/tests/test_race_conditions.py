@@ -11,14 +11,33 @@ happens in production when two requests collide.
 """
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone
 
 import pytest
+from fastapi import HTTPException
 
 from app import models
 from app.db import get_db
 from app.main import app
+from app.routers.attachments import cancel_extraction_job
+from app.routers.reports import delete_report
+from app.services.instruments import delete_instrument
+from app.worker import _recover_orphaned_jobs
 from tests.conftest import TestSessionLocal
+from tests.test_worker import (
+    Background,
+    Gate,
+    act_as,
+    add_earlier_translation,
+    hold_commit,
+    hold_slow_call,
+    process_in_background,
+    queue_job,
+    quiet_beats,
+    wait_for_a_session_blocked_on_job_rows,
+    wait_until,
+)
 
 PDF = ("scan.pdf", b"%PDF-1.4 x", "application/pdf")
 FIELDS = [{"name": "note", "type": "text"}]
@@ -284,3 +303,145 @@ def test_run_forever_recovers_orphans_then_polls_and_sleeps_when_idle(client, mo
         job = db.query(models.ExtractionJob).one()
         assert job.status == models.ExtractionJobStatus.failed
         assert "Worker restarted" in job.error_message
+
+
+# ---------- SL-18: two real sessions racing the worker's fenced writes (SL-17 points 6 and 7) ----------
+
+
+def _cancel_in_own_session(job_id: str):
+    with TestSessionLocal() as db:
+        return cancel_extraction_job(uuid.UUID(job_id), db)
+
+
+@pytest.mark.parametrize("kind", ["classify", "extract"])
+def test_cancel_that_waits_for_a_live_commit_gets_409_and_the_job_stays_succeeded(kind, client, run_worker, monkeypatch):
+    """SL-17 point 6: a cancel that arrives while the worker is committing its result waits on the job
+    row lock, then finds the job succeeded and gets 409. The result is kept."""
+    quiet_beats(monkeypatch)
+    report_id, _att_id, job_id = queue_job(kind, client, run_worker, monkeypatch)
+    act_as(monkeypatch, "worker-a")
+    commit_gate = Gate()
+    worker_thread = process_in_background(commit_gate)
+    wait_until(commit_gate.reached.is_set, "the worker to reach its commit")
+
+    cancel = Background(lambda: _cancel_in_own_session(job_id)).start()
+    wait_for_a_session_blocked_on_job_rows()  # the cancel is queued behind the worker's row lock
+    commit_gate.release.set()
+    worker_thread.finish()
+    cancel.finish()
+
+    assert worker_thread.error is None, worker_thread.error
+    assert isinstance(cancel.error, HTTPException) and cancel.error.status_code == 409, cancel.error
+    assert client.post(f"/extraction-jobs/{job_id}/cancel").status_code == 409
+    with TestSessionLocal() as db:
+        job = db.get(models.ExtractionJob, uuid.UUID(job_id))
+        assert job.status == models.ExtractionJobStatus.succeeded and job.error_message is None
+        report = db.get(models.Report, uuid.UUID(report_id))
+        if kind == "classify":
+            assert report.instrument_id is not None and report.status == models.ReportStatus.classified
+        else:
+            assert report.status == models.ReportStatus.extracted and report.extracted_fields
+
+
+def _translate_held_before_its_commit(client, monkeypatch, *, instrument: bool):
+    """A translate job of worker A, held before its commit: it has taken the job row lock and the report
+    row lock, and an earlier translation it is about to supersede. Returns (report_id, job_id, gate, worker)."""
+    quiet_beats(monkeypatch)
+    report_id, att_id, job_id = queue_job("translate", client, None, monkeypatch)
+    add_earlier_translation(att_id)
+    if instrument:
+        inst = client.post("/instruments", json={"name": "SL18 instrument", "model": "TestModel",
+                                                  "manufacturer": "TestCo", "serial_number": f"SL18-{uuid.uuid4().hex[:8]}"}).json()
+        with TestSessionLocal() as db:
+            db.get(models.Report, uuid.UUID(report_id)).instrument_id = uuid.UUID(inst["id"])
+            db.commit()
+    act_as(monkeypatch, "worker-a")
+    gate = Gate()
+    worker_thread = process_in_background(gate)
+    wait_until(gate.reached.is_set, "the translate worker to reach its commit")
+    return report_id, job_id, gate, worker_thread
+
+
+def _delete_report_in_own_session(report_id: str) -> None:
+    with TestSessionLocal() as db:
+        delete_report(uuid.UUID(report_id), False, db)
+
+
+def _delete_instrument_in_own_session(report_id: str) -> None:
+    with TestSessionLocal() as db:
+        instrument_id = db.get(models.Report, uuid.UUID(report_id)).instrument_id
+        delete_instrument(db, instrument_id)
+
+
+@pytest.mark.parametrize("instrument", [False, True], ids=["report-deletion", "instrument-deletion"])
+def test_deleting_while_a_fenced_translate_write_is_in_flight_waits_and_finishes(instrument, client, monkeypatch):
+    """SL-17 point 7 (order: the worker holds the job row first): the deletion waits on the job row
+    lock, the worker commits, the deletion then sees the job finished and goes ahead. No deadlock error."""
+    report_id, job_id, gate, worker_thread = _translate_held_before_its_commit(client, monkeypatch, instrument=instrument)
+    delete = _delete_instrument_in_own_session if instrument else _delete_report_in_own_session
+    deletion = Background(lambda: delete(report_id)).start()
+    wait_for_a_session_blocked_on_job_rows()
+    gate.release.set()
+    worker_thread.finish()
+    deletion.finish()
+
+    assert worker_thread.error is None, worker_thread.error
+    assert deletion.error is None, deletion.error
+    assert client.get(f"/reports/{report_id}").status_code == 404
+    with TestSessionLocal() as db:
+        assert db.get(models.ExtractionJob, uuid.UUID(job_id)) is None
+
+
+@pytest.mark.parametrize("instrument", [False, True], ids=["report-deletion", "instrument-deletion"])
+def test_deleting_after_recovery_failed_the_job_under_a_stuck_worker_finishes_with_no_late_write(
+    instrument, client, run_worker, monkeypatch
+):
+    """SL-17 point 7 (the job is no longer in flight): recovery failed the translate job while its worker is
+    still in the slow call. Deletion holds the job rows and is held before its commit; the worker, released,
+    writes nothing and does not wait. Then the deletion finishes. No deadlock error."""
+    quiet_beats(monkeypatch)
+    report_id, att_id, job_id = queue_job("translate", client, run_worker, monkeypatch)
+    earlier = add_earlier_translation(att_id)
+    if instrument:
+        inst = client.post("/instruments", json={"name": "SL18 stuck", "model": "TestModel",
+                                                  "manufacturer": "TestCo", "serial_number": f"SL18-{uuid.uuid4().hex[:8]}"}).json()
+        with TestSessionLocal() as db:
+            db.get(models.Report, uuid.UUID(report_id)).instrument_id = uuid.UUID(inst["id"])
+            db.commit()
+    act_as(monkeypatch, "worker-a")
+    slow = Gate()
+    hold_slow_call(monkeypatch, "run_translate", slow)
+    worker_thread = process_in_background()
+    wait_until(slow.reached.is_set, "worker A to reach its slow call")
+
+    with TestSessionLocal() as db:  # recovery, run by worker B, fails the job while A is still in its call
+        db.get(models.ExtractionJob, uuid.UUID(job_id)).heartbeat_at = datetime(2000, 1, 1, tzinfo=timezone.utc)
+        db.commit()
+    act_as(monkeypatch, "worker-b")
+    with TestSessionLocal() as db:
+        assert _recover_orphaned_jobs(db) == 1
+    act_as(monkeypatch, "worker-a")
+
+    delete_commit = Gate()
+
+    def deletion():
+        with TestSessionLocal() as db:
+            hold_commit(db, delete_commit)
+            if instrument:
+                delete_instrument(db, db.get(models.Report, uuid.UUID(report_id)).instrument_id)
+            else:
+                delete_report(uuid.UUID(report_id), False, db)
+
+    deletion_thread = Background(deletion).start()
+    wait_until(delete_commit.reached.is_set, "the deletion to reach its commit")
+    slow.release.set()
+    worker_thread.finish()  # must not wait for the deletion: the job is failed, so nothing is locked for it
+    assert worker_thread.error is None, worker_thread.error
+    assert slow.left.is_set(), "the late call never ran, so the late write was not tested"
+    with TestSessionLocal() as db:
+        assert [(str(t.id), t.status.value) for t in db.query(models.Translation).filter_by(attachment_id=uuid.UUID(att_id))] == [(earlier, "pending_review")]
+        assert db.get(models.ExtractionJob, uuid.UUID(job_id)).status == models.ExtractionJobStatus.failed
+    delete_commit.release.set()
+    deletion_thread.finish()
+    assert deletion_thread.error is None, deletion_thread.error
+    assert client.get(f"/reports/{report_id}").status_code == 404
