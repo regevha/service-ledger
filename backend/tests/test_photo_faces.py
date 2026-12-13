@@ -217,6 +217,14 @@ def test_detector_error_while_running_raises(monkeypatch: pytest.MonkeyPatch) ->
         detect_and_blur(_photo("frontal.jpg"))
 
 
+def test_detector_uses_the_low_score_threshold_and_box_growth() -> None:
+    # AC-12: a likely face is blurred even when the detector is unsure, so the threshold stays at 0.3.
+    assert pf.SCORE_THRESHOLD == pytest.approx(0.3)
+    assert pf.BOX_GROWTH == pytest.approx(0.4)
+    with pf._lock:
+        assert pf._load_detector().getScoreThreshold() == pytest.approx(0.3, abs=1e-6)
+
+
 def test_model_is_loaded_once_and_reused() -> None:
     with pf._lock:
         first = pf._load_detector()
