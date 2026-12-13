@@ -1,0 +1,32 @@
+id: SL-162
+title: 'Browser face detector: package, self-hosted model, photoFaces.ts'
+owner: frontend-dev
+branch: SL-162-photo-faces-browser
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- frontend/package.json
+- frontend/package-lock.json
+- frontend/vite.config.ts
+- frontend/public/face-detector/**
+- frontend/src/photoFaces.ts
+- frontend/src/photoFaces.test.ts
+- docs/tasks/SL-162.yml
+read_first:
+- docs/features/report-photos/PRODUCT.md#us-3-no-faces-are-stored-must-decided
+- docs/features/report-photos/PLAN.md#face-detection-what-sl-161-and-sl-162-decide
+- docs/features/report-photos/PLAN.md#conventions
+- frontend/src/imageUpload.ts
+mode: team
+ui: false
+acceptance:
+- AC-11
+- AC-11a
+- AC-11b
+- AC-12
+# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
+# New package: the user approves it in the PR. Model and WebAssembly served from frontend/public/face-detector/,
+# no CDN; loaded lazily on first use. API: loadFaceDetector() rejects when it cannot run (AC-11a);
+# blurFaces(canvas) -> boxes it blurred, pixels replaced in place. Same model as SL-161 if the measurements
+# allow. Record choice, licence and download size in docs/tasks/SL-162.md.
