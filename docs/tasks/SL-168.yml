@@ -1,0 +1,47 @@
+id: SL-168
+title: 'Add photos: picker, face step, preview, blur boxes, crop, caption, reminder'
+owner: frontend-dev
+branch: SL-168-report-photos-add
+wave: 4
+depends_on:
+- SL-162
+- SL-166
+migration: false
+files_touched:
+- frontend/src/api/reportPhotos.ts
+- frontend/src/api/index.ts
+- frontend/src/photoEdit.ts
+- frontend/src/photoEdit.test.ts
+- frontend/src/components/photos/PhotoAddButton.tsx
+- frontend/src/components/photos/PhotoEditor.tsx
+- frontend/src/components/photos/PhotoEditor.test.tsx
+- frontend/src/App.css
+- frontend/src/styles/15-report-photos.css
+- docs/tasks/SL-168.yml
+read_first:
+- docs/features/report-photos/PRODUCT.md#us-1-add-photos-to-a-report-from-a-phone-must
+- docs/features/report-photos/PRODUCT.md#us-4-hide-labels-and-other-details-must
+- docs/features/report-photos/API.md
+- docs/features/report-photos/DESIGN.md
+- docs/features/report-photos/PLAN.md#conventions
+- frontend/src/imageUpload.ts
+- docs/tasks/SL-162.md
+- docs/tasks/SL-166.md
+mode: team
+ui: true
+acceptance:
+- AC-01
+- AC-03
+- AC-04
+- AC-11
+- AC-11a
+- AC-11b
+- AC-13
+- AC-17
+- AC-18
+- AC-23
+# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
+# Components only; SL-170 wires them into the report page. Input accepts images, several at once. Per photo:
+# shrink (imageUpload), face step, preview with blurred areas marked, draw boxes to blur, crop, caption, drop.
+# Only the saved canvas is uploaded; object URLs revoked, nothing kept in storage or IndexedDB. Detector cannot
+# run: one line, nothing sent. Reminder once per session. Real-app smoke on a phone width and a desktop width.

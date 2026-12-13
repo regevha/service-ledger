@@ -1,0 +1,36 @@
+id: SL-171
+title: Browser tests on phone and desktop
+owner: e2e-tester
+branch: SL-171-report-photos-e2e
+wave: 6
+depends_on:
+- SL-170
+- SL-167
+migration: false
+files_touched:
+- frontend/tests/e2e/report-photos.spec.ts
+- frontend/tests/e2e/photo-fixtures/**
+- docs/tasks/SL-171.yml
+read_first:
+- docs/features/report-photos/PRODUCT.md
+- docs/features/report-photos/API.md
+- backend/tests/fixtures/photo_faces/LICENSES.md
+- docs/tasks/SL-170.md
+mode: team
+ui: true
+acceptance:
+- AC-01
+- AC-02
+- AC-05
+- AC-07
+- AC-08
+- AC-11a
+- AC-13
+- AC-18
+- AC-20
+- AC-27a
+# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
+# Desktop and phone projects. Add several photos, see blurred areas in the preview, caption, save, open full
+# size, remove; the 11th photo refused; finalized report read-only until Edit; detector made to fail shows the
+# one line and sends nothing; download name; switch off hides everything. Fixture images generated or licensed,
+# copied from the SL-161 set with their licences; never anything from frontend/tests/e2e/fixtures/.

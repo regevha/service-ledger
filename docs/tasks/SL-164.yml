@@ -1,0 +1,44 @@
+id: SL-164
+title: 'Photo pipeline service: checks, re-encode, face check, thumbnail, files'
+owner: backend-dev
+branch: SL-164-report-photos-service
+wave: 2
+depends_on:
+- SL-161
+- SL-163
+migration: false
+files_touched:
+- backend/app/services/report_photos.py
+- backend/app/config.py
+- backend/.env.example
+- backend/tests/test_report_photos_service.py
+- docs/tasks/SL-164.yml
+read_first:
+- docs/features/report-photos/API.md#post-reportsreport_idphotos
+- docs/features/report-photos/DATA_MODEL.md
+- docs/features/report-photos/PLAN.md#conventions
+- backend/app/services/attachment_storage.py
+- backend/app/services/report_deletion.py
+- backend/app/services/documents.py
+- backend/app/services/image_size.py
+- backend/app/services/privacy.py
+- docs/tasks/SL-161.md
+- docs/tasks/SL-163.md
+mode: team
+ui: false
+acceptance:
+- AC-05
+- AC-14
+- AC-19
+- AC-20
+- AC-22
+- AC-23
+- AC-24
+- AC-25
+- AC-28
+# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
+# add_photo(db, report, data) runs the seven steps of API.md in memory and writes nothing before the face check;
+# remove_photo; set_caption (scrub_text, 200); download_name; report_photos_enabled setting (default true) in
+# config.py and .env.example. Count of 10 under SELECT ... FOR UPDATE on the report. Tests: GIF refused,
+# metadata gone (GPS, model, time, thumbnail), face blurred and server_blurred set, files under <report
+# id>/photos/, delete removes both files, report deletion removes the photos folder.

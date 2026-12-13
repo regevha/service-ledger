@@ -1,0 +1,23 @@
+id: SL-165
+title: 'Deploy docs: photo switch and backups'
+owner: devops
+branch: SL-165-report-photos-deploy-docs
+wave: 2
+depends_on: []
+migration: false
+files_touched:
+- deploy/azure/README.md
+- docs/tasks/SL-165.yml
+read_first:
+- docs/features/report-photos/PRODUCT.md#us-7-storage-and-access-must
+- docs/features/report-photos/DATA_MODEL.md#files-on-the-share
+- deploy/azure/backup.sh
+- deploy/azure/restore.sh
+mode: direct
+ui: false
+acceptance:
+- AC-27a
+- AC-29
+# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
+# Docs only; no script changes (backup.sh and restore.sh copy the whole share). Say how to turn photos off with
+# REPORT_PHOTOS_ENABLED=false and that a photo removed in the app stays in older backups until they are deleted.

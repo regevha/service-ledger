@@ -1,0 +1,43 @@
+id: SL-166
+title: Photo endpoints, switch, photo_count, generated API types
+owner: backend-dev
+branch: SL-166-report-photos-api
+wave: 3
+depends_on:
+- SL-164
+migration: false
+files_touched:
+- backend/app/routers/report_photos.py
+- backend/app/routers/__init__.py
+- backend/app/routers/reports.py
+- backend/app/main.py
+- backend/app/schemas/report_photos.py
+- backend/app/schemas/__init__.py
+- backend/app/schemas/reports.py
+- backend/app/schemas/config.py
+- frontend/src/generated/api-schema.ts
+- backend/tests/test_report_photos_api.py
+- docs/tasks/SL-166.yml
+read_first:
+- docs/features/report-photos/API.md
+- docs/features/report-photos/PLAN.md#open-question-for-the-user
+- backend/app/routers/attachments.py#get_attachment_page_image
+- backend/app/routers/reports.py#search_reports
+- backend/app/schemas/config.py
+- docs/tasks/SL-164.md
+mode: team
+ui: false
+acceptance:
+- AC-02
+- AC-04
+- AC-05
+- AC-06
+- AC-10
+- AC-26
+- AC-27
+- AC-27a
+- AC-30
+# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
+# Error order exactly as API.md. Raw body read from the stream with a cap (no UploadFile, no temporary file).
+# Switch off: 404 before reading the body. photo_count by one grouped query per page. Under option 1 of the open
+# question the server does not refuse changes on a finalized report; the 409 rows marked option B are not built.

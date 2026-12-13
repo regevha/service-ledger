@@ -331,3 +331,23 @@ before approving changes to email intake.
 | SL-121 | MIME and PDF checks, folder and Gmail adapters | | in-review |
 | SL-122 | Poller, queues, review and admin APIs, and demo verification | SL-120, SL-121 | in-review |
 | SL-123 | Admin and draft screens | SL-122 | in-review |
+
+## Report photos
+
+The December 13 [product brief](features/report-photos/PRODUCT.md) is the source of the acceptance criteria. The [report photos plan](features/report-photos/PLAN.md) has what exists today, the conventions, the face detection choices, the privacy section and the contract change requests; the contracts are its [API](features/report-photos/API.md) and [data model](features/report-photos/DATA_MODEL.md). Specified, not scheduled: the user keeps it as a brief for now. One product question is open (reuse Edit on finalized reports, or build a move-back action); the table assumes the recommended answer, Edit, and SL-172 is added only if the user picks the move-back action.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-161 | Server face detector: package, model file, `photo_faces.py`, test images | backend-dev | 1 | | AC-12, AC-14, AC-15, AC-16 | todo |
+| SL-162 | Browser face detector: package, self-hosted model, `photoFaces.ts` | frontend-dev | 1 | | AC-11, AC-11a, AC-11b, AC-12 | todo |
+| SL-163 | `report_photos` model and migration | db-engineer | 1 | | AC-28, R-7 | todo |
+| SL-164 | Photo pipeline service: checks, re-encode, face check, thumbnail, files | backend-dev | 2 | SL-161, SL-163 | AC-05, AC-14, AC-19, AC-20, AC-22, AC-23, AC-24, AC-25, AC-28 | todo |
+| SL-165 | Deploy docs: switch and backups | devops | 2 | | AC-27a, AC-29 | todo |
+| SL-166 | Photo endpoints, switch, `photo_count`, generated API types | backend-dev | 3 | SL-164 | AC-02, AC-04, AC-05, AC-06, AC-10, AC-26, AC-27, AC-27a, AC-30 | todo |
+| SL-167 | Demo seed photos (drawn, no people or labels) | db-engineer | 3 | SL-164 | AC-32 | todo |
+| SL-168 | Add photos: picker, face step, preview, blur boxes, crop, caption, reminder | frontend-dev | 4 | SL-162, SL-166 | AC-01, AC-03, AC-04, AC-11, AC-11a, AC-11b, AC-13, AC-17, AC-18, AC-23 | todo |
+| SL-169 | Privacy acceptance suite (faces, metadata, logs, exports) | tester | 4 | SL-166 | AC-06, AC-15, AC-21, AC-30, AC-31 | todo |
+| SL-170 | Photo strip, viewer, finalized lock with Edit, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | todo |
+| SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-11a, AC-13, AC-18, AC-20, AC-27a | todo |
+
+Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-171.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0029`; open PR #480 reserves `0030` to `0033`), and the lead adds its ledger row then.

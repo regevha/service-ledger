@@ -1,0 +1,24 @@
+id: SL-167
+title: Demo seed photos (drawn, no people or labels)
+owner: db-engineer
+branch: SL-167-report-photos-seed
+wave: 3
+depends_on:
+- SL-164
+migration: false
+files_touched:
+- backend/app/seed_demo_photos.py
+- backend/tests/test_seed_demo_photos.py
+- docs/tasks/SL-167.yml
+read_first:
+- docs/features/report-photos/PRODUCT.md#us-8-photos-stay-inside-the-app-must
+- backend/app/seed_demo_reports.py
+- docs/tasks/SL-164.md
+mode: team
+ui: false
+acceptance:
+- AC-32
+# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
+# Draw a few images with Pillow (a tube, a board, an error screen with an invented code), no people and no
+# labels with names or sample ids; add them through report_photos.add_photo to two or three seeded demo reports.
+# Idempotent like the other seeds.
