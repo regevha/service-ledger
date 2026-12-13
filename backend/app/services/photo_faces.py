@@ -180,28 +180,35 @@ def _same_face(a: Box, b: Box) -> bool:
 
 
 def merge_boxes(boxes: list[Box]) -> list[Box]:
-    """Merge detections of the same head (from different passes) into the box covering them all. Faces so
-    close that one lies inside the other's blur box become one area; the blur covers both either way."""
-    merged = list(boxes)
-    changed = True
-    while changed:
-        changed = False
-        out: list[Box] = []
-        for box in merged:
-            for i, kept in enumerate(out):
-                if _same_face(box, kept):
-                    out[i] = Box(
-                        min(box.x0, kept.x0),
-                        min(box.y0, kept.y0),
-                        max(box.x1, kept.x1),
-                        max(box.y1, kept.y1),
-                    )
-                    changed = True
-                    break
-            else:
-                out.append(box)
-        merged = out
-    return merged
+    """Group the detections of one head (from different passes) and return, per head, the box covering its
+    detections. Detections are compared with each other only, never with a merged box: a merged box is
+    larger, and its grown box would swallow the next face, and so on across a crowded photo. Faces so close
+    that a detection of one lies inside the other's blur box become one area; the blur covers both either way.
+    """
+    parent = list(range(len(boxes)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            if _same_face(boxes[i], boxes[j]):
+                parent[root(i)] = root(j)
+    groups: dict[int, list[Box]] = {}
+    for i, box in enumerate(boxes):
+        groups.setdefault(root(i), []).append(box)
+    return [
+        Box(
+            min(b.x0 for b in group),
+            min(b.y0 for b in group),
+            max(b.x1 for b in group),
+            max(b.y1 for b in group),
+        )
+        for group in groups.values()
+    ]
 
 
 def grow_box(box: Box, width: int, height: int) -> tuple[int, int, int, int]:

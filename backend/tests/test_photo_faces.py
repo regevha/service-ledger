@@ -156,6 +156,14 @@ def test_overlapping_detections_merge_into_one_face() -> None:
     ]
 
 
+def test_merging_does_not_spread_from_face_to_face() -> None:
+    # Two detections of one face, and a small face nearby that matches neither detection. Comparing it
+    # with the merged (larger) box would join it, and in a crowded photo join face after face.
+    one_face = [Box(0, 0, 100, 100), Box(50, 0, 150, 100)]
+    nearby = Box(180, 20, 230, 70)
+    assert pf.merge_boxes([*one_face, nearby]) == [Box(0, 0, 150, 100), nearby]
+
+
 def test_four_tiles_overlap_and_cover_the_photo() -> None:
     tiles = pf.tile_origins(2000, 1500)
     assert tiles == [
