@@ -11,6 +11,7 @@ files_touched:
 - backend/app/models/reports.py
 - backend/alembic/versions/*_report_photos.py
 - backend/tests/test_migration_report_photos.py
+- backend/tests/test_migration_email_intake.py
 - docs/features/report-photos/DATA_MODEL.md
 - docs/tasks/SL-163.yml
 read_first:
