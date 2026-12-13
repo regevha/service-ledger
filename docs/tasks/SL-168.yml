@@ -10,6 +10,7 @@ migration: false
 files_touched:
 - frontend/src/api/reportPhotos.ts
 - frontend/src/api/index.ts
+- frontend/src/api/types.ts
 - frontend/src/photoEdit.ts
 - frontend/src/photoEdit.test.ts
 - frontend/src/components/photos/PhotoAddButton.tsx
