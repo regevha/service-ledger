@@ -75,19 +75,20 @@ Rebuilt by the audit of 2026-11-14; head re-checked 2026-12-12 on `main` @ 5b6c4
 | 0015 | `0015_indexes` | #279 first, then #291 (same file) | SL-12 (3.1 indexes) |
 | 0016 | `0016_relative_attachment_paths` | #301 | SL-31 and SL-33 (3.3, relative paths; behaviour differs from SL-33 AC, P-17) |
 | 0017-0029 | `0017_report_intake_settings` to `0029_report_downtime_fields` (two `0018` files, merged by `0028_merge_snapshot_intake`) | feature work outside this plan (email intake, template snapshot, downtime fields) | none of the reserved rows below |
+| 0030 | `0030_job_worker_id` | #482 | SL-16 |
 
 **(b) Reserved for what is still open, next free number onward, in plan order**
 
 | No. | Revision id (proposed) | Task | Wave |
 |---|---|---|---|
-| 0030 | `0030_job_worker_id` | SL-16 | B (next migration) |
-| 0031 | `0031_users` | SL-38 | C |
-| 0032 | `0032_audit_events` (pending CCR-03) | SL-44 | C |
-| 0033 | `0033_sign_in_failures` (pending CCR-05) | SL-49 | C |
+| 0031 | `0031_report_photos` | SL-163 (report photos) | report photos wave 1 (next migration) |
+| 0032 | `0032_users` | SL-38 | C |
+| 0033 | `0033_audit_events` (pending CCR-03) | SL-44 | C |
+| 0034 | `0034_sign_in_failures` (pending CCR-05) | SL-49 | C |
 
 The task rows of SL-38, SL-44 and SL-49 below still name their old numbers (0018 to 0020); this ledger wins.
 
-**Glossary (SL-66):** its migration was written as `0017_glossary_terms` on PR #305 and is not on main. It takes the next free number when it merges (0031 if SL-16 merges first); every later row then moves up by one, as said below. The email-intake migrations (`0018_email_intake` to `0027_gmail_receipt_thread`) are merged (table (a)).
+**Glossary (SL-66):** its migration was written as `0017_glossary_terms` on PR #305 and is not on main. It takes the next free number when it merges; every later row then moves up by one, as said below. The email-intake migrations (`0018_email_intake` to `0027_gmail_receipt_thread`) are merged (table (a)).
 
 Not reserved: SL-19 (its job is done by 0014; see What is really left, item 5). 3.2 retention, 3.6 pagination/aggregates and 3.7 page_count need no migration. If one turns out to, it takes the next free number at that time, and every later row moves up by one.
 
@@ -338,9 +339,9 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 
 | ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
-| SL-161 | Server face detector: package, model file, `photo_faces.py`, test images | backend-dev | 1 | | AC-12, AC-14, AC-15, AC-16 | todo |
-| SL-162 | Browser face detector: package, self-hosted model, `photoFaces.ts` | frontend-dev | 1 | | AC-11, AC-11a, AC-11b, AC-12 | todo |
-| SL-163 | `report_photos` model and migration | db-engineer | 1 | | AC-28, R-7 | todo |
+| SL-161 | Server face detector: package, model file, `photo_faces.py`, test images | backend-dev | 1 | | AC-12, AC-14, AC-15, AC-16 | in-review |
+| SL-162 | Browser face detector: package, self-hosted model, `photoFaces.ts` | frontend-dev | 1 | | AC-11, AC-11a, AC-11b, AC-12 | in-review |
+| SL-163 | `report_photos` model and migration | db-engineer | 1 | | AC-28, R-7 | in-review |
 | SL-164 | Photo pipeline service: checks, re-encode, face check, thumbnail, files | backend-dev | 2 | SL-161, SL-163 | AC-05, AC-14, AC-19, AC-20, AC-22, AC-23, AC-24, AC-25, AC-28 | todo |
 | SL-165 | Deploy docs: switch and backups | devops | 2 | | AC-27a, AC-29 | todo |
 | SL-166 | Photo endpoints, switch, `photo_count`, generated API types | backend-dev | 3 | SL-164 | AC-02, AC-04, AC-05, AC-06, AC-10, AC-26, AC-27, AC-27a, AC-30 | todo |
@@ -350,4 +351,4 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-170 | Photo strip, viewer, finalized lock with Edit, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | todo |
 | SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-11a, AC-13, AC-18, AC-20, AC-27a | todo |
 
-Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-171.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0030`; the ledger reserves `0031` to `0033`), and the lead adds its ledger row then.
+Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-171.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0030`; the ledger reserves `0031` to `0033`), and the lead adds its ledger row then. It took `0031_report_photos`; the reserved rows moved up by one.
