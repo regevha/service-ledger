@@ -67,6 +67,8 @@ class ExtractionJob(Base):
     # in progress. A job whose beat has gone stale (or never started) belongs to
     # a dead worker; only then may another worker fail it (job_queue.py).
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set by the worker that claimed the job; NULL for jobs claimed before migration 0030.
+    worker_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     attachment: Mapped[Attachment] = relationship(back_populates="extraction_jobs")
 

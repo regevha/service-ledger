@@ -201,6 +201,9 @@ class Settings(BaseSettings):
     # enough not to hammer Postgres with an empty SELECT in the common case
     # (nothing pending) at single-user scale.
     worker_poll_interval_seconds: float = 0.5
+    # The name this worker writes on the jobs it claims; only the named worker can beat or finish them.
+    # Default empty: hostname-pid. If set, it must differ for every worker process.
+    worker_id: str = ""
     # A worker marks the job it is running as alive this often; a job in progress
     # with no beat for worker_stale_after_seconds is treated as orphaned.
     worker_heartbeat_interval_seconds: float = 15.0
