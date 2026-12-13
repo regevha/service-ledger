@@ -112,6 +112,10 @@ else
     az containerapp job update -g "$RG" -n "$job" --image "$IMAGE" -o none
   done
 fi
+# The email poller (setup-email-intake.sh) runs the API's code, so it moves with it. Environments without email intake have no such job.
+if az containerapp job show -g "$RG" -n "job-email-$NAME" -o none 2>/dev/null; then
+  az containerapp job update -g "$RG" -n "job-email-$NAME" --image "$IMAGE" -o none
+fi
 # Keep the manual seed job (created by deploy.sh) on the current image, so that starting it by hand later seeds
 # with today's lists. It is only updated here, never started. Older environments have no such job.
 if az containerapp job show -g "$RG" -n "job-seed-$NAME" -o none 2>/dev/null; then

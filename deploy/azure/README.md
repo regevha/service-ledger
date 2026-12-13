@@ -13,6 +13,7 @@ Run every script from the repository root, after `az login`. Each takes the envi
 | `backup.sh`, `restore.sh` | Yes, including restore's stop and start of the apps. The database was restored from a backup again on 2026-12-01. |
 | `pause.sh`, `resume.sh` | Yes, for the apps and the database. |
 | `set-secrets.sh` | Not confirmed. |
+| `setup-email-intake.sh` | No. Checked only against a stand-in for the Azure CLI (2026-12-13). |
 | `destroy.sh` | Not confirmed. |
 
 Not tried: running `deploy.sh` against an environment that is already complete (it should refuse and change nothing), and `resume.sh` after `destroy.sh` (it should fail with a clear message).
@@ -205,9 +206,29 @@ az containerapp job execution list -g rg-<name> -n job-worker-<name> -o table   
 ## Email intake
 
 The Gmail API deployment uses a dedicated mailbox, an Azure Key Vault secret,
-and a scheduled Container Apps Job. Provision the intake job and its secret
-references separately from `deploy.sh` and maintain its image alongside the
-API image on each release.
+and a scheduled Container Apps Job. `deploy.sh` does not create them;
+`setup-email-intake.sh` does, and `update.sh` keeps the job on the API's image.
+
+### Set it up with one script
+
+```
+cp deploy/azure/email-intake.env.example deploy/azure/email-intake.env   # fill in EMAIL_INTAKE_ADDRESS (git ignores this file)
+./deploy/azure/setup-email-intake.sh sl-test           # apply: vault, identities, poller job, settings; intake on
+./deploy/azure/setup-email-intake.sh sl-test status    # what is set up; changes nothing
+./deploy/azure/setup-email-intake.sh sl-test off       # EMAIL_INTAKE_ENABLED=false on the API and the poller
+```
+
+`apply` does steps 3 to 5 of *Configure the API and polling job* below:
+
+- Key Vault `kv-<name>-<subscription prefix>` (or `KEY_VAULT`), created in RBAC mode if missing, with you as Key Vault Secrets Officer.
+- If `serviceledger-gmail-oauth` is not in the vault yet, it prints the `enroll_gmail_oauth.py` command for this vault and stops. Enroll (below), then run it again.
+- System-assigned identities on `api-<name>` and the poller job `job-email-<name>`, each with Key Vault Secrets User on that one secret, and a Key Vault reference secret `email-gmail-oauth` (no version, so a new enrollment is picked up).
+- The poller job on the API's current image, database, shared password and `/data` mount, schedule `POLLER_CRON` (default every minute, UTC). With the on-demand worker it also gets `WORKER_TRIGGER`, `AZURE_WORKER_JOB_ID` and Contributor on `job-worker-<name>`.
+- The email settings on both. Optional ones you leave empty are removed.
+
+Settings come from `deploy/azure/email-intake.env` (another file with `EMAIL_INTAKE_CONFIG=<path>`) or from environment variables of the same names, which win. Nothing secret goes in that file. Run it again after `set-secrets.sh`: the poller keeps its own copy of the shared password and follows the API's `USE_LIVE_CLAUDE`. You need rights to create role assignments in `rg-<name>`.
+
+Then follow *Verify and roll back*: pause polling in any other environment that uses the mailbox (`setup-email-intake.sh <old-name> off`), press **Check for new mail** in Admin, then turn on automatic polling. The manual steps below stay as the reference for what the script does.
 
 ### Authorize the mailbox for Azure
 
@@ -305,7 +326,7 @@ The `open` prompt in `deploy.sh` is a reminder of this list, not a substitute fo
 
 - Custom domain and TLS certificate of your own.
 - Automatic backups of the file share (use `backup.sh`).
-- Key Vault for the base deployment (its secrets are Container Apps secrets). Only the email intake credential uses Key Vault, set up by hand as described above.
-- Provisioning the email intake job and its Key Vault references (`deploy.sh` does not create them).
+- Key Vault for the base deployment (its secrets are Container Apps secrets). Only the email intake credential uses Key Vault, set up by `setup-email-intake.sh` as described above.
+- Provisioning the email intake job and its Key Vault references in `deploy.sh` itself (run `setup-email-intake.sh` after it).
 - A second API replica or a second worker (the worker owner column, task SL-16, comes first).
 - Who changed what: one shared password, no accounts.
