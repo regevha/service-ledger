@@ -23,7 +23,7 @@ ui: false
 acceptance:
 - AC-28
 # Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
-# Take the next free revision number when the task starts (head on main 0029; PR #480 reserves 0030 to 0033);
+# Take the next free revision number when the task starts (head on main 0030; the ledger reserves 0031 to 0033);
 # the lead adds the ledger row. Relative paths as attachments.file_path. Upgrade, downgrade, upgrade on a fresh
 # database and alembic check. A test shows deleting a report deletes its photo rows (ON DELETE CASCADE). Stores
 # no file name or metadata (R-7).

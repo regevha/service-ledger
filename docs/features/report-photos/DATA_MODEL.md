@@ -42,4 +42,4 @@ None in the table. `Report.photos` relationship: `order_by=(ReportPhoto.created_
 
 ## Migration
 
-One migration, `report_photos` (SL-163): create the table, its FK and index; downgrade drops them. It is not in the migration ledger yet: it takes the next free number when it merges. Today the head on `main` is `0029_report_downtime_fields`, and open PR #480 reserves `0030` to `0033` for SL-16, SL-38, SL-44 and SL-49. The lead adds a ledger row when the task starts, so the number is checked against what has merged by then. No data is changed, so the migration is not destructive.
+One migration, `report_photos` (SL-163): create the table, its FK and index; downgrade drops them. It is not in the migration ledger yet: it takes the next free number when it merges. Today the head on `main` is `0030_job_worker_id` (SL-16), and the ledger reserves `0031` to `0033` for SL-38, SL-44 and SL-49. The lead adds a ledger row when the task starts, so the number is checked against what has merged by then. No data is changed, so the migration is not destructive.
