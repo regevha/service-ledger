@@ -46,9 +46,12 @@ BEGIN, END = "<!-- lead-lock:begin -->", "<!-- lead-lock:end -->"
 
 # Bash commands that publish work and therefore need the lock.
 _I = re.IGNORECASE
+_FLAGS = r"(\s+-\S+(\s+[^-\s]\S*)?)*"  # any options, each with an optional value (-R o/r, --repo=o/r)
 GUARDED = [
     re.compile(r"\bgit\b(\s+-\S+(\s+\S+)?)*\s+(push|send-pack)\b"),
     re.compile(r"\bgh\s+pr\s+(create|merge|ready)\b"),
+    # the same with options such as -R/--repo before or after `pr`
+    re.compile(r"\bgh" + _FLAGS + r"\s+pr" + _FLAGS + r"\s+(create|merge|ready)\b"),
     # gh api with an explicit write method on pulls (also --method=PUT, lower case)
     re.compile(r"\bgh\s+api\b.*\bpulls\b.*(-X|--method)[\s=]*(POST|PUT|PATCH)\b", _I),
     re.compile(r"\bgh\s+api\b.*(-X|--method)[\s=]*(POST|PUT|PATCH)\b.*\bpulls\b", _I),
@@ -57,6 +60,9 @@ GUARDED = [
                r"(?=.*\s(-[fF]\S*|--field\S*|--raw-field\S*|--input\S*))", _I),
     # direct merges and ref updates that publish without a PR
     re.compile(r"\bgh\s+api\b.*\b(merges|git/refs)\b.*(-X|--method)[\s=]*(POST|PUT|PATCH)\b", _I),
+    # repository contents: a PUT or DELETE commits straight to a branch
+    re.compile(r"\bgh\s+api\b.*/contents\b.*(-X|--method)[\s=]*(PUT|DELETE)\b", _I),
+    re.compile(r"\bgh\s+api\b.*(-X|--method)[\s=]*(PUT|DELETE)\b.*/contents\b", _I),
     # GraphQL pull request mutations
     re.compile(r"\bgh\s+api\b.*\b(createPullRequest|mergePullRequest|markPullRequestReadyForReview|mergeBranch|createCommitOnBranch|updateRef|createRef)\b"),
 ]
@@ -658,9 +664,9 @@ def self_test() -> int:
             fails.append(what)
 
     # repo name from the origin URL
-    check(repo_from_url("https://github.com/regevha/shipyard") == "regevha/shipyard", "https url")
-    check(repo_from_url("https://github.com/regevha/shipyard.git") == "regevha/shipyard", ".git url")
-    check(repo_from_url("git@github.com:regevha/shipyard.git") == "regevha/shipyard", "ssh url")
+    check(repo_from_url("https://github.com/example-owner/example-repo") == "example-owner/example-repo", "https url")
+    check(repo_from_url("https://github.com/example-owner/example-repo.git") == "example-owner/example-repo", ".git url")
+    check(repo_from_url("git@github.com:example-owner/example-repo.git") == "example-owner/example-repo", "ssh url")
     check(repo_from_url("https://example.com/a/b") is None, "non-GitHub url")
     check(repo_from_url("https://evilgithub.com/a/b") is None, "look-alike host")
     check(repo_from_url("https://gitlab.com/github.com/a/b") is None, "github.com in the path")
@@ -695,6 +701,16 @@ def self_test() -> int:
         "gh api repos/o/r/merges -f base=main -f head=x",
         "gh api repos/o/r/git/refs -f ref=refs/heads/x -f sha=abc",
         "gh api repos/o/r/pulls --input pr.json", "gh api repos/o/r/pulls -ftitle=x",
+        # -R / --repo before or after `pr`
+        "gh -R o/r pr merge 5", "gh -R o/r pr create --title x", "gh -R o/r pr ready 5",
+        "gh --repo o/r pr merge 5", "gh --repo=o/r pr merge 5", "gh -Ro/r pr merge 5",
+        "gh pr -R o/r merge 5", "gh pr -R o/r create --title x", "gh pr -R o/r ready 5",
+        "gh pr --repo o/r merge 5", "gh pr --repo=o/r merge 5",
+        # writes to repository contents commit straight to a branch
+        "gh api repos/o/r/contents/f -X PUT", "gh api repos/o/r/contents/f -X DELETE",
+        "gh api repos/o/r/contents/f --method PUT", "gh api repos/o/r/contents/f --method=DELETE",
+        "gh api -X PUT repos/o/r/contents/f", "gh api -X DELETE repos/o/r/contents/f",
+        "gh api --method PUT repos/o/r/contents/f", "gh api --method=DELETE repos/o/r/contents/f",
     ]
     allowed = [
         "git status", "git commit -m 'update push docs'", "git log --oneline", "gh pr view 5",
@@ -702,6 +718,8 @@ def self_test() -> int:
         "python3 scripts/team/lead_lock.py acquire --purpose x",
         "gh api repos/o/r/pulls -X GET -f state=open", "gh api repos/o/r/issues -f title=x",
         "gh api repos/o/r/issues --input x.json",
+        "gh pr view -R o/r 5", "gh -R o/r pr list", "gh api repos/o/r/contents/f",
+        "gh api repos/o/r/contents/f -X GET",
     ]
     for c in blocked:
         check(any(p.search(c) for p in GUARDED), f"should be guarded: {c}")
