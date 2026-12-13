@@ -1,6 +1,6 @@
 # Report photos: product brief
 
-Status: questions answered 2026-12-13 and specified by the architect the same day ([plan](PLAN.md), [API](API.md), [data model](DATA_MODEL.md)). One question reopened: the admin move-back in R-17 was not found in the code ([plan](PLAN.md#open-question-for-the-user)). Not scheduled for building (the user: kept as a brief for now).
+Status: questions answered 2026-12-13 and specified by the architect the same day ([plan](PLAN.md), [API](API.md), [data model](DATA_MODEL.md)). No open product questions: Q5 was settled again after the architect's check (R-17). Not scheduled for building (the user: kept as a brief for now).
 Owner: product-manager. Date: 2026-12-13.
 
 ## Problem and users
@@ -39,11 +39,11 @@ Users:
 As a lab manager, I add photos to a report from my phone's browser.
 
 - AC-01 (must): The report page has "Add photos". On a phone it offers the camera and the photo library (a file input that accepts images; the phone shows both choices). On a computer it opens the file picker. Several photos can be chosen at once.
-- AC-02 (must): Photos can be added and removed while a report is a draft or in review. Once the report is finalized its photos are locked for everyone: the strip is read-only and "Add photos" is hidden (R-17). Adding or removing a photo never changes the report's status, fields or finalized date.
-- AC-02a (must): To change the photos (or the document) of a finalized report, a user asks an admin, who moves that one report back from finalized to not finalized. Photos can then be changed, and the report is finalized again as usual. The user says the admin's move back exists today ("it is already implemented"); the architect finds it and reuses it rather than building a new one (R-17).
+- AC-02 (must): Photos can be added and removed while a report is a draft or in review. Once the report is finalized its photos are locked like its fields: the strip is read-only and "Add photos" is hidden until someone presses Edit on the report (AC-02a, R-17). Adding or removing a photo never changes the report's status, fields or finalized date.
+- AC-02a (must): A finalized report's photos change through the existing Edit on the report page: Edit unlocks photos together with the fields, so photos can be added, removed and captioned, and saving locks both again. The report stays finalized and keeps its finalized date. Today anyone signed in can press Edit, as with fields; limiting Edit to an admin or editor comes with per-user sign-in, for fields and photos together, not in this feature. No action that moves a report back to not finalized is built (R-17).
 - AC-03 (must): Before anything is uploaded, each photo goes through the face step (US-3) and a preview, where the person can crop, blur more areas (US-4) or drop the photo. Only what the person saves in the preview is uploaded.
 - AC-04 (must): Each photo can have an optional caption of up to 200 characters. The caption is passed through the privacy scrub (`services/privacy.py`) before it is stored, as stored values are today.
-- AC-05 (must): A photo can be removed from the report page while the report is not finalized (AC-02). Removal deletes the stored file and its thumbnail at once (R-6).
+- AC-05 (must): A photo can be removed from the report page while the report is a draft or in review, or while a finalized report is in Edit (AC-02, AC-02a). Removal deletes the stored file and its thumbnail at once (R-6).
 - AC-06 (must): Photos are not report documents. They never start a reading job, never count toward the daily cap of 60 jobs, never appear in the document viewer, field locations or duplicate checks.
 
 ### US-2 See photos on the report (must)
@@ -155,7 +155,7 @@ When the detector is unsure, both options blur (AC-12): a low score still counts
 | R-14 | Anyone who can see a report can see its photos, at every institution, while the app has one shared password. A setting in the environment file turns photos off for a deployment. Limiting photos to one institution waits for per-user sign-in. | decided 2026-12-13 (Q3: "Okay, fine", answering the suggested option 1); setting name and default on are assumed |
 | R-15 | Faces are blurred in the browser before the photo is uploaded, on any device (phone, tablet or desktop computer); the server checks again as a backstop. If detection can't run in the browser, the photo is not uploaded. | decided 2026-12-13 (Q1: "No, it should be blurred before it gets to the server"); the no-upload fallback is assumed |
 | R-16 | Photos are stored on the existing Azure file share, under the report's folder next to its scans, and served only through the app. No new storage service. | decided 2026-12-13 (Q4: "Okay, I agree with you", answering the suggested option 1) |
-| R-17 | Photos are locked once a report is finalized. To change them, an admin moves the report back to not finalized, using the existing admin feature. | decided 2026-12-13 (Q5: "admin is allowed to update"; corrected the same day: "a admin user can move a report from finalized to not finalized ... the admin can let the user update a specific report") |
+| R-17 | Photos are locked once a report is finalized, like its fields. Edit on the report unlocks photos and fields together; the report stays finalized. No move-back action. | decided 2026-12-13 (Q5, settled after the architect found no move-back action in the code: "Reuse Edit") |
 | R-18 | Photos have the same life cycle as their report: kept as long as the report, deleted with it, with no separate expiry. | decided 2026-12-13 (Q6: "The report and the photos ... related to the report should have the same life cycle") |
 
 ## Open questions
@@ -166,7 +166,7 @@ None. Q1 to Q6 were answered by the user on 2026-12-13:
 - Q2, labels and screens with sample or patient data: (1), a reminder before upload and a manual blur tool (R-13).
 - Q3, who sees photos while the app has one shared password: (1), the same people who see the report, with a setting to turn photos off for a deployment (R-14, AC-27a).
 - Q4, where photos are stored: (1), the existing Azure file share next to the scans, served through the app (R-16). Blob Storage can be looked at again once photos get large or many.
-- Q5, after a report is finalized: photos are locked once a report is finalized; an admin moves the report back to not finalized when they need to change (R-17).
+- Q5, after a report is finalized: photos are locked like the fields, and Edit on the report unlocks both; the report stays finalized (R-17).
 - Q6, how long photos are kept: photos have the same life cycle as their report (R-18).
 
 ## Cheap details, assumed (tell me to change any)
@@ -184,4 +184,4 @@ R-2 to R-7; the 200-character caption; the 320 px thumbnail; the wording of the 
 - 2026-12-13: User answered Q5 ("admin is allowed to update, and that's good enough"): after a report is finalized, only an admin can add or remove photos. R-17 and AC-02a added (until roles exist, everyone signed in counts as an admin, assumed); AC-02, AC-05 and R-3 updated.
 - 2026-12-13: User corrected Q5: an admin can already move a report from finalized back to not finalized, and that is how photos (or the document) get changed after finalizing. AC-02, AC-02a, AC-05 and R-17 rewritten; the interim "everyone counts as an admin" rule is removed. The admin feature was not found on the repo's main branch (commit 5b6c473) by a text search; the architect confirms where it is.
 - 2026-12-13: User answered Q6 ("the report and the photos ... should have the same life cycle"): photos are kept as long as their report and deleted with it. R-18 added; the privacy table updated. No open product questions remain. The user said the feature stays a brief for now; nothing is scheduled for building.
-- 2026-12-13: Architect's check of every branch: there is no action that moves a finalized report back to not finalized, and no admin role. What exists is Edit on a finalized report: anyone signed in can change it in place, and it stays finalized. R-17 and AC-02a stay as decided until the user answers the open question in [PLAN.md](PLAN.md#open-question-for-the-user); the plan assumes the recommended answer, reuse Edit.
+- 2026-12-13: Architect's check of every branch: there is no action that moves a finalized report back to not finalized, and no admin role. What exists is Edit on a finalized report: anyone signed in can change it in place, and it stays finalized. The user chose to reuse Edit ("Reuse Edit"): AC-02, AC-02a, AC-05 and R-17 rewritten; no move-back action is built.

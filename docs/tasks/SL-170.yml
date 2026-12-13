@@ -19,7 +19,7 @@ files_touched:
 - docs/tasks/SL-170.yml
 read_first:
 - docs/features/report-photos/PRODUCT.md#us-2-see-photos-on-the-report-must
-- docs/features/report-photos/PLAN.md#open-question-for-the-user
+- docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
 - docs/features/report-photos/DESIGN.md
 - frontend/src/components/ReportDetailScreen.tsx
 - docs/tasks/SL-168.md
@@ -36,6 +36,6 @@ acceptance:
 - AC-27a
 # Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Strip of thumbnails with captions, tap opens full size with next and previous. Draft or in review: Add photos
-# and remove. Finalized: read-only, and Edit unlocks photos together with fields (option 1). Photo count on the
-# instrument's report history and the reports list. report_photos_enabled false: no button, strip or count.
-# Real-app smoke on phone and desktop widths.
+# and remove. Finalized: read-only, and Edit unlocks photos together with fields (user decision 2026-12-13).
+# Photo count on the instrument's report history and the reports list. report_photos_enabled false: no button,
+# strip or count. Real-app smoke on phone and desktop widths.

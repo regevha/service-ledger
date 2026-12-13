@@ -2,7 +2,7 @@
 
 The [product brief](PRODUCT.md) defines acceptance (`AC-nn`, `R-n`). The contracts are the [API](API.md) and the [data model](DATA_MODEL.md). The design brief (`DESIGN.md`, `ux-reviewer`) is still to be written, before the UI tasks (SL-168, SL-170) start. The task table is the "Report photos" section of [`docs/PLAN.md`](../../PLAN.md#report-photos); this file holds what that table needs and what does not fit in it.
 
-Status 2026-12-13: specified, not scheduled. The user keeps the feature as a brief for now; nothing is built until the user says so. One product question is open (below).
+Status 2026-12-13: specified, not scheduled. The user keeps the feature as a brief for now; nothing is built until the user says so. No product questions are open; the after-finalize question was settled on 2026-12-13 (below).
 
 ## What exists today and what is missing
 
@@ -19,18 +19,19 @@ Checked on `main` @ `5b6c473` and, for the move-back action, on every branch of 
 | Privacy scrub for text | `services/privacy.scrub_text` | Used for captions (AC-04) |
 | Deleting a report's files | `services/report_deletion.remove_report_files` removes the whole `<report id>/` folder after the commit, for report and instrument deletion | Photos are removed with no change (AC-28) |
 | Backups | `deploy/azure/backup.sh` downloads the whole share; `restore.sh` uploads it back | Photos included with no change; README line only (AC-29) |
-| Roles and an admin | None. One shared password; the Admin screen (`AdminScreen.tsx`) is "Visible to everyone". Per-user Entra sign-in with editor and read-only roles and an admin user screen is planned (`docs/PLAN.md` Wave C, SL-37 to SL-55), not built | See the open question |
-| Moving a finalized report back to not finalized | **Not found on any branch.** `POST /reports/{id}/finalize` only goes forward; nothing sets `status` back from `finalized` or clears `finalized_at` | See the open question |
-| Changing a finalized report | Exists, for everyone: a finalized report opens read-only on its page, **Edit** unlocks the form, saving locks it again (`ReportDetailScreen.tsx`, "A finalized report opens read-only; Edit unlocks it, and saving locks it again"). The status stays `finalized`. The server allows `PATCH /reports/{id}/fields` on a finalized report by design (§6) | Most likely what the brief's "admin's move back" refers to |
+| Roles and an admin | None. One shared password; the Admin screen (`AdminScreen.tsx`) is "Visible to everyone". Per-user Entra sign-in with editor and read-only roles and an admin user screen is planned (`docs/PLAN.md` Wave C, SL-37 to SL-55), not built | Not needed: Edit stays open to everyone signed in until per-user sign-in (below) |
+| Moving a finalized report back to not finalized | **Not found on any branch.** `POST /reports/{id}/finalize` only goes forward; nothing sets `status` back from `finalized` or clears `finalized_at` | Not built (below) |
+| Changing a finalized report | Exists, for everyone: a finalized report opens read-only on its page, **Edit** unlocks the form, saving locks it again (`ReportDetailScreen.tsx`, "A finalized report opens read-only; Edit unlocks it, and saving locks it again"). The status stays `finalized`. The server allows `PATCH /reports/{id}/fields` on a finalized report by design (§6) | Reused: Edit unlocks photos with the fields (AC-02a) |
 
-## Open question for the user
+## Changing photos after a report is finalized (decided)
 
-R-17 and AC-02a say an admin moves a finalized report back to not finalized, and that this exists. What exists is different: anyone signed in can press **Edit** on a finalized report and change it in place; it stays finalized, and there is no admin role yet.
+The brief first said an admin moves a finalized report back to not finalized, and that this exists. The check above found no such action on any branch, only Edit, which anyone signed in can use and which keeps the report finalized. On 2026-12-13 the user chose to reuse Edit (R-17, AC-02a):
 
-1. **Reuse Edit (recommended, and assumed by this plan).** The photo strip of a finalized report is read-only, like its fields; pressing Edit lets photos be added and removed together with the fields, and saving locks both again. Anyone signed in can do it today, exactly as with fields. When per-user sign-in lands, Edit on a finalized report (fields and photos together) becomes an admin or editor action in that work, not in this feature. No extra task; the server does not refuse photo changes on a finalized report, as it does not refuse field changes.
-2. **Build a "Move back to review" action now.** A new `POST /reports/{id}/reopen` sets a finalized report back to `in_review` and clears `finalized_at`; the server then refuses photo changes on a finalized report (the `409` rows marked "option B" in [API.md](API.md)). Until roles exist, anyone signed in could press it, so it protects nothing more than option 1 today. It also takes the report out of every finalized-only count (Analytics, search) until it is finalized again. Adds task SL-172 (backend and UI) and changes R-17 and AC-02a.
-
-Recommendation: option 1. It is the existing feature the user asked to reuse, it costs nothing extra, and the admin-only part comes from per-user sign-in either way.
+- the photo strip of a finalized report is read-only, like its fields; Edit unlocks photos and fields together, and saving locks both again;
+- the report stays `finalized` and keeps `finalized_at`; finalized-only counts (Analytics, search) are not affected;
+- the server does not refuse photo changes on a finalized report, as it does not refuse `PATCH /reports/{id}/fields`; the lock is in the UI, as for fields today;
+- limiting Edit to an admin or editor belongs to per-user sign-in (Wave C in `docs/PLAN.md`), for fields and photos together;
+- no move-back action and no extra task.
 
 ## Conventions
 

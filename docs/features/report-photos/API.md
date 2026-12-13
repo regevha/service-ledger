@@ -34,13 +34,14 @@ The browser has already shrunk the photo, blurred faces and the person's boxes, 
 
 `201` → `ReportPhotoOut`.
 
+A finalized report is not refused: its photos are locked in the UI and unlocked by Edit, as its fields are ([PLAN.md](PLAN.md#changing-photos-after-a-report-is-finalized-decided)).
+
 Errors, checked in this order:
 
 | Code | When | Detail |
 |---|---|---|
 | 404 | switch off | `Not found` |
 | 404 | report not found | `Report not found` |
-| 409 | the report is finalized, **only under option B** of the open question in [PLAN.md](PLAN.md#open-question-for-the-user) | `This report is finalized. An admin can move it back to review to change its photos.` |
 | 409 | the report already has 10 photos (R-5, AC-24); counted under a row lock on the report so two uploads cannot both pass | `This report already has 10 photos.` |
 | 413 | body over `max_image_upload_bytes` | `This photo is too large (over 5 MB).` |
 | 415 | not JPEG, PNG or WebP by its bytes | `Only JPEG, PNG and WebP photos can be added.` |
@@ -50,12 +51,12 @@ Errors, checked in this order:
 ### `PATCH /reports/{report_id}/photos/{photo_id}`
 Body `{"caption": string | null}`. The caption is trimmed, passed through `services/privacy.scrub_text` (AC-04) and stored; empty means none.
 
-`200` → `ReportPhotoOut`. Errors in order: `404` switch off; `404` report or photo not found (a photo of another report is "not found"); `409` finalized (option B only); `422` caption over 200 characters after trimming.
+`200` → `ReportPhotoOut`. Errors in order: `404` switch off; `404` report or photo not found (a photo of another report is "not found"); `422` caption over 200 characters after trimming.
 
 ### `DELETE /reports/{report_id}/photos/{photo_id}`
 Deletes the row, commits, then removes the photo and thumbnail files at once (R-6, AC-05). A file that cannot be removed is logged by photo id and left behind, as `services/report_deletion.remove_report_files` does for scans.
 
-`204`. Errors in order: `404` switch off; `404` report or photo not found; `409` finalized (option B only).
+`204`. Errors in order: `404` switch off; `404` report or photo not found.
 
 ### `GET /report-photos/{photo_id}/file`
 The stored photo, `image/jpeg`. `?download=true` sends `Content-Disposition: attachment` with the name `<serial>-<report date>-photo-<n>.jpg`, where `n` is the photo's place in the report's order (AC-20); a report with no instrument or no date uses `report-<first 8 of report id>` and the upload date. Otherwise `inline`.
