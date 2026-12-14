@@ -116,6 +116,9 @@ class ReportOut(BaseModel):
     # existing Report.attachments relationship.
     attachments: list[AttachmentOut] = []
     source: ReportSourceOut | None = None
+    # How many photos the report has (docs/features/report-photos, AC-10); 0 when none. Set by the routers in
+    # app/routers/reports.py, which count them; the ORM row has no such attribute.
+    photo_count: int = 0
 
 
 class SnippetPiece(BaseModel):
@@ -149,6 +152,9 @@ class ReportListItemOut(BaseModel):
     created_at: datetime
     finalized_at: datetime | None
     source_channel: ReportSourceChannel = ReportSourceChannel.web
+    # How many photos the report has (AC-10), 0 when none: one grouped count per page of reports
+    # (app/routers/reports.py), never one query per row.
+    photo_count: int = 0
     # Only when the list was searched (`q`): a short excerpt around the first
     # match, and the label of the field it came from.
     snippet: list[SnippetPiece] | None = None
