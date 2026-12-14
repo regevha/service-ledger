@@ -792,8 +792,10 @@ export interface paths {
         /**
          * Update Report Fields
          * @description §9/§6: apply corrections directly to the report's fields — overwrites
-         *     in place, no audit log in MVP (§10). Allowed even on a finalized report
-         *     (§6: "editing a finalized report ... overwrites its fields in place").
+         *     in place, no audit log in MVP (§10). Refused on a finalized report: the
+         *     user decided on 2026-12-14 (issue #504) that a finalized report is locked
+         *     on the server, and Edit reopens it first (POST /reports/{id}/reopen). The
+         *     check comes right after the 404, before anything is validated or changed.
          */
         patch: operations["update_report_fields_reports__report_id__fields_patch"];
         trace?: never;
@@ -815,6 +817,36 @@ export interface paths {
          *     report that already is finalized returns it unchanged.
          */
         post: operations["finalize_report_reports__report_id__finalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Report
+         * @description Move a finalized report back to in_review so it can be changed again.
+         *
+         *     The user decided on 2026-12-14 (issue #504) that a finalized report is
+         *     locked on the server: PATCH /reports/{id}/fields, the template, classify
+         *     and extract refuse it (the report-photos endpoints will too, per
+         *     docs/features/report-photos/API.md). The Edit button reopens it
+         *     first. Reopening clears finalized_at, so the report drops out of the
+         *     finalized service history until it is finalized again, and finalizing it
+         *     again records a new time. Reopening a report that is already in_review
+         *     (a retry after the reply was lost, a double click) returns it unchanged;
+         *     any other status is a 409, since only a finalized report is locked.
+         */
+        post: operations["reopen_report_reports__report_id__reopen_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5651,6 +5683,37 @@ export interface operations {
         };
     };
     finalize_report_reports__report_id__finalize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reopen_report_reports__report_id__reopen_post: {
         parameters: {
             query?: never;
             header?: never;

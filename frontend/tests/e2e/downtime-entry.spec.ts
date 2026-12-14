@@ -2,7 +2,7 @@ import { test, expect } from './coverage';
 import { createNumericModel } from './numeric-fixture';
 import { seedReport } from './helpers/api';
 import { openReviewFromList, openReportFromList } from './helpers/ui';
-import { startEditing } from './edit-helper';
+import { saveAndFinalize, startEditing } from './edit-helper';
 
 // Downtime entry on repair reports (SL-138): the fault date with its morning/afternoon, the half of the
 // service day the service ended in, and the working days the server works out from them.
@@ -75,9 +75,9 @@ test('the fault date can be added and corrected on a finalized repair', async ({
   await page.click('button:has-text("Save corrections")');
   await expect(result(page)).toHaveText('Downtime: 2 working days');
 
-  await startEditing(page);
+  // Saving keeps the reopened report in review, so the next correction needs no second Edit.
   await page.getByLabel('Service ended').selectOption('am');
-  await page.click('button:has-text("Save corrections")');
+  await saveAndFinalize(page);
   await expect(result(page)).toHaveText('Downtime: 1.5 working days');
 });
 

@@ -76,7 +76,7 @@ test.describe('reports search screen', () => {
     await expect(page.getByTestId('report-row').filter({ hasText: otherMarker })).toBeVisible();
   });
 
-  test('opens a report, hides finalize once already finalized, and back-navigates', async ({ page, request }) => {
+  test('opens a report, hides finalize while finalized, offers it again once Edit reopens it, and back-navigates', async ({ page, request }) => {
     const marker = `E2E-Detail-${Date.now()}`;
     await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
 
@@ -87,13 +87,15 @@ test.describe('reports search screen', () => {
 
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
     await expect(page.locator('.report-heading-meta')).toContainText('Finalized');
-    // A finalized report opens read-only: Edit unlocks it, and only then is there anything to save.
+    // A finalized report opens read-only, with nothing to save or finalize: finalize_report (backend §9) 409s
+    // outside extracted/in_review, so the button is withheld rather than surfacing that error after the click.
     await expect(page.locator('button:has-text("Save corrections")')).toHaveCount(0);
-    await startEditing(page);
-    await expect(page.locator('button:has-text("Save corrections")')).toBeVisible();
-    // finalize_report (backend §9) 409s outside extracted/in_review — the
-    // button is withheld rather than surfacing that error after the click.
     await expect(page.locator('button:has-text("Save & finalize report")')).toHaveCount(0);
+    // Edit reopens it (issue #504): back in review, with the normal actions.
+    await startEditing(page);
+    await expect(page.locator('.report-heading-meta')).toContainText('In review');
+    await expect(page.locator('button:has-text("Save corrections")')).toBeVisible();
+    await expect(page.locator('button:has-text("Save & finalize report")')).toBeVisible();
 
     await page.click('.back-link');
     await expect(page.locator('.report-table')).toBeVisible();

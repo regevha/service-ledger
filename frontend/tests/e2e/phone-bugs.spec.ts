@@ -6,7 +6,7 @@ import { TIMEOUT } from './timeouts';
 import { seedReport } from './helpers/api';
 
 // Phone review 2 (2026-10-26): the Fields | Scan switch in dark mode, the toast, the instrument's report
-// history rows, Cancel while editing a finalized report, and how a read-only report looks.
+// history rows, Edit reopening a finalized report (issue #504), and how a read-only report looks.
 
 const PHONE = { width: 412, height: 915 };
 const LONG_NAME = 'Demo - FACSAria III preventive maintenance with a rather long title (WO-91000003)';
@@ -78,20 +78,26 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     expect(tech!.y).toBeGreaterThan(date!.y); // under the date
   });
 
-  test('Cancel while editing a finalized report throws the changes away', async ({ page, request }) => {
+  test('Edit on a finalized report: Cancel in the confirm keeps it locked, Reopen puts it in review', async ({ page, request }) => {
     const { reportId } = await seed(request);
-    let patches = 0;
-    page.on('request', (r) => r.method() === 'PATCH' && r.url().includes('/fields') && patches++);
+    const sent: string[] = [];
+    page.on('request', (r) => ['PATCH', 'POST'].includes(r.method()) && r.url().includes(`/reports/${reportId}/`) && sent.push(r.url()));
     await page.goto(`/#/reports/${reportId}`);
     const lot = page.locator('.field', { hasText: 'Cst beads lot' }).locator('input, textarea').first();
     await expect(lot).toHaveValue('LOT-ORIG', { timeout: TIMEOUT.ui });
-    await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+    await page.click('.review-actions button:has-text("Edit")');
+    await page.locator('#edit-confirm').getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('#edit-confirm')).toHaveCount(0);
+    await expect(lot).toBeDisabled();
+    expect(sent).toEqual([]);
+
     await startEditing(page);
-    await lot.fill('LOT-CHANGED');
-    await page.click('.review-actions button:has-text("Cancel")');
-    await expect(page.locator('.review-actions button:has-text("Edit")')).toBeVisible();
-    await expect(lot).toHaveValue('LOT-ORIG');
-    expect(patches).toBe(0);
+    expect(sent).toEqual([expect.stringContaining('/reopen')]);
+    await expect(page.locator('.report-heading-meta')).toContainText('In review');
+    // No separate editing state any more: the bar has the normal actions and no Cancel.
+    await expect(page.locator('.review-actions button:has-text("Cancel")')).toHaveCount(0);
+    await expect(page.locator('.review-actions button:has-text("Save & finalize report")')).toBeVisible();
+    await expect(lot).toBeEditable();
   });
 
   test('a finalized report reads as text: no calendar button and no extraction notes, until Edit', async ({ page, request }) => {

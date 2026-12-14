@@ -55,7 +55,6 @@ export function ReviewScreen({
   scanAttachmentId,
   readOnly = false,
   onEdit,
-  onCancelEdit,
   linksInMenu = false,
   extractionSeconds,
   busy = null,
@@ -112,18 +111,17 @@ export function ReviewScreen({
   scanInlineUrl?: string;
   // The scan's attachment id, for the phone's Fields | Scan switch (page images).
   scanAttachmentId?: string;
-  // A finalized report opens read-only: its fields can't be typed into until Edit is pressed.
+  // A finalized report opens read-only: its fields can't be typed into until Edit is pressed and the
+  // confirm's Reopen moves it back to in review (onEdit).
   readOnly?: boolean;
   onEdit?: () => void;
-  // Shown while a finalized report is being edited: throws the changes away.
-  onCancelEdit?: () => void;
   // On a phone the report screen's "⋯" menu carries these two links instead.
   linksInMenu?: boolean;
   // How long reading the document into these fields took, in seconds. Null or undefined: nothing to say.
   extractionSeconds?: number | null;
   // A save or finalize request is in flight. The screen stays where it is (so the scan view, the
   // "checked" marks and the scroll position survive); the buttons just show the progress and wait.
-  busy?: 'save' | 'finalize' | null;
+  busy?: 'save' | 'finalize' | 'reopen' | null;
   // Why the last save or finalize failed. Shown on this screen with a retry; nothing typed is lost.
   saveError?: string | null;
   onRetrySave?: () => void;
@@ -136,7 +134,7 @@ export function ReviewScreen({
   // A low-confidence field stays flagged until the technician explicitly marks it checked.
   // Editing the value does not count: they may have typed over it without looking at the scan.
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
-  // A finalized report is the record; opening it for changes asks first.
+  // A finalized report is the record; reopening it for changes asks first.
   const [confirmingEdit, setConfirmingEdit] = useState(false);
   const markChecked = (name: string) => {
     setChecked((prev) => new Set(prev).add(name));
@@ -376,7 +374,7 @@ export function ReviewScreen({
       </fieldset>
 
       {confirmingEdit && onEdit && readOnly && (
-        <EditConfirm onEdit={() => { setConfirmingEdit(false); onEdit(); }} onClose={() => setConfirmingEdit(false)} />
+        <EditConfirm onReopen={() => { setConfirmingEdit(false); onEdit(); }} onClose={() => setConfirmingEdit(false)} />
       )}
 
       {showFinalizeConfirm && (
@@ -397,7 +395,6 @@ export function ReviewScreen({
         confirmingEdit={confirmingEdit}
         onNext={goToNextFlagged}
         onAskEdit={onEdit ? () => setConfirmingEdit(true) : undefined}
-        onCancelEdit={onCancelEdit}
         onSave={onSave}
         onRequestFinalize={onFinalize ? requestFinalize : undefined}
       />
