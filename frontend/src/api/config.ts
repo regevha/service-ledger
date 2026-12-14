@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { apiFetch } from './http';
 import type { AppConfig } from './types';
+import { photosEnabled } from '../photoStrip';
 
 // ---------- App config ----------
 
@@ -30,7 +31,7 @@ function loadReportPhotosSwitch(): void {
     .then(
       (config) => {
         // Only an explicit false turns photos off: an older backend without the field reads as on.
-        photosSwitch = config.report_photos_enabled !== false;
+        photosSwitch = photosEnabled(config);
         for (const fn of photosSwitchListeners) fn();
       },
       () => {},
