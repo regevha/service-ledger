@@ -22,7 +22,6 @@ acceptance:
 - AC-21
 - AC-30
 - AC-31
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Through the API: every test face blurred in the stored file and thumbnail (compare with the detector on the
 # stored bytes); GPS, camera model and date gone from file, thumbnail and download; captured logs hold no
 # caption or file name; report PDF, CSV export, vendor summary and a stubbed model prompt hold no photo; no

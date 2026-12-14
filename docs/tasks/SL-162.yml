@@ -25,7 +25,6 @@ acceptance:
 - AC-11a
 - AC-11b
 - AC-12
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # New package: the user approves it in the PR. Model and WebAssembly served from frontend/public/face-detector/,
 # no CDN; loaded lazily on first use. API: loadFaceDetector() rejects when it cannot run (AC-11a);
 # blurFaces(canvas) -> boxes it blurred, pixels replaced in place. Same model as SL-161 if the measurements
