@@ -11,6 +11,7 @@ import {
   reopenReport,
   reportPdfUrl,
   updateReportFields,
+  useReportPhotosEnabled,
   type Instrument,
   type Report,
   type ReportDuplicate,
@@ -27,6 +28,8 @@ import { reviewSnapshot } from '../reviewSnapshot';
 import { downtimeOf, downtimePayload, EMPTY_DOWNTIME, sameDowntime, type DowntimeEntry } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
 import { RowMenu } from './RowMenu';
+import { PhotoStrip } from './photos/PhotoStrip';
+import { reportDeleteText } from '../photoStrip';
 import { SearchMatches } from './SearchMatches';
 
 function describeDuplicate(d: ReportDuplicate): string {
@@ -89,6 +92,9 @@ export function ReportDetailScreen({
   // screen itself, so a failure keeps the form and the scan view where they were.
   const [saving, setSaving] = useState<'save' | 'finalize' | 'reopen' | null>(null);
   const [saveError, setSaveError] = useState<{ message: string; retry: 'save' | 'finalize' | 'reopen' } | null>(null);
+  // Report photos (AC-07, AC-27a): the switch, and the count as the strip last saw it (the delete confirm names the photos).
+  const photosEnabled = useReportPhotosEnabled();
+  const [photoCount, setPhotoCount] = useState<{ reportId: string; count: number } | null>(null);
   const isRepair = template?.report_type === 'repair';
   const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
@@ -234,10 +240,11 @@ export function ReportDetailScreen({
       {report && confirmingDelete && (
         <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete">
           <div>
-            {report.status === 'finalized'
-              ? 'This report is finalized. Deleting it permanently removes it and its scan from the service history.'
-              : 'Delete this report and its scan permanently?'}{' '}
-            This cannot be undone.
+            {reportDeleteText(
+              report.status === 'finalized',
+              photoCount?.reportId === report.id ? photoCount.count : report.photo_count,
+              photosEnabled === true,
+            )}
           </div>
           <button className="btn small danger solid" onClick={() => void handleDelete()}>
             Confirm delete
@@ -349,6 +356,17 @@ export function ReportDetailScreen({
               : undefined
           }
           onEdit={() => void handleReopen()}
+          photos={
+            photosEnabled === true ? (
+              <PhotoStrip
+                key={report.id}
+                reportId={report.id}
+                photoCount={report.photo_count}
+                locked={report.status === 'finalized'}
+                onCountChange={(count) => setPhotoCount({ reportId: report.id, count })}
+              />
+            ) : undefined
+          }
         />
         </>
       ) : report ? (

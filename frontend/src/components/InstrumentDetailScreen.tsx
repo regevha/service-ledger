@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { listReports, type Instrument, type ReportListItem } from '../api';
+import { listReports, useReportPhotosEnabled, type Instrument, type ReportListItem } from '../api';
 import { useAsyncEffect } from '../hooks/useAsyncEffect';
 import { MaintenanceBadge } from './MaintenanceBadge';
 import { INSTRUMENT_STATUS_LABEL, REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { InstrumentTrendSection } from './InstrumentTrendChart';
+import { photoCountPill } from '../photoStrip';
 
 /**
  * One instrument's detail page — its header/status, the trend chart
@@ -31,6 +32,7 @@ export function InstrumentDetailScreen({
   // (§1: a fixed instrument list) — no need for a GET /instruments/{id}
   // endpoint just to look one row up.
   const instrument = instruments.find((i) => i.id === instrumentId);
+  const photosEnabled = useReportPhotosEnabled() === true;
 
   const [items, setItems] = useState<ReportListItem[]>([]);
   const { loading, error } = useAsyncEffect(
@@ -132,6 +134,9 @@ export function InstrumentDetailScreen({
                   <span data-label="Report date">{r.report_date ?? '—'}</span>
                   <span data-label="Status">
                     <span className={`status-pill status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+                    {photoCountPill(r.photo_count, photosEnabled) && (
+                      <span className="status-pill photo-count-pill" data-testid="photo-count-pill">{photoCountPill(r.photo_count, photosEnabled)}</span>
+                    )}
                   </span>
                 </button>
               ))}
