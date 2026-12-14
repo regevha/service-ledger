@@ -853,6 +853,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/{report_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Report Photos
+         * @description The report's photos in the order they were added (created_at, then id).
+         */
+        get: operations["list_report_photos_reports__report_id__photos_get"];
+        put?: never;
+        /**
+         * Add Report Photo
+         * @description Add one photo; the body is the image itself. The server checks, cleans, face-checks and re-encodes it in
+         *     memory before anything is written (services/report_photos.add_photo). The caption is set with PATCH afterwards,
+         *     so it never appears in a URL or a request log (AC-30). Errors in the order of API.md.
+         */
+        post: operations["add_report_photo_reports__report_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Report Photo
+         * @description Delete the photo, then its two files at once (R-6, AC-05). Refused on a finalized report.
+         */
+        delete: operations["delete_report_photo_reports__report_id__photos__photo_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Set Report Photo Caption
+         * @description Set or clear the caption: trimmed, at most 200 characters, scrubbed (AC-04). A photo of another report is
+         *     not found. Refused on a finalized report.
+         */
+        patch: operations["set_report_photo_caption_reports__report_id__photos__photo_id__patch"];
+        trace?: never;
+    };
+    "/report-photos/{photo_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Photo File
+         * @description The stored photo. `?download=true` sends it as an attachment named `<serial>-<report date>-photo-<n>.jpg`
+         *     (AC-20); otherwise inline. Private caching only (AC-27).
+         */
+        get: operations["get_report_photo_file_report_photos__photo_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-photos/{photo_id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Photo Thumbnail
+         * @description The 320 px thumbnail (AC-25), with the same headers and errors as the photo.
+         */
+        get: operations["get_report_photo_thumbnail_report_photos__photo_id__thumbnail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/saved-report-filters": {
         parameters: {
             query?: never;
@@ -1787,6 +1879,11 @@ export interface components {
              * @default false
              */
             live_claude: boolean;
+            /**
+             * Report Photos Enabled
+             * @default true
+             */
+            report_photos_enabled: boolean;
         };
         /** AttachmentOut */
         AttachmentOut: {
@@ -1867,6 +1964,11 @@ export interface components {
             finalized_at: string | null;
             /** @default web */
             source_channel: components["schemas"]["ReportSourceChannel"];
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
@@ -3380,6 +3482,11 @@ export interface components {
             finalized_at: string | null;
             /** @default web */
             source_channel: components["schemas"]["ReportSourceChannel"];
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
@@ -3437,6 +3544,55 @@ export interface components {
              */
             attachments: components["schemas"]["AttachmentOut"][];
             source?: components["schemas"]["ReportSourceOut"] | null;
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
+        };
+        /**
+         * ReportPhotoCaptionIn
+         * @description PATCH /reports/{report_id}/photos/{photo_id}. The caption is trimmed and scrubbed by the server; empty or
+         *     null means none. Its length (at most 200 characters after trimming) is checked after the report and photo are
+         *     found, so a missing photo answers 404 first (API.md).
+         */
+        ReportPhotoCaptionIn: {
+            /** Caption */
+            caption: string | null;
+        };
+        /**
+         * ReportPhotoOut
+         * @description One photo on a report. Nothing about where it came from (R-7): no original file name, uploader, device data
+         *     or size of the original. The two URLs are served by the app itself, behind sign-in (AC-26).
+         */
+        ReportPhotoOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /** Caption */
+            caption: string | null;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** File Url */
+            file_url: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+            /** Server Blurred */
+            server_blurred: boolean;
         };
         /** ReportSearchParseIn */
         ReportSearchParseIn: {
@@ -5731,6 +5887,238 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_report_photos_reports__report_id__photos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPhotoOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_report_photo_reports__report_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The photo itself (JPEG, PNG or WebP, judged from the bytes), at most 5 MB. */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPhotoOut"];
+                };
+            };
+            /** @description Photos are switched off (`Not found`), or the report does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The report is finalized, already has 10 photos, or would go over its total of photos. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This photo is too large (over 5 MB). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only JPEG, PNG and WebP photos can be added. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The photo could not be read, or has too many pixels. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The photo could not be checked. Nothing was saved. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_report_photo_reports__report_id__photos__photo_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_report_photo_caption_reports__report_id__photos__photo_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportPhotoCaptionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPhotoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_photo_file_report_photos__photo_id__file_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored photo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_photo_thumbnail_report_photos__photo_id__thumbnail_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The 320 px thumbnail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             /** @description Validation Error */

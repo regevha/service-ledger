@@ -46,6 +46,7 @@ JPEG_QUALITY = 85
 PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp")  # AC-22: judged from the bytes
 _PILLOW_FORMATS = ["JPEG", "PNG", "WEBP"]
 
+FINALIZED_MESSAGE = "This report is finalized. Press Edit to reopen it before changing its photos."
 LIMIT_MESSAGE = f"This report already has {MAX_PHOTOS_PER_REPORT} photos."
 TOO_LARGE_MESSAGE = "This photo is too large (over 5 MB)."
 TYPE_MESSAGE = "Only JPEG, PNG and WebP photos can be added."
@@ -60,6 +61,10 @@ def total_too_large_message(max_total_bytes: int) -> str:
     at least 1, so 10485760 reads "10 MB"."""
     whole_mb = max(1, (max_total_bytes + _MB // 2) // _MB)
     return f"This photo would take the report over {whole_mb} MB of photos."
+
+
+class ReportFinalizedError(ConflictError):
+    """The report is finalized, so its photos cannot change until Edit reopens it (409, issue #504, AC-02)."""
 
 
 class PhotoLimitError(ConflictError):
@@ -193,6 +198,16 @@ def count_photos(db: Session, report_id: uuid.UUID) -> int:
     ) or 0
 
 
+def _check_not_finalized(status: models.ReportStatus | None) -> None:
+    if status == models.ReportStatus.finalized:
+        raise ReportFinalizedError(FINALIZED_MESSAGE)
+
+
+def _current_status(db: Session, report_id: uuid.UUID) -> models.ReportStatus | None:
+    """The status as stored now (a column select, so not the possibly stale one of the loaded report)."""
+    return db.scalar(select(models.Report.status).where(models.Report.id == report_id))
+
+
 def _check_room(db: Session, report_id: uuid.UUID) -> None:
     if count_photos(db, report_id) >= MAX_PHOTOS_PER_REPORT:
         raise PhotoLimitError(LIMIT_MESSAGE)
@@ -213,11 +228,13 @@ def _check_total(db: Session, report_id: uuid.UUID, new_bytes: int) -> None:
         raise PhotoTotalTooLargeError(total_too_large_message(max_total))
 
 
-def _lock_report(db: Session, report_id: uuid.UUID) -> None:
-    """Lock the report's row until the commit, so two uploads cannot both see room for one more photo."""
-    locked = db.scalar(select(models.Report.id).where(models.Report.id == report_id).with_for_update())
-    if locked is None:
+def _lock_report(db: Session, report_id: uuid.UUID) -> models.ReportStatus:
+    """Lock the report's row until the commit, so two uploads cannot both see room for one more photo, and a
+    finalize cannot slip in between the check and the write. Returns the status read under the lock."""
+    status = db.scalar(select(models.Report.status).where(models.Report.id == report_id).with_for_update())
+    if status is None:  # the column is NOT NULL, so None means the report is gone
         raise NotFoundError("Report not found")
+    return status
 
 
 def _remove_files(paths: list[Path], photo_id: uuid.UUID) -> None:
@@ -237,20 +254,23 @@ def _remove_files(paths: list[Path], photo_id: uuid.UUID) -> None:
 def add_photo(db: Session, report: models.Report, data: bytes) -> models.ReportPhoto:
     """Add one photo to `report` and commit (API.md, POST /reports/{report_id}/photos).
 
-    Checks in the order of API.md: PhotoLimitError (409), PhotoTooLargeError (413), PhotoTypeError (415),
+    Checks in the order of API.md: ReportFinalizedError (409), PhotoLimitError (409), PhotoTooLargeError (413), PhotoTypeError (415),
     PhotoUnreadableError (422), PhotoCheckFailedError (500), PhotoTooLargeError for the encoded photo (413), then
     PhotoTotalTooLargeError (409) when the encoded photo would take the report's stored photos over
-    report_photos_max_total_bytes. The count is checked first without a lock (so a full report answers 409 before
-    the photo is processed) and again under a row lock on the report just before the write, followed by the total
-    under the same lock; a refusal there rolls back, which releases the lock, and writes nothing. A report deleted
+    report_photos_max_total_bytes. The status and the count are checked first without a lock (so a finalized or
+    full report answers 409 before the photo is processed) and again under a row lock on the report just before
+    the write, followed by the total under the same lock; so a report finalized while the photo was processed is
+    refused too (issue #504). A refusal there rolls back, which releases the lock, and writes nothing. A report deleted
     in between raises NotFoundError. The two files are removed again when the write or the commit fails."""
+    _check_not_finalized(_current_status(db, report.id))
     _check_room(db, report.id)
     prepared = prepare_photo(data)
-    _lock_report(db, report.id)
+    status = _lock_report(db, report.id)
     try:
+        _check_not_finalized(status)
         _check_room(db, report.id)
         _check_total(db, report.id, len(prepared.jpeg))
-    except (PhotoLimitError, PhotoTotalTooLargeError):
+    except (ReportFinalizedError, PhotoLimitError, PhotoTotalTooLargeError):
         db.rollback()
         raise
 

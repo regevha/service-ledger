@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from sqlalchemy import select
+from sqlalchemy import text as sql_text
 
 from app import models
 from app.config import Settings, get_settings
@@ -26,6 +27,7 @@ from app.services.report_photos import (
     PhotoTotalTooLargeError,
     PhotoTypeError,
     PhotoUnreadableError,
+    ReportFinalizedError,
     add_photo,
     download_name,
     remove_photo,
@@ -368,6 +370,102 @@ def test_the_count_takes_a_row_lock_on_the_report(db_session, storage, report, m
     locks = [i for i, s in enumerate(statements) if "FROM reports" in s and "FOR UPDATE" in s]
     counts = [i for i, s in enumerate(statements) if "count(*)" in s and "report_photos" in s]
     assert locks and counts[-1] > locks[0]
+
+
+# ---------------------------------------------------------------------------------------------------- finalized
+
+FINALIZED = "This report is finalized. Press Edit to reopen it before changing its photos."
+
+
+def _set_status(db, report, status):
+    db.get(models.Report, report.id).status = status
+    db.commit()
+
+
+def test_a_finalized_report_is_refused_before_the_photo_is_processed(db_session, storage, report, monkeypatch):
+    """Issue #504, AC-02: nothing changes a finalized report's photos; the photo itself is never looked at."""
+    _set_status(db_session, report, models.ReportStatus.finalized)
+    monkeypatch.setattr(report_photos, "prepare_photo", lambda data: pytest.fail("the photo was processed"))
+    with pytest.raises(ReportFinalizedError) as refused:
+        add_photo(db_session, report, b"GIF89a not even a photo")
+    assert str(refused.value) == FINALIZED
+    assert stored_files(storage) == [] and photo_rows(db_session) == []
+
+
+def test_finalized_is_refused_before_the_photo_limit(db_session, storage, report):
+    _fill(db_session, report, 10)
+    _set_status(db_session, report, models.ReportStatus.finalized)
+    with pytest.raises(ReportFinalizedError):
+        add_photo(db_session, report, picture())
+
+
+@pytest.mark.parametrize("status", [models.ReportStatus.draft, models.ReportStatus.extracted, models.ReportStatus.in_review])
+def test_a_report_that_is_not_finalized_takes_photos(db_session, storage, report, status):
+    _set_status(db_session, report, status)
+    add_photo(db_session, report, picture())
+    assert len(photo_rows(db_session)) == 1
+    db_session.expire_all()
+    assert db_session.get(models.Report, report.id).status == status  # AC-02: a photo never changes the status
+
+
+def test_a_report_finalized_while_the_photo_was_processed_is_refused(db_session, storage, report, monkeypatch):
+    """The status is read again under the row lock taken before the write: a finalize committed by another request
+    while this photo went through the pipeline refuses it, and nothing is written."""
+    prepare = report_photos.prepare_photo
+
+    def prepare_while_another_request_finalizes(data):
+        prepared = prepare(data)
+        other = TestSessionLocal()
+        try:
+            _set_status(other, report, models.ReportStatus.finalized)
+        finally:
+            other.close()
+        return prepared
+
+    monkeypatch.setattr(report_photos, "prepare_photo", prepare_while_another_request_finalizes)
+    with pytest.raises(ReportFinalizedError, match="Press Edit to reopen it"):
+        add_photo(db_session, report, picture())
+    assert stored_files(storage) == [] and photo_rows(db_session) == []
+    # The refusal rolled back, so the row lock is released: another session can change the report at once.
+    other = TestSessionLocal()
+    try:
+        other.execute(sql_text("SET lock_timeout = '2s'"))
+        _set_status(other, report, models.ReportStatus.in_review)
+    finally:
+        other.close()
+
+
+def test_finalized_is_checked_before_the_limit_under_the_lock(db_session, storage, report, monkeypatch):
+    _fill(db_session, report, 9)
+    prepare = report_photos.prepare_photo
+
+    def prepare_while_another_request_fills_and_finalizes(data):
+        prepared = prepare(data)
+        other = TestSessionLocal()
+        try:
+            _fill(other, report, 1)
+            _set_status(other, report, models.ReportStatus.finalized)
+        finally:
+            other.close()
+        return prepared
+
+    monkeypatch.setattr(report_photos, "prepare_photo", prepare_while_another_request_fills_and_finalizes)
+    with pytest.raises(ReportFinalizedError):
+        add_photo(db_session, report, picture())
+    assert stored_files(storage) == [] and len(photo_rows(db_session)) == 10
+
+
+def test_the_status_is_read_under_the_row_lock(db_session, storage, report, monkeypatch):
+    statements = []
+    real_scalar = db_session.scalar
+
+    def recording_scalar(statement, *args, **kwargs):
+        statements.append(str(statement.compile(dialect=db_session.bind.dialect)))
+        return real_scalar(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "scalar", recording_scalar)
+    add_photo(db_session, report, picture())
+    assert any("reports.status" in s and "FOR UPDATE" in s for s in statements)
 
 
 # ---------------------------------------------------------------------------------------------------- total
