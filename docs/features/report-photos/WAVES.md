@@ -1,19 +1,50 @@
 # Report photos: who built what, wave by wave
 
-This is the lead's record of the helpers that built report photos, waves 1 to 5. It covers what each one built, the tests it added, who reviewed it, what the fix rounds changed, and where the work ended up. Wave 6 (SL-171, browser tests) gets its entry when it merges.
+This is the lead's record of every agent that took part in building report photos, waves 1 to 6. It covers what each one built, the tests it added, who reviewed it, what the fix rounds changed, and where the work ended up. Wave 6 (SL-171, browser tests) is in progress.
 
 ## How the team worked
 - **Builders:** each task went to one helper (`backend-dev`, `frontend-dev`, `db-engineer`, `devops`, `tester`, `ux-reviewer`). It worked in its own worktree and branch and committed locally. The lead checked the commit and pushed it.
-- **Model:** every helper was started with the model setting `opus`. The exact version behind that setting was not recorded in the launch output, so this record does not give one.
+- **Model:** every helper, builder and reviewer alike, was started with the model setting `opus`, and the lead session runs on the same model family. Model version ids are not written into this repo; the exact version is given to the owner in the lead's thread. From wave 6 on, the lead records each helper's exact model id when it starts.
 - **Reviews:** every review was done by a separate `reviewer` helper that the lead started after the build. It never wrote the code it reviewed: it read the diff, ran the checks and gave a verdict (APPROVE or REQUEST CHANGES, with Blocking and Non-blocking items). When it found Blocking items, the same builder fixed them, and the reviewer then checked only those items. That is one fix round.
 - **Who writes the tests:** the builder writes and runs the tests for its own task (`docs/team/project-rules.md`, "Tests"). The `tester` role is for shared fixtures and cross-cutting suites. The plan gave it one task, SL-169, the privacy suite that cuts across the whole feature. In waves 1 to 3 the tests were written by each task's builder and checked by its reviewer as part of the review. No independent test audit ran. The test review planned after wave 6 is that audit.
 - **Test counts below:** test functions added, counted from each PR's diff (`def test_` in `backend/tests/`, `it(`/`test(` in `frontend/src/*.test.ts`). A parametrized test counts once.
 - **No browser here:** the build workspace has no Chromium, so no screen could be looked at in a browser. UI tasks merged as `unverified` until the browser tests (SL-171) and the WSL demo.
 
+## Every agent, by wave
+Every row used the model setting `opus`. The exact version is given to the owner in the lead's thread, not here. "Runs" counts separate helper starts. A fix round resumes the same builder, so it is not a new start.
+
+| Wave | Agent (role) | Work | Runs |
+| --- | --- | --- | --- |
+| all | lead (this session) | plan, prompts, merges, status, small fixes | 1 session |
+| 1 | backend-dev | SL-161 server face detector | 3 (2 stopped by incoming messages, relaunched), then 1 fix round |
+| 1 | frontend-dev | SL-162 browser face detector | 1 |
+| 1 | db-engineer | SL-163 photo table, migration 0031 | 3 (2 stopped, relaunched) |
+| 1 | ux-reviewer | design brief (DESIGN.md) | 1, then 1 fix round |
+| 1 | reviewer | one review each for SL-161, SL-162, SL-163 and the design brief | 4 |
+| 2 | backend-dev | SL-164 photo service | 1, then 1 fix round |
+| 2 | devops | SL-165 deploy docs | 1 |
+| 2 | backend-dev | SL-172 reopen and lock (server) | 1 |
+| 2 | frontend-dev | SL-173 Edit reopens a finalized report | 1 |
+| 2 | general helper (role not recorded) | whole-repo licence check | 1 |
+| 2 | reviewer | SL-164, SL-172, and one run covering SL-165 and SL-173 | 3 |
+| 3 | backend-dev | SL-166 photo endpoints | 1 |
+| 3 | db-engineer | SL-167 demo photos | 1 |
+| 3 | reviewer | one review each for SL-166 and SL-167 | 2 |
+| 4 | frontend-dev | SL-168 add-photo screens | 1, then 1 fix round |
+| 4 | tester | SL-169 privacy suite | 1, then 1 fix round |
+| 4 | reviewer | one review each for SL-168 and SL-169, plus one check of the fixes | 3 |
+| 5 | frontend-dev | SL-170 photo strip and viewer | 1 |
+| 5 | reviewer | SL-170 | 1 |
+| 6 | e2e-tester | SL-171 browser tests | 1 (review not run yet) |
+
+The `product-manager` and `architect` wrote the feature's PRODUCT, API and DATA_MODEL documents and its task specs in an earlier session, before this build started. They are not counted here.
+
+**Reviewer runs, reconciled:** 13 for waves 1 to 5 (4 + 3 + 2 + 3 + 1). An earlier summary to the owner said 6 because it counted only waves 3 to 5; waves 1 and 2 add 7. The wave 1 and 2 counts come from the lead's notes. The notes don't say whether a separate check ran after the SL-161 and design fix rounds, so the true count may be one or two higher.
+
 ## Wave 1: face detection and the photo table (merged Dec 14)
 - **SL-161, `backend-dev`:** server face detector. `backend/app/services/photo_faces.py` runs the YuNet face model (`backend/app/assets/face-detector/`) through `opencv-python-headless` and returns face boxes. It is the server's second check that no face is left unblurred.
   - **Tests:** 21 tests in `backend/tests/test_photo_faces.py`, with five generated or licensed fixture images (`backend/tests/fixtures/photo_faces/`).
-  - **Review and fixes:** one fix round, for a threshold test that did not really test the threshold. The run was stopped twice by incoming messages and relaunched from its partial work.
+  - **Review and fixes:** one fix round, for a threshold test that did not really test the threshold. Like SL-163, the run was stopped twice by incoming messages and relaunched from its partial work.
   - **Result:** PR #497, merged after the owner's yes (new package).
 - **SL-162, `frontend-dev`:** browser face detector. `frontend/src/photoFaces.ts` runs the same model in the browser on `onnxruntime-web` (a new package), so faces are found and blurred before the photo leaves the phone.
   - **Tests:** 36 tests in `frontend/src/photoFaces.test.ts`.
@@ -87,8 +118,8 @@ This is the lead's record of the helpers that built report photos, waves 1 to 5.
   - **Result:** PR #524, open, to merge as `unverified` (no browser look until SL-171).
 
 ## Totals, waves 1 to 5
-- Build helper runs: 16 (wave 1: 4 plus 2 relaunches of stopped runs; wave 2: 5 including the licence check; wave 3: 2; wave 4: 2; wave 5: 1).
-- Reviewer runs: about 13, all separate from the builders (wave 1: 4; wave 2: about 3, from the lead's notes; wave 3: 2; wave 4: 3; wave 5: 1).
+- Build helper starts: 18 (wave 1: 4 plus 4 relaunches of stopped runs; wave 2: 5 including the licence check; wave 3: 2; wave 4: 2; wave 5: 1), plus SL-171 in wave 6.
+- Reviewer runs: 13, all separate from the builders (see "Reviewer runs, reconciled" above).
 - Fix rounds: 5 (SL-161, design brief, SL-164, SL-168, SL-169).
 - Tests added: 136 server test functions (21 + 6 + 41 + 9 + 39 + 10 + 10) and 113 browser-logic tests (36 + 54 + 23).
 - PRs: 15 merged (#496, #497, #498, #499, #506, #507, #508, #510, #511, #516, #518, #519, #520, #522, #523, the last two kinds being status and spec PRs), 1 closed on purpose (#509), 1 open (#524).
