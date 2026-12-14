@@ -23,6 +23,13 @@ files_touched:
 # lives in a plain module with its own tests.
 - frontend/src/photoStrip.ts
 - frontend/src/photoStrip.test.ts
+# Added by the lead (2026-12-14): SL-170 makes SL-168's editor and its own strip reachable, so the frontend
+# coverage gate (88% lines, 75% branches) drops to 74% until SL-171's browser tests cover them. SL-171
+# ships in SL-170's PR, as SL-172 did in SL-173's (#511); the gate is not lowered.
+- frontend/tests/e2e/report-photos.spec.ts
+- frontend/tests/e2e/photo-fixtures/**
+- docs/tasks/SL-171.yml
+- docs/tasks/SL-171.md
 read_first:
 - docs/features/report-photos/PRODUCT.md#us-2-see-photos-on-the-report-must
 - docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
