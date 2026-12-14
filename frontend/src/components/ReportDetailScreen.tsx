@@ -133,11 +133,19 @@ export function ReportDetailScreen({
     // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
     const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
     try {
-      const updated = await updateReportFields(report.id, {
-        extracted_fields: fields,
-        report_date: reportDate,
-        ...(isRepair ? downtimePayload(downtime) : {}),
-      });
+      // Finalizing with nothing changed since the last load or save skips the field save: the server already
+      // holds these values, and a page left open on a report that someone else finalized meanwhile then
+      // finalizes quietly (finalize is idempotent) instead of meeting the finalized lock (issue #504).
+      // A page with changes still saves first, so changes to a finalized report are refused.
+      const unchanged = savedSnapshot !== null && sent === savedSnapshot;
+      const updated =
+        finalize && unchanged
+          ? report
+          : await updateReportFields(report.id, {
+              extracted_fields: fields,
+              report_date: reportDate,
+              ...(isRepair ? downtimePayload(downtime) : {}),
+            });
       setSavedSnapshot(sent);
       const final = finalize ? await finalizeReport(report.id) : updated;
       setReport(final);
