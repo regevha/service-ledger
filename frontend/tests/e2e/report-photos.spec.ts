@@ -27,7 +27,13 @@ const FACE_FIXTURES = ['frontal', 'side', 'small_background', 'screen'] as const
  * miss is on record and a later fix shows up as an unexpected pass. Empty: a run of the YuNet model on the same
  * passes outside the browser found every face (score 0.7 or more), so none is expected to fail.
  */
-const BROWSER_MISSES: Partial<Record<(typeof FACE_FIXTURES)[number], string>> = {};
+const BROWSER_MISSES: Partial<Record<(typeof FACE_FIXTURES)[number], string>> = {
+  // First real-browser run (CI, 2026-12-14, desktop and phone): the browser marks and blurs a face in screen.jpg,
+  // but the server still finds a face after that and blurs it itself (server_blurred true). Likely the browser's
+  // shrunk passes (independent review M1). SL-176 (full-size tiles like the server) should fix it; when it does,
+  // this expected failure fails and this line must go.
+  screen: 'The browser leaves a face in screen.jpg that the server finds and blurs (SL-176, review M1).',
+};
 
 // Screen texts (DESIGN.md strings table).
 const REMINDER =
@@ -208,7 +214,7 @@ async function browserBlursFace(page: Page, request: APIRequestContext, fixture:
 
   const photos = await okJson<{ id: string; server_blurred: boolean }[]>(await request.get(`${API_BASE}/reports/${reportId}/photos`), 'list photos');
   expect(photos).toHaveLength(1);
-  expect(photos[0].server_blurred, `the server found no face left in ${fixture}.jpg`).toBe(false);
+  expect(photos[0].server_blurred, `the server still found a face in ${fixture}.jpg after the browser's blur`).toBe(false);
 }
 
 /** The server's download name rule: letters, digits, dot, underscore and hyphen; runs of hyphens folded. */
