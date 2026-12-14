@@ -1,25 +1,18 @@
 import type { RefObject } from 'react';
 
-/** Asks before a finalized report is opened for changes. */
-export function EditConfirm({ onEdit, onClose }: { onEdit: () => void; onClose: () => void }) {
+/** Asks before a finalized report is reopened (back to in review) for changes. */
+export function EditConfirm({ onReopen, onClose }: { onReopen: () => void; onClose: () => void }) {
   return (
     <div
       className="banner banner-warn"
       id="edit-confirm"
       role="alertdialog"
-      aria-label="Edit a finalized report"
+      aria-label="Reopen a finalized report"
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <span>This report is finalized. Changes you save replace the finalized values.</span>{' '}
-      <button
-        type="button"
-        className="btn small"
-        autoFocus
-        onClick={() => {
-          onEdit();
-        }}
-      >
-        Edit anyway
+      <span>Reopen this report? It goes back to in review and leaves the finalized counts until you finalize it again.</span>{' '}
+      <button type="button" className="btn small primary" autoFocus onClick={onReopen}>
+        Reopen
       </button>
       <button type="button" className="btn small" onClick={() => onClose()}>
         Cancel
@@ -33,7 +26,7 @@ export function FinalizeConfirm({
   flaggedCount, busy, confirmRef, onReview, onFinalizeAnyway, onClose,
 }: {
   flaggedCount: number;
-  busy: 'save' | 'finalize' | null;
+  busy: 'save' | 'finalize' | 'reopen' | null;
   confirmRef: RefObject<HTMLDivElement | null>;
   onReview: () => void;
   onFinalizeAnyway: () => void;

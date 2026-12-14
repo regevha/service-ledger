@@ -131,6 +131,11 @@ export function finalizeReport(reportId: string): Promise<Report> {
   return apiFetch(`/reports/${reportId}/finalize`, { method: 'POST' });
 }
 
+/** Finalized -> in review, so the report can be changed again (issue #504). Already in review: returned as is. */
+export function reopenReport(reportId: string): Promise<Report> {
+  return apiFetch(`/reports/${reportId}/reopen`, { method: 'POST' });
+}
+
 // Not routed through apiFetch — same reasoning as reportsExportUrl/
 // attachmentFileUrl above: GET /reports/{id}/pdf sets Content-Disposition:
 // attachment, so a plain link href downloads the PDF without any JS/blob

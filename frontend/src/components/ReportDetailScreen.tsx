@@ -8,6 +8,7 @@ import {
   finalizeReport,
   getReport,
   getReportDuplicates,
+  reopenReport,
   reportPdfUrl,
   updateReportFields,
   type Instrument,
@@ -81,15 +82,13 @@ export function ReportDetailScreen({
   const [duplicates, setDuplicates] = useState<ReportDuplicate[]>([]);
   const [duplicatesNonce, setDuplicatesNonce] = useState(0);
   const [highlightOn, setHighlightOn] = useState(true);
-  // A finalized report opens read-only; Edit unlocks it, and saving locks it again.
-  const [editing, setEditing] = useState(false);
   // What the form held when it was loaded or last saved; the form differs from it exactly when there
   // are unsaved edits (see reviewSnapshot).
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
-  // A save or finalize request in flight, and why the last one failed. Both are shown on the review
+  // A save, finalize or reopen request in flight, and why the last one failed. Both are shown on the review
   // screen itself, so a failure keeps the form and the scan view where they were.
-  const [saving, setSaving] = useState<'save' | 'finalize' | null>(null);
-  const [saveError, setSaveError] = useState<{ message: string; finalize: boolean } | null>(null);
+  const [saving, setSaving] = useState<'save' | 'finalize' | 'reopen' | null>(null);
+  const [saveError, setSaveError] = useState<{ message: string; retry: 'save' | 'finalize' | 'reopen' } | null>(null);
   const isRepair = template?.report_type === 'repair';
   const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
@@ -142,13 +141,27 @@ export function ReportDetailScreen({
       setSavedSnapshot(sent);
       const final = finalize ? await finalizeReport(report.id) : updated;
       setReport(final);
-      setEditing(false);
       setDuplicatesNonce((n) => n + 1); // a save can change what matches
       showToast(finalize ? 'Saved and finalized' : 'Saved');
       return true;
     } catch (e) {
-      setSaveError({ message: e instanceof ApiError ? e.message : 'Saving failed unexpectedly.', finalize });
+      setSaveError({ message: e instanceof ApiError ? e.message : 'Saving failed unexpectedly.', retry: finalize ? 'finalize' : 'save' });
       return false;
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  // A finalized report is never changed in place (issue #504): Edit moves it back to in review first, and it
+  // stays there until it is finalized again. A failure leaves it finalized and says why.
+  async function handleReopen() {
+    if (!report || saving) return;
+    setSaving('reopen');
+    setSaveError(null);
+    try {
+      setReport(await reopenReport(report.id));
+    } catch (e) {
+      setSaveError({ message: e instanceof ApiError ? e.message : 'Reopening failed unexpectedly.', retry: 'reopen' });
     } finally {
       setSaving(null);
     }
@@ -319,21 +332,15 @@ export function ReportDetailScreen({
           pdfUrl={reportPdfUrl(report.id)}
           scanAttachmentId={report.attachments[0]?.id}
           linksInMenu
-          readOnly={report.status === 'finalized' && !editing}
+          readOnly={report.status === 'finalized'}
           busy={saving}
           saveError={saveError?.message ?? null}
-          onRetrySave={saveError ? () => void handleSave(saveError.finalize) : undefined}
-          onEdit={() => setEditing(true)}
-          onCancelEdit={
-            report.status === 'finalized' && editing
-              ? () => {
-                  setFields(report.extracted_fields ?? {});
-                  setReportDate(report.report_date);
-                  setDowntime(downtimeOf(report));
-                  setEditing(false);
-                }
+          onRetrySave={
+            saveError
+              ? () => void (saveError.retry === 'reopen' ? handleReopen() : handleSave(saveError.retry === 'finalize'))
               : undefined
           }
+          onEdit={() => void handleReopen()}
         />
         </>
       ) : report ? (

@@ -1,4 +1,4 @@
-/** The buttons under the field list: Next, Save corrections, Save & finalize, Edit, Cancel. */
+/** The buttons under the field list: Next, Save corrections, Save & finalize, or Edit on a finalized report. */
 export function ReviewActions({
   readOnly,
   flaggedCount,
@@ -6,17 +6,15 @@ export function ReviewActions({
   confirmingEdit,
   onNext: goToNextFlagged,
   onAskEdit,
-  onCancelEdit,
   onSave,
   onRequestFinalize,
 }: {
   readOnly: boolean;
   flaggedCount: number;
-  busy: 'save' | 'finalize' | null;
+  busy: 'save' | 'finalize' | 'reopen' | null;
   confirmingEdit: boolean;
   onNext: () => void;
   onAskEdit?: () => void;
-  onCancelEdit?: () => void;
   onSave: () => void;
   onRequestFinalize?: () => void;
 }) {
@@ -47,17 +45,12 @@ export function ReviewActions({
       <div className="review-actions-buttons">
         {readOnly ? (
           onAskEdit && (
-            <button className="btn" onClick={onAskEdit} aria-expanded={confirmingEdit}>
-              Edit
+            <button className="btn" onClick={onAskEdit} aria-expanded={confirmingEdit} disabled={busy !== null}>
+              {busy === 'reopen' ? 'Reopening…' : 'Edit'}
             </button>
           )
         ) : (
           <>
-            {onCancelEdit && (
-              <button className="btn review-cancel-edit" onClick={onCancelEdit} disabled={busy !== null}>
-                Cancel
-              </button>
-            )}
             <button className="btn" onClick={onSave} disabled={busy !== null}>
               {busy === 'save' ? 'Saving…' : 'Save corrections'}
             </button>
