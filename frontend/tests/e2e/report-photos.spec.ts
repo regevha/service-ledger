@@ -667,11 +667,21 @@ test.describe('report photos', () => {
     await expect(viewer.locator('.photo-viewer-caption')).toHaveText('Lamp housing');
     await expect(editCaption).toBeFocused();
 
-    // Tab stays inside the viewer, both ways.
-    for (let k = 0; k < 8; k++) {
-      await page.keyboard.press(k % 2 ? 'Tab' : 'Shift+Tab');
-      expect(await viewer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    // Tab stays inside the viewer, both ways: more presses each way than it has controls, so focus wraps at both ends.
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let k = 0; k < 8; k++) {
+        await page.keyboard.press(key);
+        expect(await viewer.evaluate((el) => el.contains(document.activeElement)), `${key} press ${k + 1} stays in the viewer`).toBe(true);
+      }
     }
+    // The wrap itself: Tab on the last control goes to the first (Download), Shift+Tab on the first to the last.
+    const download = viewer.getByRole('link', { name: 'Download' });
+    const removeButton = viewer.getByRole('button', { name: 'Remove photo' });
+    await removeButton.focus();
+    await page.keyboard.press('Tab');
+    await expect(download).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(removeButton).toBeFocused();
 
     // Escape closes the viewer; the tile has the new caption.
     await page.keyboard.press('Escape');
@@ -723,6 +733,7 @@ test.describe('report photos', () => {
     await expect(undo).toBeDisabled();
     await editor.getByRole('button', { name: 'Blur an area' }).click();
     await editor.getByRole('button', { name: 'Crop', exact: true }).click();
+    await expect(editor.getByRole('button', { name: 'Apply crop' })).toBeVisible();
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(editor.getByRole('button', { name: 'Apply crop' })).toHaveCount(0);
 
@@ -744,7 +755,7 @@ test.describe('report photos', () => {
     let posts = 0;
     let patches = 0;
     await page.route(
-      (url) => /\/reports\/[^/]+\/photos(\/[^/]+)?\/?$/.test(url.pathname),
+      (url) => new RegExp(`/reports/${reportId}/photos(/[^/]+)?/?$`).test(url.pathname),
       async (route: Route) => {
         const method = route.request().method();
         if (method === 'POST' && posts++ === 0) {
