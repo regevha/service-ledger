@@ -119,3 +119,6 @@ Refused on a finalized report, before anything changes: `409` `This report is fi
 
 `PATCH /reports/{report_id}/template` and classify or extract on a finalized report are refused today and stay so. The photo endpoints refuse a finalized report as above.
 
+
+### `POST /reports/{report_id}/attachments` (changed, SL-174)
+Added 2026-12-14 at the user's word ("Refuse"): adding a document to a finalized report is refused like fields and photos. The check runs before anything is read or stored: `409` `This report is finalized. Press Edit to reopen it before adding documents.` The existing `404` for an unknown report comes first. Other errors as today. The app only uploads documents while a new report is being made, so no screen changes.

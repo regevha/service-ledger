@@ -348,8 +348,11 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-167 | Demo seed photos (drawn, no people or labels) | db-engineer | 3 | SL-164 | AC-32 | done |
 | SL-168 | Add photos: picker, face step, preview, blur boxes, crop, caption, reminder | frontend-dev | 4 | SL-162, SL-166 | AC-01, AC-03, AC-04, AC-11, AC-11a, AC-11b, AC-13, AC-17, AC-18, AC-23 | unverified |
 | SL-169 | Privacy acceptance suite (faces, metadata, logs, exports) | tester | 4 | SL-166 | AC-06, AC-15, AC-21, AC-30, AC-31 | done |
-| SL-170 | Photo strip, viewer, finalized lock, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | todo |
-| SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-11a, AC-13, AC-18, AC-20, AC-27a | todo |
+| SL-170 | Photo strip, viewer, finalized lock, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | in-review |
+| SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-10, AC-11, AC-11a, AC-11b, AC-13, AC-15, AC-17, AC-18, AC-20, AC-27a | in-review |
+| SL-174 | Review follow-ups on the server: finalized report refuses documents, photo lock under row lock, temp-file and metadata tests | backend-dev | 6 | | AC-02, AC-02a, AC-06, AC-21 | todo |
+| SL-175 | Held-out face test set: openly licensed real photos, hand-marked faces, detector measurement | tester | 6 | | AC-15, AC-16 | todo |
+| SL-176 | Browser face passes match the server (full-size 640 px tiles), measured before and after | frontend-dev | 6 | SL-175 | AC-11, AC-11b, AC-16 | todo |
 | SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | done |
 | SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | unverified |
 
