@@ -34,6 +34,7 @@ from .instruments import Instrument
 if TYPE_CHECKING:
     from .intake import ReportSource
     from .jobs import ExtractionJob, Translation
+    from .report_photos import ReportPhoto
 
 
 class ReportTemplate(Base):
@@ -167,6 +168,17 @@ class Report(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         lazy="selectin",
+    )
+    # Photos added to the report (models/report_photos.py), oldest first; the id breaks a tie in
+    # created_at. As for `source`: passive_deletes=True leaves photos that are not loaded to the foreign
+    # key's ON DELETE CASCADE, so deleting a report does not load them first, and the delete cascade
+    # deletes the ones that are loaded (without it the ORM would set their report_id to NULL, which the
+    # NOT NULL column refuses).
+    photos: Mapped[list["ReportPhoto"]] = relationship(
+        back_populates="report",
+        order_by="(ReportPhoto.created_at, ReportPhoto.id)",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     @property
