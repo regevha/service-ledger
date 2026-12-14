@@ -1,0 +1,94 @@
+# Report photos: who built what, wave by wave
+
+This is the lead's record of the helpers that built report photos, waves 1 to 5. It covers what each one built, the tests it added, who reviewed it, what the fix rounds changed, and where the work ended up. Wave 6 (SL-171, browser tests) gets its entry when it merges.
+
+## How the team worked
+- **Builders:** each task went to one helper (`backend-dev`, `frontend-dev`, `db-engineer`, `devops`, `tester`, `ux-reviewer`). It worked in its own worktree and branch and committed locally. The lead checked the commit and pushed it.
+- **Model:** every helper was started with the model setting `opus`. The exact version behind that setting was not recorded in the launch output, so this record does not give one.
+- **Reviews:** every review was done by a separate `reviewer` helper that the lead started after the build. It never wrote the code it reviewed: it read the diff, ran the checks and gave a verdict (APPROVE or REQUEST CHANGES, with Blocking and Non-blocking items). When it found Blocking items, the same builder fixed them, and the reviewer then checked only those items. That is one fix round.
+- **Who writes the tests:** the builder writes and runs the tests for its own task (`docs/team/project-rules.md`, "Tests"). The `tester` role is for shared fixtures and cross-cutting suites. The plan gave it one task, SL-169, the privacy suite that cuts across the whole feature. In waves 1 to 3 the tests were written by each task's builder and checked by its reviewer as part of the review. No independent test audit ran. The test review planned after wave 6 is that audit.
+- **Test counts below:** test functions added, counted from each PR's diff (`def test_` in `backend/tests/`, `it(`/`test(` in `frontend/src/*.test.ts`). A parametrized test counts once.
+- **No browser here:** the build workspace has no Chromium, so no screen could be looked at in a browser. UI tasks merged as `unverified` until the browser tests (SL-171) and the WSL demo.
+
+## Wave 1: face detection and the photo table (merged Dec 14)
+- **SL-161, `backend-dev`:** server face detector. `backend/app/services/photo_faces.py` runs the YuNet face model (`backend/app/assets/face-detector/`) through `opencv-python-headless` and returns face boxes. It is the server's second check that no face is left unblurred.
+  - **Tests:** 21 tests in `backend/tests/test_photo_faces.py`, with five generated or licensed fixture images (`backend/tests/fixtures/photo_faces/`).
+  - **Review and fixes:** one fix round, for a threshold test that did not really test the threshold. The run was stopped twice by incoming messages and relaunched from its partial work.
+  - **Result:** PR #497, merged after the owner's yes (new package).
+- **SL-162, `frontend-dev`:** browser face detector. `frontend/src/photoFaces.ts` runs the same model in the browser on `onnxruntime-web` (a new package), so faces are found and blurred before the photo leaves the phone.
+  - **Tests:** 36 tests in `frontend/src/photoFaces.test.ts`.
+  - **Review and fixes:** approved, no fix round.
+  - **Result:** PR #498, merged after the owner's yes.
+- **SL-163, `db-engineer`:** the `report_photos` table (migration 0031, `backend/app/models/report_photos.py`), linked to reports.
+  - **Tests:** 6 tests in `backend/tests/test_migration_report_photos.py` (upgrade, downgrade, upgrade).
+  - **Review and fixes:** approved. The lead fixed a pinned migration head in an older migration test.
+  - **Result:** PR #499, merged after the owner's yes (migration).
+- **Design brief, `ux-reviewer`:** `docs/features/report-photos/DESIGN.md`, with every screen text (S-nn) and state.
+  - **Review and fixes:** one fix round, 3 items. Of its open questions, the owner answered one (save at once on Cancel during Edit); the lead assumed the others and recorded them.
+  - **Result:** PR #496, merged.
+- **Left open:** #494 (compressing the browser model download), #495 (third-party notices file).
+
+## Wave 2: photo service, size cap and finalized lock (merged Dec 14)
+- **Spec change (lead):** the owner decided on a 10 MB total per report and a server lock on finalized reports, with Edit reopening them (#504). The lead wrote it into PRODUCT, API and DESIGN, added tasks SL-172 and SL-173, and added `docs/LICENSES.md`.
+  - **Result:** PR #506, merged. PR #510 is a docs note that SL-172 ships inside SL-173's PR.
+- **SL-164, `backend-dev`:** the photo service (`backend/app/services/report_photos.py`). It checks type and size, strips the photo's metadata and the phone's file name, re-checks for faces on the server, makes a thumbnail, and enforces the 10-photo and 10 MB limits.
+  - **Tests:** 41 tests in `backend/tests/test_report_photos_service.py`.
+  - **Review and fixes:** one fix round, which added the 10 MB cap. Then approved.
+  - **Non-blocking items left:** rollback in a try/finally, an empty photo folder after a failure, a stale note in SL-164.md.
+  - **Result:** PR #508, merged.
+- **SL-165, `devops`:** deploy docs for the switch, the size limit and backups (`deploy/azure/README.md`).
+  - **Tests:** none (docs).
+  - **Review and fixes:** reviewed in the wave 2 review run.
+  - **Result:** PR #507, merged.
+- **SL-172, `backend-dev`:** the server side of the lock. It adds a reopen endpoint and refuses field changes on a finalized report.
+  - **Review and fixes:** approved, no fix round.
+  - **Result:** PR #509 was closed on purpose; the work shipped in #511 so the server lock and the Edit button landed together.
+- **SL-173, `frontend-dev`:** the Edit button on a finalized report, which reopens it to "in review" (`ReportDetailScreen.tsx`, `ReviewScreen.tsx`, `review/ReviewActions.tsx`, `review/ConfirmBanners.tsx`). It also updated four existing browser specs that finalized reports.
+  - **Tests:** 9 server tests across `test_report_reopen.py` and three updated test files. The browser specs ran in CI. No component tests (Vitest has no jsdom here, #512).
+  - **Review and fixes:** approved, no fix round.
+  - **Result:** PR #511, merged as `unverified` (not looked at in a browser).
+- **Licence check (helper role not recorded):** a whole-repo licence review the owner asked for.
+  - **Findings:** vendor documents in the public repo, a missing notices file in the built app (#495), a non-commercial generator for test faces, LGPL/GPL parts in the image (fine for in-house use), unused Vite logos.
+  - **Result:** findings recorded in `docs/LICENSES.md` (#506).
+- **Left open:** #512 to #515.
+
+## Wave 3: photo endpoints and demo photos (merged Dec 14)
+- **SL-166, `backend-dev`:** the photo endpoints (`backend/app/routers/report_photos.py`).
+  - **What it does:** add, list, get, thumbnail, change caption, delete; the `REPORT_PHOTOS_ENABLED` switch (off answers "not found"); the finalized lock (409); `photo_count` on report lists.
+  - **Tests:** 39 tests in `backend/tests/test_report_photos_api.py` and the service tests. The lead fixed the `/config` test in `test_error_paths.py`.
+  - **Review and fixes:** approved except for scope. Service files were outside the task's file list; spec PR #516 widened it before merging. No fix round.
+  - **Result:** PR #518, merged.
+- **SL-167, `db-engineer`:** demo photos (`backend/app/seed_demo_photos.py`). Drawn pictures with no people or labels go on three demo reports: two on one, one on each of two others. Captions start "Demo photo (drawn):".
+  - **Tests:** 10 tests in `backend/tests/test_seed_demo_photos.py`.
+  - **Review and fixes:** no fix round by the builder. The lead fixed it: the new lock refused photos on finalized demo reports, so the seed now opens them briefly and restores them as they were, with two tests for that. The lead also removed a stray `.venv` link from a commit before the push.
+  - **Result:** PR #519, merged.
+- **Reviews:** 2 reviewer runs, one per task.
+- **Left open:** #517 (photo count in one export, a weak test, the PATCH/DELETE lock order, a seed edge case and others).
+
+## Wave 4: add-photo screens and the privacy suite (merged Dec 14)
+- **SL-168, `frontend-dev`:** the add-photo screens. The work is the API client `frontend/src/api/reportPhotos.ts`, the `PhotoAddButton` and `PhotoEditor` components, `frontend/src/photoEdit.ts` and `styles/15-report-photos.css`.
+  - **What it does:** pick photos, run the face check, mark and blur faces, add your own blur, crop, caption, and save.
+  - **Tests:** 54 tests in `frontend/src/photoEdit.test.ts`.
+  - **Review and fixes:** one fix round. It kept keyboard focus inside the editor, made the crop handles reachable, fixed which photo is shown after saving, added the missing S-45 text, disabled buttons while saving, and added an "Error" tile. Then approved.
+  - **Result:** PR #522, merged as `unverified` (not looked at in a browser).
+- **SL-169, `tester`:** the privacy suite (`backend/tests/test_report_photos_privacy.py`). It checks that no metadata, location or phone file name is stored or served, that faces are refused on the server, and that photos stay out of exports, search, the AI and the e-mail receipt.
+  - **Tests:** 10 test functions.
+  - **Review and fixes:** one fix round, which added the e-mail receipt test. Then approved.
+  - **Result:** PR #520, merged.
+- **Reviews:** 2 reviewer runs and 1 check of the fixes.
+- **Left open:** #521 (two DESIGN wordings, a browser look at the editor, focus after "Drop photo", a summary page that does not exist).
+
+## Wave 5: the photo strip on the report page (in review)
+- **SL-170, `frontend-dev`:** the "Photos" strip and full-size viewer.
+  - **What it does:** next and previous, arrow keys, swipe, the phone Back button, Download, caption edit and remove with a confirm. Read-only on a finalized report; photo counts on report rows and instrument history; delete messages that mention photos; everything hidden when the switch is off.
+  - **Files:** `PhotoStrip.tsx`, `PhotoViewer.tsx`, `frontend/src/photoStrip.ts`, `api/config.ts` and the report, instrument and list screens.
+  - **Tests:** 23 tests in `frontend/src/photoStrip.test.ts`.
+  - **Review and fixes:** approved on code, no fix round. The lead made the switch go through the tested function. Five non-blocking items are added to #521.
+  - **Result:** PR #524, open, to merge as `unverified` (no browser look until SL-171).
+
+## Totals, waves 1 to 5
+- Build helper runs: 16 (wave 1: 4 plus 2 relaunches of stopped runs; wave 2: 5 including the licence check; wave 3: 2; wave 4: 2; wave 5: 1).
+- Reviewer runs: about 13, all separate from the builders (wave 1: 4; wave 2: about 3, from the lead's notes; wave 3: 2; wave 4: 3; wave 5: 1).
+- Fix rounds: 5 (SL-161, design brief, SL-164, SL-168, SL-169).
+- Tests added: 136 server test functions (21 + 6 + 41 + 9 + 39 + 10 + 10) and 113 browser-logic tests (36 + 54 + 23).
+- PRs: 15 merged (#496, #497, #498, #499, #506, #507, #508, #510, #511, #516, #518, #519, #520, #522, #523, the last two kinds being status and spec PRs), 1 closed on purpose (#509), 1 open (#524).
