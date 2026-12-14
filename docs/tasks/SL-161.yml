@@ -26,7 +26,6 @@ acceptance:
 - AC-14
 - AC-15
 - AC-16
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # New package: the user approves it in the PR. Pick the detector by the criteria in PLAN.md and record the
 # measurements, the licence and the size in docs/tasks/SL-161.md. detect_and_blur(rgb) -> (image, faces_blurred:
 # int), in memory only, threshold and box growth from the conventions, whole photo plus four overlapping tiles.
