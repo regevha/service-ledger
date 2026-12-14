@@ -18,6 +18,9 @@ files_touched:
 - frontend/src/generated/api-schema.ts
 - backend/tests/test_report_photos_api.py
 - docs/tasks/SL-166.yml
+# Added by the lead (2026-12-14): the finalized check for POST belongs under add_photo's own row lock.
+- backend/app/services/report_photos.py
+- backend/tests/test_report_photos_service.py
 read_first:
 - docs/features/report-photos/API.md
 - docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
