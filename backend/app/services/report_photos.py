@@ -52,10 +52,22 @@ TYPE_MESSAGE = "Only JPEG, PNG and WebP photos can be added."
 UNREADABLE_MESSAGE = "This photo could not be read."
 CHECK_FAILED_MESSAGE = "The photo could not be checked. Nothing was saved."
 CAPTION_MESSAGE = f"A caption can be at most {MAX_CAPTION_LENGTH} characters."
+_MB = 1024 * 1024  # as in "over 5 MB" for max_image_upload_bytes
+
+
+def total_too_large_message(max_total_bytes: int) -> str:
+    """The 409 detail for the report total, with the setting in whole MB: rounded to the nearest MB (half up),
+    at least 1, so 10485760 reads "10 MB"."""
+    whole_mb = max(1, (max_total_bytes + _MB // 2) // _MB)
+    return f"This photo would take the report over {whole_mb} MB of photos."
 
 
 class PhotoLimitError(ConflictError):
     """The report already has MAX_PHOTOS_PER_REPORT photos (409)."""
+
+
+class PhotoTotalTooLargeError(ConflictError):
+    """The encoded photo would take the report's stored photos over report_photos_max_total_bytes (409, AC-24)."""
 
 
 class PhotoTooLargeError(DomainError):
@@ -186,6 +198,21 @@ def _check_room(db: Session, report_id: uuid.UUID) -> None:
         raise PhotoLimitError(LIMIT_MESSAGE)
 
 
+def _stored_bytes(db: Session, report_id: uuid.UUID) -> int:
+    """Sum of size_bytes of the report's stored photos (thumbnails are not counted)."""
+    return db.scalar(
+        select(func.coalesce(func.sum(models.ReportPhoto.size_bytes), 0)).where(
+            models.ReportPhoto.report_id == report_id
+        )
+    ) or 0
+
+
+def _check_total(db: Session, report_id: uuid.UUID, new_bytes: int) -> None:
+    max_total = get_settings().report_photos_max_total_bytes
+    if _stored_bytes(db, report_id) + new_bytes > max_total:
+        raise PhotoTotalTooLargeError(total_too_large_message(max_total))
+
+
 def _lock_report(db: Session, report_id: uuid.UUID) -> None:
     """Lock the report's row until the commit, so two uploads cannot both see room for one more photo."""
     locked = db.scalar(select(models.Report.id).where(models.Report.id == report_id).with_for_update())
@@ -211,14 +238,21 @@ def add_photo(db: Session, report: models.Report, data: bytes) -> models.ReportP
     """Add one photo to `report` and commit (API.md, POST /reports/{report_id}/photos).
 
     Checks in the order of API.md: PhotoLimitError (409), PhotoTooLargeError (413), PhotoTypeError (415),
-    PhotoUnreadableError (422), PhotoCheckFailedError (500). The count is checked first without a lock (so a full
-    report answers 409 before the photo is processed) and again under a row lock on the report just before the
-    write; a report deleted in between raises NotFoundError. The two files are removed again when the write or
-    the commit fails."""
+    PhotoUnreadableError (422), PhotoCheckFailedError (500), PhotoTooLargeError for the encoded photo (413), then
+    PhotoTotalTooLargeError (409) when the encoded photo would take the report's stored photos over
+    report_photos_max_total_bytes. The count is checked first without a lock (so a full report answers 409 before
+    the photo is processed) and again under a row lock on the report just before the write, followed by the total
+    under the same lock; a refusal there rolls back, which releases the lock, and writes nothing. A report deleted
+    in between raises NotFoundError. The two files are removed again when the write or the commit fails."""
     _check_room(db, report.id)
     prepared = prepare_photo(data)
     _lock_report(db, report.id)
-    _check_room(db, report.id)
+    try:
+        _check_room(db, report.id)
+        _check_total(db, report.id, len(prepared.jpeg))
+    except (PhotoLimitError, PhotoTotalTooLargeError):
+        db.rollback()
+        raise
 
     photo_id = uuid.uuid4()
     folder = get_settings().attachment_storage_path / str(report.id) / "photos"

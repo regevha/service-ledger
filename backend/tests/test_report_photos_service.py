@@ -15,7 +15,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from app import models
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.services import report_photos
 from app.services.domain_errors import InvalidError, NotFoundError
 from app.services.photo_faces import FaceDetectorUnavailable, detect_and_blur
@@ -23,6 +23,7 @@ from app.services.report_photos import (
     PhotoCheckFailedError,
     PhotoLimitError,
     PhotoTooLargeError,
+    PhotoTotalTooLargeError,
     PhotoTypeError,
     PhotoUnreadableError,
     add_photo,
@@ -310,10 +311,10 @@ def test_a_failed_commit_removes_both_files(db_session, storage, report, monkeyp
 # ---------------------------------------------------------------------------------------------------- count
 
 
-def _fill(db, report, n):
+def _fill(db, report, n, size_bytes=10):
     for _ in range(n):
         name = uuid.uuid4()
-        db.add(models.ReportPhoto(report_id=report.id, width=10, height=10, size_bytes=10,
+        db.add(models.ReportPhoto(report_id=report.id, width=10, height=10, size_bytes=size_bytes,
                                   stored_path=f"{report.id}/photos/{name}.jpg",
                                   stored_thumbnail_path=f"{report.id}/photos/{name}.thumb.jpg"))
     db.commit()
@@ -367,6 +368,119 @@ def test_the_count_takes_a_row_lock_on_the_report(db_session, storage, report, m
     locks = [i for i, s in enumerate(statements) if "FROM reports" in s and "FOR UPDATE" in s]
     counts = [i for i, s in enumerate(statements) if "count(*)" in s and "report_photos" in s]
     assert locks and counts[-1] > locks[0]
+
+
+# ---------------------------------------------------------------------------------------------------- total
+
+
+def _stored_size(data: bytes) -> int:
+    """The size the photo will have once stored (the pipeline is deterministic)."""
+    return len(report_photos.prepare_photo(data).jpeg)
+
+
+def test_a_photo_over_the_report_total_is_refused_and_nothing_is_written(db_session, storage, report, monkeypatch):
+    data = picture()
+    new = _stored_size(data)
+    monkeypatch.setattr(get_settings(), "report_photos_max_total_bytes", 10 * 1024 * 1024)
+    _fill(db_session, report, 1, size_bytes=10 * 1024 * 1024 - new + 1)  # stored + new = the cap + 1 byte
+    with pytest.raises(PhotoTotalTooLargeError) as refused:
+        add_photo(db_session, report, data)
+    assert str(refused.value) == "This photo would take the report over 10 MB of photos."
+    assert stored_files(storage) == [] and len(photo_rows(db_session)) == 1
+
+
+def test_a_photo_that_reaches_the_report_total_exactly_is_taken(db_session, storage, report, monkeypatch):
+    data = picture()
+    new = _stored_size(data)
+    monkeypatch.setattr(get_settings(), "report_photos_max_total_bytes", 3 * new)
+    _fill(db_session, report, 2, size_bytes=new)
+    photo = add_photo(db_session, report, data)
+    assert photo.size_bytes == new
+    assert len(photo_rows(db_session)) == 3 and len(stored_files(storage)) == 2
+    with pytest.raises(PhotoTotalTooLargeError):
+        add_photo(db_session, report, data)
+    assert len(photo_rows(db_session)) == 3 and len(stored_files(storage)) == 2
+
+
+def test_the_total_counts_photos_committed_while_this_one_was_processed(db_session, storage, report, monkeypatch):
+    data = picture()
+    new = _stored_size(data)
+    monkeypatch.setattr(get_settings(), "report_photos_max_total_bytes", 2 * new)
+    _fill(db_session, report, 1, size_bytes=new)
+    prepare = report_photos.prepare_photo
+
+    def prepare_while_another_upload_commits(raw):
+        prepared = prepare(raw)
+        other = TestSessionLocal()
+        try:
+            _fill(other, report, 1, size_bytes=1)
+        finally:
+            other.close()
+        return prepared
+
+    monkeypatch.setattr(report_photos, "prepare_photo", prepare_while_another_upload_commits)
+    with pytest.raises(PhotoTotalTooLargeError):
+        add_photo(db_session, report, data)
+    assert stored_files(storage) == [] and len(photo_rows(db_session)) == 2
+
+
+def test_the_photo_limit_refuses_before_the_total(db_session, storage, report, monkeypatch):
+    monkeypatch.setattr(get_settings(), "report_photos_max_total_bytes", 1000)
+    _fill(db_session, report, 10, size_bytes=1000)
+    with pytest.raises(PhotoLimitError):
+        add_photo(db_session, report, picture())
+
+
+def test_the_photo_limit_refuses_before_the_total_under_the_lock(db_session, storage, report, monkeypatch):
+    data = picture()
+    monkeypatch.setattr(get_settings(), "report_photos_max_total_bytes", 1000)
+    _fill(db_session, report, 9, size_bytes=100)
+    prepare = report_photos.prepare_photo
+
+    def prepare_while_another_upload_commits(raw):
+        prepared = prepare(raw)
+        other = TestSessionLocal()
+        try:
+            _fill(other, report, 1, size_bytes=900)
+        finally:
+            other.close()
+        return prepared
+
+    monkeypatch.setattr(report_photos, "prepare_photo", prepare_while_another_upload_commits)
+    with pytest.raises(PhotoLimitError):
+        add_photo(db_session, report, data)
+    assert stored_files(storage) == [] and len(photo_rows(db_session)) == 10
+
+
+@pytest.mark.parametrize(
+    ("max_total", "shown"),
+    [(10 * 1024 * 1024, 10), (15 * 1024 * 1024 + 400 * 1024, 15), (15 * 1024 * 1024 + 600 * 1024, 16),
+     (12_000_000, 11), (100_000, 1)],
+)
+def test_the_total_message_shows_whole_mb(max_total, shown):
+    assert report_photos.total_too_large_message(max_total) == (
+        f"This photo would take the report over {shown} MB of photos."
+    )
+
+
+def test_an_odd_total_setting_is_shown_rounded_in_the_refusal(db_session, storage, report, monkeypatch):
+    monkeypatch.setattr(get_settings(), "report_photos_max_total_bytes", 12_000_000)
+    _fill(db_session, report, 1, size_bytes=12_000_000)
+    with pytest.raises(PhotoTotalTooLargeError, match=r"^This photo would take the report over 11 MB of photos\.$"):
+        add_photo(db_session, report, picture())
+
+
+def test_the_total_setting_is_read_from_the_environment(monkeypatch):
+    assert Settings(_env_file=None).report_photos_max_total_bytes == 10 * 1024 * 1024
+    monkeypatch.setenv("REPORT_PHOTOS_MAX_TOTAL_BYTES", "2097152")
+    assert Settings(_env_file=None).report_photos_max_total_bytes == 2 * 1024 * 1024
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_the_total_setting_must_be_positive(monkeypatch, value):
+    monkeypatch.setenv("REPORT_PHOTOS_MAX_TOTAL_BYTES", value)
+    with pytest.raises(ValueError, match="REPORT_PHOTOS_MAX_TOTAL_BYTES must be positive"):
+        Settings(_env_file=None)
 
 
 # ---------------------------------------------------------------------------------------------------- removal

@@ -171,6 +171,17 @@ class Settings(BaseSettings):
     # Photos on a report (docs/features/report-photos, services/report_photos.py). false hides the feature: the photo
     # endpoints answer 404 and the screens hide it; stored photos and their rows are kept. Default true.
     report_photos_enabled: bool = True
+    # Most bytes of stored photos on one report: the sum of the stored (re-encoded) photos, thumbnails not counted.
+    # A photo that would take a report over it is refused with 409 (AC-24). Default 10 MB.
+    report_photos_max_total_bytes: int = 10 * 1024 * 1024
+
+    @field_validator("report_photos_max_total_bytes")
+    @classmethod
+    def _positive_photo_total(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("REPORT_PHOTOS_MAX_TOTAL_BYTES must be positive")
+        return value
+
     # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than
     # max_image_long_side: shrunk, only the copy sent to the model (the stored original is untouched).
     # Above max_image_pixels_total: refused, to protect the server while decoding. Starting values, to tune on real files.
