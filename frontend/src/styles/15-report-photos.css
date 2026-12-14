@@ -1,0 +1,565 @@
+/* ---------- Report photos (SL-168 add-photo editor; DESIGN.md docs/features/report-photos) ---------- */
+/* Local values for the dark photo stage and the blur marks only; no new global tokens. */
+
+.photo-add,
+.photo-editor {
+  --photo-stage: #0b0f17;
+  --photo-stage-text: #ffffff;
+  --photo-stage-muted: #c9d0de;
+  --photo-mark-line: #ffffff;
+  --photo-mark-edge: rgba(0, 0, 0, 0.8);
+  --photo-mark-label-bg: rgba(16, 24, 40, 0.85);
+  --photo-crop-outside: rgba(0, 0, 0, 0.55);
+}
+
+/* ----- Add photos button */
+
+.photo-add-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.photo-add-hint {
+  margin: 0;
+}
+.photo-add-warn {
+  margin: var(--space-2) 0 0;
+}
+
+/* ----- Editor frame */
+
+.photo-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80; /* above the phone tab bar and ask-sheet (70) */
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, calc(100vw - 48px));
+  height: min(760px, calc(100vh - 48px));
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.photo-editor-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.photo-editor-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.photo-editor-title:focus {
+  outline: none;
+}
+.photo-editor-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.photo-editor-position {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.photo-editor-nav {
+  display: flex;
+  gap: var(--space-2);
+}
+.photo-icon-btn {
+  justify-content: center;
+  min-width: 44px;
+}
+.photo-icon-btn > span[aria-hidden='true'] {
+  font-size: 1rem;
+  line-height: 1;
+}
+.photo-nav-icon {
+  display: none;
+}
+
+.photo-editor-limit {
+  margin: var(--space-3) var(--space-4) 0;
+}
+
+/* Desktop: stage on the left, panel (tools, summary, reminder, caption) in a 320 px column, actions at its foot. */
+.photo-editor-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'stage panel'
+    'tray actions';
+}
+
+.photo-editor-stage {
+  grid-area: stage;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--photo-stage);
+  color: var(--photo-stage-text);
+  overflow: hidden;
+  padding: var(--space-3);
+  box-sizing: border-box;
+}
+.photo-editor-stage.is-drawing .photo-editor-frame {
+  touch-action: none; /* only while drawing a box or cropping, so the page scrolls normally otherwise */
+  cursor: crosshair;
+}
+
+.photo-editor-frame {
+  position: relative;
+  flex: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+.photo-editor-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.photo-editor-wait {
+  max-width: 420px;
+  text-align: center;
+  padding: var(--space-4);
+}
+.photo-editor-wait-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+}
+.photo-editor-wait-sub {
+  margin: 0 0 var(--space-2);
+  color: var(--photo-stage-muted);
+  font-size: var(--text-sm);
+}
+.photo-editor-wait .banner {
+  margin: 0;
+  text-align: left;
+}
+
+/* ----- Blur marks: dashed for faces found, solid for areas drawn; never in the saved file */
+
+.photo-mark {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2px dashed var(--photo-mark-line);
+  box-shadow:
+    0 0 0 1px var(--photo-mark-edge),
+    inset 0 0 0 1px var(--photo-mark-edge);
+}
+.photo-mark-drawn {
+  border-style: solid;
+}
+.photo-mark-drawn.is-selected {
+  border-width: 4px;
+}
+.photo-mark.is-draft {
+  border-style: dashed;
+}
+.photo-mark.is-pending {
+  pointer-events: auto;
+  border-width: 3px;
+}
+.photo-mark.is-pending:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.photo-mark-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ffffff;
+  background: var(--photo-mark-label-bg);
+  white-space: nowrap;
+}
+
+/* ----- Crop frame */
+
+.photo-crop {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--photo-mark-line);
+  box-shadow: 0 0 0 9999px var(--photo-crop-outside);
+  cursor: move;
+  touch-action: none;
+}
+.photo-crop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.photo-crop-handle {
+  /* Hit areas sit beside .photo-crop in .photo-editor-frame, not inside it: PhotoEditor places each
+     one at its corner with clamp(), so the whole 44 x 44 px stays inside the frame (overflow hidden)
+     even when the crop touches an edge (DESIGN.md 2.6, 7). */
+  position: absolute;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  touch-action: none;
+}
+.photo-crop-handle-nw,
+.photo-crop-handle-se {
+  cursor: nwse-resize;
+}
+.photo-crop-handle-ne,
+.photo-crop-handle-sw {
+  cursor: nesw-resize;
+}
+/* The visible corner marks, drawn inside the crop's corners so they are never cut off. */
+.photo-crop-corner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  background: var(--photo-mark-line);
+  border: 1px solid var(--photo-mark-edge);
+  pointer-events: none;
+}
+.photo-crop-nw {
+  top: -2px;
+  left: -2px;
+}
+.photo-crop-ne {
+  top: -2px;
+  right: -2px;
+}
+.photo-crop-sw {
+  bottom: -2px;
+  left: -2px;
+}
+.photo-crop-se {
+  bottom: -2px;
+  right: -2px;
+}
+
+/* ----- Panel */
+
+.photo-editor-panel {
+  grid-area: panel;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-left: 1px solid var(--border);
+}
+.photo-editor-panel .banner {
+  margin: 0;
+}
+.photo-editor-reminder,
+.photo-editor-notice,
+.photo-editor-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.photo-editor-status {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+.photo-editor-status:focus {
+  outline: none;
+}
+.photo-editor-status:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.photo-editor-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.photo-editor-fieldset .hint-text {
+  margin: 0;
+}
+.photo-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.photo-editor-tools .btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.photo-editor-caption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.photo-editor-caption label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.photo-editor-caption input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.photo-editor-caption-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.photo-editor-caption-foot .hint-text {
+  margin: 0;
+}
+.photo-caption-count {
+  flex: none;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.photo-caption-count.is-full {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.photo-editor-actions {
+  grid-area: actions;
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+.photo-editor-actions .btn {
+  flex: 1;
+  justify-content: center;
+}
+
+/* ----- Tray: one tile per picked photo; the state is text plus a mark, never colour alone */
+
+.photo-editor-tray {
+  grid-area: tray;
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.photo-editor-tray-tile {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  padding: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+.photo-editor-tray-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.photo-editor-tray-tile.is-current {
+  box-shadow: 0 0 0 2px var(--accent);
+  border-color: var(--accent);
+}
+.photo-tray-number {
+  font-weight: 600;
+  font-size: var(--text-base);
+  line-height: 1;
+}
+.photo-tray-word {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--text-muted);
+}
+.photo-tray-spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+}
+.photo-editor-tray-tile.is-saved .photo-tray-word {
+  color: var(--good);
+  font-weight: 600;
+}
+.photo-editor-tray-tile.is-saved .photo-tray-word::before {
+  content: '✓ ';
+}
+.photo-editor-tray-tile.is-error .photo-tray-word {
+  color: var(--crit);
+  font-weight: 600;
+}
+.photo-editor-tray-tile.is-dropped {
+  opacity: 0.6;
+}
+
+/* ----- Close confirm, inside the editor's dialog, above it */
+
+.photo-editor-confirm-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+.photo-editor-confirm {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: inherit;
+  max-width: 440px;
+  width: 100%;
+  padding: var(--space-5);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-pop);
+}
+.photo-editor-confirm h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1.1rem;
+}
+.photo-editor-confirm p {
+  margin: 0 0 var(--space-4);
+}
+
+/* ----- Phone: full screen; stage, tray, panel stacked; actions as a sticky footer */
+
+@media (max-width: 620px) {
+  .photo-editor-backdrop {
+    align-items: stretch;
+  }
+  .photo-editor {
+    width: 100vw;
+    height: 100vh;
+    height: 100svh;
+    border: 0;
+    border-radius: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    box-sizing: border-box;
+  }
+  .photo-editor-head {
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-2);
+  }
+  .photo-editor-title {
+    font-size: var(--text-base);
+  }
+  /* "Photo 2 of 4" is the visible title; "Add photos" stays for screen readers. */
+  .photo-editor-title-main {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .photo-editor-sep {
+    display: none;
+  }
+  .photo-editor-position {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .photo-editor-head .btn,
+  .photo-editor-tray-tile,
+  .photo-editor-tools .btn {
+    min-height: 44px;
+  }
+  .photo-icon-btn {
+    width: 44px;
+    padding: 0;
+  }
+  .photo-nav-icon {
+    display: inline;
+    font-size: 1.4rem;
+  }
+  .photo-nav-text {
+    display: none;
+  }
+  .photo-editor-limit {
+    margin: var(--space-2) var(--space-3) 0;
+  }
+  .photo-editor-body {
+    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(200px, 1fr) auto auto auto;
+    grid-template-areas:
+      'stage'
+      'tray'
+      'panel'
+      'actions';
+  }
+  .photo-editor-stage {
+    min-height: 200px;
+  }
+  .photo-editor-panel {
+    overflow: visible;
+    border-left: 0;
+    padding: var(--space-3);
+  }
+  .photo-editor-actions {
+    position: sticky;
+    bottom: 0;
+    border-left: 0;
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom));
+  }
+  .photo-editor-actions .btn {
+    min-height: 44px;
+  }
+  .photo-editor-tray {
+    border-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-editor-tray {
+    scroll-behavior: auto;
+  }
+}
