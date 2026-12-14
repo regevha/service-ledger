@@ -6,16 +6,23 @@ test_report_photos_service.py."""
 from __future__ import annotations
 
 import asyncio
+import inspect
 import io
 import logging
+import random
 import tempfile
+import typing
 import uuid
 from datetime import date
 from pathlib import Path
 
 import pytest
+from fastapi import UploadFile
+from fastapi import params as fastapi_params
+from fastapi.routing import APIRoute
 from PIL import Image
 from sqlalchemy import event, select
+from starlette import formparsers
 from starlette.requests import Request
 
 from app import models
@@ -222,14 +229,58 @@ def test_an_upload_never_changes_the_report_or_starts_a_job(client, report_id):
     assert rows(models.Attachment) == [] and rows(models.ExtractionJob) == []
 
 
-def test_an_upload_uses_no_temporary_file(client, report_id, monkeypatch):
-    """R-1: the body is read into memory, never spooled to disk (no UploadFile, no temporary file)."""
-    def refuse(*args, **kwargs):
-        raise AssertionError("a temporary file was opened")
+def _photo_upload_route() -> APIRoute:
+    """The upload route as the app serves it (the app includes this router)."""
+    return next(
+        route for route in photo_routes.router.routes
+        if isinstance(route, APIRoute) and route.path == "/reports/{report_id}/photos" and "POST" in route.methods
+    )
 
+
+def noise_png(size=(720, 600)) -> bytes:
+    """Seeded noise as PNG: it does not compress, so it is over Starlette's 1 MB spool size. No face."""
+    image = Image.frombytes("RGB", size, random.Random(174).randbytes(size[0] * size[1] * 3))
+    out = io.BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue()
+
+
+def test_an_upload_uses_no_temporary_file(client, report_id, monkeypatch):
+    """R-1: the body is read into memory, never spooled to disk. Two checks, each of which fails if the route goes
+    back to a multipart form (`UploadFile`, `File` or `Form`):
+
+    - the route has no form or file parameter anywhere in its dependencies, so FastAPI never runs Starlette's
+      multipart parser for it;
+    - an upload over Starlette's 1 MB spool size (where an `UploadFile` part rolls over to a file on disk) opens no
+      temporary file: the spy sits on `starlette.formparsers.SpooledTemporaryFile`, the name the parser looks up
+      (it imports it from `tempfile`, so patching `tempfile` alone never sees it), and on `tempfile`'s own
+      functions, which the roll-over calls."""
+    route = _photo_upload_route()
+    assert route.body_field is None, "the photo upload route reads a form or file field"
+    hints = typing.get_type_hints(route.endpoint)
+    for name, parameter in inspect.signature(route.endpoint).parameters.items():
+        assert hints.get(name) is not UploadFile, f"{name} is an UploadFile"
+        assert not isinstance(parameter.default, (fastapi_params.Form, fastapi_params.File)), f"{name} is a form field"
+
+    opened: list[str] = []
+
+    def spy(name, real):
+        def recording(*args, **kwargs):
+            opened.append(name)
+            return real(*args, **kwargs)
+        return recording
+
+    monkeypatch.setattr(formparsers, "SpooledTemporaryFile",
+                        spy("starlette SpooledTemporaryFile", formparsers.SpooledTemporaryFile))
     for name in ("SpooledTemporaryFile", "TemporaryFile", "NamedTemporaryFile", "mkstemp", "mkdtemp"):
-        monkeypatch.setattr(tempfile, name, refuse)
-    assert upload(client, report_id, picture()).status_code == 201
+        monkeypatch.setattr(tempfile, name, spy(name, getattr(tempfile, name)))
+    data = noise_png()
+    assert formparsers.MultiPartParser.spool_max_size < len(data) < get_settings().max_image_upload_bytes
+
+    resp = upload(client, report_id, data, content_type="image/png")
+
+    assert resp.status_code == 201, resp.text
+    assert opened == [], f"temporary files were opened: {opened}"
 
 
 def test_the_body_is_read_with_a_cap(monkeypatch):
