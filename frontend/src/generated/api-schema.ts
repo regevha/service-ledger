@@ -6355,7 +6355,7 @@ export interface operations {
                     "application/json": components["schemas"]["AttachmentOut"];
                 };
             };
-            /** @description This exact file is already on file under a report that has been read. Body: {detail, existing_report_id}. Nothing is stored. */
+            /** @description The report is finalized (`This report is finalized. Press Edit to reopen it before adding documents.`), checked before the file is read; or this exact file is already on file under a report that has been read (body: {detail, existing_report_id}). Nothing is stored either way. */
             409: {
                 headers: {
                     [name: string]: unknown;
