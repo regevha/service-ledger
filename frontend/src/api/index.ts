@@ -21,3 +21,4 @@ export * from './instrumentModels';
 export * from './manufacturers';
 export * from './accuracy';
 export * from './workerStatus';
+export * from './reportPhotos';

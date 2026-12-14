@@ -177,6 +177,8 @@ export interface Report {
   created_at: string;
   finalized_at: string | null;
   attachments: Attachment[];
+  /** Photos on the report (report photos AC-10). The server sends the true count even while photos are switched off; hide it then. */
+  photo_count?: number;
 }
 
 // Denormalized shape GET /reports (filtered search) returns — distinct from
@@ -199,6 +201,8 @@ export interface ReportListItem {
   /** Only when the list was searched: an excerpt around the first match (matched runs are the found words), and the field it came from. */
   snippet?: { text: string; matched: boolean }[] | null;
   matched_field?: string | null;
+  /** Photos on the report (report photos AC-10); hide it while `report_photos_enabled` is false. */
+  photo_count?: number;
 }
 
 export interface Attachment {
@@ -307,7 +311,12 @@ export interface AppConfig {
   classification_confidence_threshold: number;
   // false without an API key: extracted values are placeholders.
   live_claude?: boolean;
+  /** Report photos switch (AC-27a): false hides Add photos, the strip and the counts. Optional so an older backend reads as on. */
+  report_photos_enabled?: boolean;
 }
+
+/** One photo on a report (GET/POST /reports/{id}/photos), from the generated schema. */
+export type ReportPhoto = components['schemas']['ReportPhotoOut'];
 
 // GET /analytics/fleet — mirrors backend/app/schemas.py's FleetAnalyticsOut
 // field for field; see services/analytics.py for how each number is derived.
