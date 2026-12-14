@@ -63,6 +63,7 @@ export function ReviewScreen({
   instrumentLine,
   onChangeInstrument,
   onBack,
+  photos,
 }: {
   template: ReportTemplate;
   fields: Record<string, unknown>;
@@ -130,6 +131,11 @@ export function ReviewScreen({
   onChangeInstrument?: () => void;
   /** Intake only: back to the Classify step. Shown in the heading row. */
   onBack?: () => void;
+  /**
+   * A saved report's photo block (report photos AC-07, AC-09), shown first in the fields column. It sits
+   * outside the fields' fieldset, so `readOnly` does not disable the thumbnails of a finalized report.
+   */
+  photos?: ReactNode;
 }) {
   // A low-confidence field stays flagged until the technician explicitly marks it checked.
   // Editing the value does not count: they may have typed over it without looking at the scan.
@@ -319,6 +325,7 @@ export function ReviewScreen({
           <ReviewRail template={template} reportDateFlagged={reportDateFlagged} isFlagged={isFlagged} readOnly={readOnly} onGo={goToField} />
         }
       >
+      {photos}
       <fieldset className="review-fieldset" disabled={readOnly}>
       <ReadOnlyContext.Provider value={readOnly}>
       <div

@@ -2,7 +2,8 @@
 /* Local values for the dark photo stage and the blur marks only; no new global tokens. */
 
 .photo-add,
-.photo-editor {
+.photo-editor,
+.photo-viewer-backdrop {
   --photo-stage: #0b0f17;
   --photo-stage-text: #ffffff;
   --photo-stage-muted: #c9d0de;
@@ -561,5 +562,355 @@
 @media (prefers-reduced-motion: reduce) {
   .photo-editor-tray {
     scroll-behavior: auto;
+  }
+}
+
+/* ---------- SL-170: the strip on the report page, the viewer and the counts (DESIGN.md 3 to 5) ---------- */
+
+/* ----- Photos block, first in the fields column, outside the fields' fieldset */
+
+.photo-section {
+  margin: 0 0 var(--space-5);
+}
+.photo-section-empty {
+  margin-bottom: var(--space-4);
+}
+.photo-section-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding-bottom: var(--space-2);
+}
+.photo-section-head .field-list-title:focus {
+  outline: none;
+}
+.photo-section-head .field-list-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.photo-section-add {
+  margin-left: auto;
+}
+.photo-section .banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+/* ----- Strip: one row that scrolls sideways */
+
+.photo-strip-wrap {
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-behavior: smooth;
+  padding: 4px 4px var(--space-2);
+  margin: 0 -4px;
+  border-radius: var(--radius-sm);
+}
+.photo-strip-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.photo-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: var(--space-2);
+}
+.photo-strip > li {
+  flex: none;
+  scroll-snap-align: start;
+}
+.photo-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 120px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+.photo-tile:hover .photo-tile-img,
+.photo-tile:focus-visible .photo-tile-img {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.photo-tile:focus-visible {
+  outline: none;
+}
+.photo-tile-img {
+  display: block;
+  width: 120px;
+  height: 90px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-sizing: border-box;
+}
+.photo-tile-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-faint);
+}
+.photo-tile-skeleton {
+  cursor: default;
+}
+.photo-tile-caption {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ----- Count pill on the report history and the reports list (neutral, no icon) */
+
+.photo-count-pill {
+  margin-left: var(--space-1);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  text-transform: none;
+}
+
+/* ----- Viewer: a full-screen dialog on a dark stage, in both themes */
+
+.photo-viewer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--photo-stage);
+  color: var(--photo-stage-text);
+}
+.photo-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+.photo-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.photo-viewer-position {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.photo-viewer-status {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--photo-stage-muted);
+}
+.photo-viewer-close {
+  font-size: 1.3rem;
+  line-height: 1;
+  width: 44px;
+  justify-content: center;
+}
+.photo-viewer-bar .btn {
+  min-height: 44px;
+}
+.photo-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-3);
+  touch-action: pan-y;
+}
+.photo-viewer-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  user-select: none;
+}
+.photo-viewer-img.is-loaded {
+  opacity: 1;
+  transition: opacity 150ms ease-out;
+}
+.photo-viewer-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+}
+.photo-viewer-failed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.photo-viewer-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  border-radius: 50%;
+  border: 1px solid var(--photo-stage-muted);
+  background: rgba(11, 15, 23, 0.7);
+  color: var(--photo-stage-text);
+  font-size: 1.8rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.photo-viewer-arrow-prev {
+  left: var(--space-3);
+}
+.photo-viewer-arrow-next {
+  right: var(--space-3);
+}
+.photo-viewer-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.photo-viewer-arrow:focus-visible,
+.photo-viewer-bar .btn:focus-visible,
+.photo-viewer-foot .btn:focus-visible {
+  outline: 2px solid var(--photo-stage-text);
+  outline-offset: 2px;
+}
+.photo-viewer-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+.photo-viewer-caption {
+  margin: 0;
+  max-width: 70ch;
+  font-size: 15px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.photo-viewer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.photo-viewer-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: min(560px, 100%);
+  background: var(--surface);
+  color: var(--text);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+}
+.photo-viewer-edit label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.photo-viewer-edit input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.photo-viewer-edit .photo-viewer-tools {
+  justify-content: flex-start;
+}
+.photo-viewer-edit .btn:focus-visible {
+  outline-color: var(--accent);
+}
+.photo-viewer-error {
+  margin: 0;
+  color: var(--crit);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.photo-viewer-confirm {
+  width: min(560px, 100%);
+  margin: 0;
+}
+.photo-viewer-confirm p {
+  margin: 0 0 var(--space-2);
+}
+.photo-viewer-confirm .photo-viewer-tools {
+  justify-content: flex-start;
+}
+.photo-viewer-confirm .btn:focus-visible {
+  outline-color: var(--accent);
+}
+.photo-viewer-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+.photo-viewer-steps {
+  display: flex;
+  gap: var(--space-2);
+}
+.photo-viewer-step {
+  flex: 1;
+  justify-content: center;
+  min-height: 44px;
+}
+
+@media (max-width: 620px) {
+  .photo-tile,
+  .photo-tile-img {
+    width: 104px;
+  }
+  .photo-tile-img {
+    height: 78px;
+  }
+  .photo-section-head .btn {
+    min-height: 44px;
+  }
+  .photo-viewer-stage {
+    padding: 0;
+  }
+  .photo-viewer-foot {
+    align-items: stretch;
+    padding: var(--space-2) var(--space-3) var(--space-3);
+  }
+  .photo-viewer-caption {
+    text-align: left;
+  }
+  .photo-viewer-tools .btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-strip-wrap {
+    scroll-behavior: auto;
+  }
+  .photo-viewer-img.is-loaded {
+    transition: none;
   }
 }
