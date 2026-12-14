@@ -583,12 +583,13 @@ test.describe('report photos', () => {
     const second = await addPhotoByApi(request, reportId);
     const photoUrl = (id: string, what: 'file' | 'thumbnail') => (url: URL) => url.pathname.endsWith(`/report-photos/${id}/${what}`);
 
-    // S-50: the photo list fails once; Try again loads it.
-    let listCalls = 0;
+    // S-50: the photo list fails until the test lets it through; Try again loads it. (A flag, not a count: the
+    // dev build's React StrictMode asks for the list twice on mount.)
+    let failList = true;
     await page.route(
       (url) => url.pathname.endsWith(`/reports/${reportId}/photos`),
       async (route: Route) => {
-        if (route.request().method() === 'GET' && listCalls++ === 0) {
+        if (route.request().method() === 'GET' && failList) {
           await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'List failed in this test' }) });
         } else await route.fallback();
       }
@@ -599,21 +600,23 @@ test.describe('report photos', () => {
     const section = page.getByTestId('photo-section');
     const listFailed = section.getByRole('alert');
     await expect(listFailed).toContainText('Photos could not be loaded.', { timeout: TIMEOUT.ui });
+    failList = false;
     await listFailed.getByRole('button', { name: 'Try again' }).click();
     const tiles = section.getByTestId('photo-tile');
     await expect(tiles).toHaveCount(2, { timeout: TIMEOUT.ui });
     await expect(tiles.nth(0)).toContainText('Photo not available', { timeout: TIMEOUT.ui });
 
-    // S-53: the full photo fails once; Try again shows it.
-    let fileCalls = 0;
+    // S-53: the full photo fails until the test lets it through; Try again shows it.
+    let failFile = true;
     await page.route(photoUrl(first.id, 'file'), async (route: Route) => {
-      if (fileCalls++ === 0) await route.abort('failed');
+      if (failFile) await route.abort('failed');
       else await route.fallback();
     });
     await tiles.nth(0).click();
     const viewer = page.getByTestId('photo-viewer');
     const photoFailed = viewer.locator('.photo-viewer-failed');
     await expect(photoFailed).toContainText('This photo could not be loaded.', { timeout: TIMEOUT.ui });
+    failFile = false;
     await photoFailed.getByRole('button', { name: 'Try again' }).click();
     await expect(viewer.locator('.photo-viewer-img.is-loaded')).toHaveCount(1, { timeout: TIMEOUT.ui });
 
