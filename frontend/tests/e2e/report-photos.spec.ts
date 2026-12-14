@@ -577,6 +577,211 @@ test.describe('report photos', () => {
     expect(await listPhotoIds(request, reportId)).toEqual([first.id, second.id]);
   });
 
+  test('AC-05 AC-07: the viewer edits a caption, and says what failed: the list, a thumbnail, the photo, a caption or a remove', async ({ page, request }) => {
+    const { reportId } = await seedPhotoReport(request, `E2E-Photos-Viewer-${Date.now()}`);
+    const first = await addPhotoByApi(request, reportId);
+    const second = await addPhotoByApi(request, reportId);
+    const photoUrl = (id: string, what: 'file' | 'thumbnail') => (url: URL) => url.pathname.endsWith(`/report-photos/${id}/${what}`);
+
+    // S-50: the photo list fails once; Try again loads it.
+    let listCalls = 0;
+    await page.route(
+      (url) => url.pathname.endsWith(`/reports/${reportId}/photos`),
+      async (route: Route) => {
+        if (route.request().method() === 'GET' && listCalls++ === 0) {
+          await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'List failed in this test' }) });
+        } else await route.fallback();
+      }
+    );
+    // S-51: the first photo's thumbnail does not load.
+    await page.route(photoUrl(first.id, 'thumbnail'), (route: Route) => route.abort('failed'));
+    await openReport(page, reportId);
+    const section = page.getByTestId('photo-section');
+    const listFailed = section.getByRole('alert');
+    await expect(listFailed).toContainText('Photos could not be loaded.', { timeout: TIMEOUT.ui });
+    await listFailed.getByRole('button', { name: 'Try again' }).click();
+    const tiles = section.getByTestId('photo-tile');
+    await expect(tiles).toHaveCount(2, { timeout: TIMEOUT.ui });
+    await expect(tiles.nth(0)).toContainText('Photo not available', { timeout: TIMEOUT.ui });
+
+    // S-53: the full photo fails once; Try again shows it.
+    let fileCalls = 0;
+    await page.route(photoUrl(first.id, 'file'), async (route: Route) => {
+      if (fileCalls++ === 0) await route.abort('failed');
+      else await route.fallback();
+    });
+    await tiles.nth(0).click();
+    const viewer = page.getByTestId('photo-viewer');
+    const photoFailed = viewer.locator('.photo-viewer-failed');
+    await expect(photoFailed).toContainText('This photo could not be loaded.', { timeout: TIMEOUT.ui });
+    await photoFailed.getByRole('button', { name: 'Try again' }).click();
+    await expect(viewer.locator('.photo-viewer-img.is-loaded')).toHaveCount(1, { timeout: TIMEOUT.ui });
+
+    // Edit caption: the input takes focus; Escape leaves the edit (not the viewer) and focus goes back to Edit caption.
+    const editCaption = viewer.getByRole('button', { name: 'Edit caption' });
+    await editCaption.click();
+    const captionInput = viewer.getByLabel('Caption (optional)');
+    await expect(captionInput).toBeFocused();
+    await captionInput.fill('Not this one');
+    await page.keyboard.press('Escape');
+    await expect(captionInput).toHaveCount(0);
+    await expect(viewer).toBeVisible();
+    await expect(editCaption).toBeFocused();
+
+    // S-66: the server refuses the caption; the edit stays open with the line, and Cancel leaves it.
+    const onePhoto = (url: URL) => url.pathname.endsWith(`/reports/${reportId}/photos/${first.id}`);
+    const refuse = async (route: Route) => {
+      const method = route.request().method();
+      if (method === 'PATCH' || method === 'DELETE') {
+        await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Refused in this test' }) });
+      } else await route.fallback();
+    };
+    await page.route(onePhoto, refuse);
+    await editCaption.click();
+    await captionInput.fill('Lamp housing');
+    await viewer.getByRole('button', { name: 'Save caption' }).click();
+    await expect(viewer.getByRole('alert')).toHaveText('The caption could not be saved. Try again.');
+    await viewer.getByRole('button', { name: 'Cancel' }).click();
+    await expect(captionInput).toHaveCount(0);
+
+    // S-62: the server refuses the remove; the confirm stays with the line, and Escape closes the confirm only.
+    await viewer.getByRole('button', { name: 'Remove photo' }).click();
+    const confirm = viewer.getByRole('alertdialog');
+    await confirm.getByRole('button', { name: 'Remove photo' }).click();
+    await expect(confirm.getByRole('alert')).toHaveText('The photo could not be removed. Try again.');
+    await page.keyboard.press('Escape');
+    await expect(confirm).toHaveCount(0);
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByRole('button', { name: 'Remove photo' })).toBeFocused();
+    expect(await listPhotoIds(request, reportId)).toEqual([first.id, second.id]);
+
+    // S-65: the caption saved with Enter shows in the viewer and, after Close, on the tile.
+    await page.unroute(onePhoto, refuse);
+    await editCaption.click();
+    await captionInput.fill('Lamp housing');
+    await captionInput.press('Enter');
+    await expect(viewer.locator('.photo-viewer-status')).toHaveText('Caption saved');
+    await expect(viewer.locator('.photo-viewer-caption')).toHaveText('Lamp housing');
+    await expect(editCaption).toBeFocused();
+
+    // Tab stays inside the viewer, both ways.
+    for (let k = 0; k < 8; k++) {
+      await page.keyboard.press(k % 2 ? 'Tab' : 'Shift+Tab');
+      expect(await viewer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+
+    // Escape closes the viewer; the tile has the new caption.
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(tiles.nth(0)).toContainText('Lamp housing');
+    const saved = await okJson<{ id: string; caption: string | null }[]>(await request.get(`${API_BASE}/reports/${reportId}/photos`), 'list photos');
+    expect(saved.map((p) => p.caption)).toEqual(['Lamp housing', null]);
+
+    // The browser's Back button closes the viewer and stays on the report page.
+    await tiles.nth(1).click();
+    await expect(viewer).toHaveAttribute('aria-label', 'Photo 2 of 2');
+    await page.goBack();
+    await expect(viewer).toHaveCount(0);
+    await expect(page.getByTestId('field-list')).toBeVisible();
+  });
+
+  test('the editor steps through a batch, asks before closing with unsaved photos, and retries a save the server refused', async ({ page, request }) => {
+    const { reportId } = await seedPhotoReport(request, `E2E-Photos-Editor-${Date.now()}`);
+    await openReport(page, reportId);
+    const editor = await pickPhotos(page, [NO_FACE, NO_FACE]);
+    const save = editor.getByRole('button', { name: 'Save photo' });
+    const position = editor.locator('.photo-editor-position');
+    await expect(position).toHaveText(/Photo 1 of 2$/);
+    await expect(save).toBeEnabled({ timeout: TIMEOUT.flow });
+
+    // Previous and Next, and the tray.
+    await editor.getByRole('button', { name: 'Next photo' }).click();
+    await expect(position).toHaveText(/Photo 2 of 2$/);
+    await editor.getByRole('button', { name: 'Previous photo' }).click();
+    await expect(position).toHaveText(/Photo 1 of 2$/);
+    const tray = editor.getByRole('list', { name: 'Photos in this batch' }).getByRole('button');
+    await expect(tray).toHaveCount(2);
+    await tray.nth(1).click();
+    await expect(position).toHaveText(/Photo 2 of 2$/);
+    await tray.nth(0).click();
+    await expect(position).toHaveText(/Photo 1 of 2$/);
+    await expect(save).toBeEnabled({ timeout: TIMEOUT.flow });
+
+    // Hide and show the marks; a blur box added and undone; Crop entered and cancelled.
+    await editor.getByRole('button', { name: 'Hide marks' }).click();
+    await editor.getByRole('button', { name: 'Show marks' }).click();
+    await editor.getByRole('button', { name: 'Blur an area' }).click();
+    await editor.getByRole('button', { name: 'Add a blur box' }).click();
+    await editor.getByRole('group', { name: /^New blur box/ }).press('Enter');
+    await expect(editor.locator('.photo-editor-status')).toContainText('1 area blurred by you.');
+    const undo = editor.getByRole('button', { name: 'Undo' });
+    await expect(undo).toBeEnabled();
+    await undo.click();
+    await expect(undo).toBeDisabled();
+    await editor.getByRole('button', { name: 'Blur an area' }).click();
+    await editor.getByRole('button', { name: 'Crop', exact: true }).click();
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(editor.getByRole('button', { name: 'Apply crop' })).toHaveCount(0);
+
+    // Close with two photos unsaved asks first; Keep editing and Escape both keep the editor open.
+    const closeEditor = editor.getByRole('button', { name: 'Close', exact: true });
+    await closeEditor.click();
+    const ask = page.getByRole('alertdialog', { name: 'Close without saving?' });
+    await expect(ask).toContainText('2 photos are not saved yet.');
+    await ask.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(closeEditor).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(ask).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(ask).toHaveCount(0);
+    await expect(editor).toBeVisible();
+
+    // The server refuses the first save; Try again saves it. The caption is refused too, so the photo is saved without it.
+    let posts = 0;
+    let patches = 0;
+    await page.route(
+      (url) => /\/reports\/[^/]+\/photos(\/[^/]+)?\/?$/.test(url.pathname),
+      async (route: Route) => {
+        const method = route.request().method();
+        if (method === 'POST' && posts++ === 0) {
+          await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Refused in this test' }) });
+        } else if (method === 'PATCH') {
+          patches++;
+          await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Refused in this test' }) });
+        } else await route.fallback();
+      }
+    );
+    await editor.getByLabel('Caption (optional)').fill('Lamp housing');
+    await save.click();
+    const failure = editor.locator('.photo-editor-error');
+    await expect(failure).toContainText('Refused in this test', { timeout: TIMEOUT.flow });
+    expect(await listPhotoIds(request, reportId)).toEqual([]);
+    await failure.getByRole('button', { name: 'Try again' }).click();
+    const notice = editor.locator('.photo-editor-notice');
+    await expect(notice).toContainText('The photo was saved without its caption.', { timeout: TIMEOUT.flow });
+    expect(patches).toBe(1);
+    await notice.getByRole('button', { name: 'OK' }).click();
+    await expect(notice).toHaveCount(0);
+
+    // Photo 2 is dropped: every photo is saved or dropped, so the editor closes.
+    await expect(position).toHaveText(/Photo 2 of 2$/, { timeout: TIMEOUT.flow });
+    await editor.getByRole('button', { name: 'Drop photo' }).click();
+    await expect(editor).toHaveCount(0, { timeout: TIMEOUT.flow });
+    const saved = await okJson<{ caption: string | null }[]>(await request.get(`${API_BASE}/reports/${reportId}/photos`), 'list photos');
+    expect(saved.map((p) => p.caption)).toEqual([null]);
+    await expect(page.getByTestId('photo-section').getByTestId('photo-count')).toHaveText('1 of 10 photos');
+
+    // One more pick, closed without saving: nothing is added.
+    const again = await pickPhotos(page, [NO_FACE]);
+    await again.getByRole('button', { name: 'Close', exact: true }).click();
+    const askAgain = page.getByRole('alertdialog', { name: 'Close without saving?' });
+    await expect(askAgain).toContainText('1 photo is not saved yet.');
+    await askAgain.getByRole('button', { name: 'Close without saving' }).click();
+    await expect(again).toHaveCount(0);
+    expect(await listPhotoIds(request, reportId)).toHaveLength(1);
+  });
+
   test('the 10-photo cap: extra picks are left out, the server refuses the 11th, and Add photos turns off', async ({ page, request }) => {
     const { reportId } = await seedPhotoReport(request, `E2E-Photos-Cap-${Date.now()}`);
     for (let i = 0; i < 9; i++) await addPhotoByApi(request, reportId);
