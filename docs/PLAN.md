@@ -348,14 +348,16 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-167 | Demo seed photos (drawn, no people or labels) | db-engineer | 3 | SL-164 | AC-32 | done |
 | SL-168 | Add photos: picker, face step, preview, blur boxes, crop, caption, reminder | frontend-dev | 4 | SL-162, SL-166 | AC-01, AC-03, AC-04, AC-11, AC-11a, AC-11b, AC-13, AC-17, AC-18, AC-23 | unverified |
 | SL-169 | Privacy acceptance suite (faces, metadata, logs, exports) | tester | 4 | SL-166 | AC-06, AC-15, AC-21, AC-30, AC-31 | done |
-| SL-170 | Photo strip, viewer, finalized lock, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | in-review |
-| SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-10, AC-11, AC-11a, AC-11b, AC-13, AC-15, AC-17, AC-18, AC-20, AC-27a | in-review |
-| SL-174 | Review follow-ups on the server: finalized report refuses documents, photo lock under row lock, temp-file and metadata tests | backend-dev | 6 | | AC-02, AC-02a, AC-06, AC-21 | todo |
-| SL-175 | Held-out face test set: openly licensed real photos, hand-marked faces, detector measurement | tester | 6 | | AC-15, AC-16 | todo |
-| SL-176 | Browser face passes match the server (full-size 640 px tiles), measured before and after | frontend-dev | 6 | SL-175 | AC-11, AC-11b, AC-16 | todo |
+| SL-170 | Photo strip, viewer, finalized lock, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | unverified |
+| SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-10, AC-11, AC-11a, AC-11b, AC-13, AC-15, AC-17, AC-18, AC-20, AC-27a | done |
+| SL-174 | Review follow-ups on the server: finalized report refuses documents, photo lock under row lock, temp-file and metadata tests | backend-dev | 6 | | AC-02, AC-02a, AC-06, AC-21 | done |
+| SL-175 | Held-out face test set: openly licensed real photos, hand-marked faces, detector measurement | tester | 6 | | AC-15, AC-16 | blocked |
+| SL-176 | Browser face passes match the server (full-size 640 px tiles), measured before and after | frontend-dev | 6 | SL-175 | AC-11, AC-11b, AC-16 | blocked |
 | SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | done |
 | SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | unverified |
 
-Unverified rows: SL-161 (Docker image build not run), SL-162 (the browser detector is first used on a screen in SL-168), SL-165 (the Azure commands were not run), SL-168 (components only until SL-170 puts them on the report page; no look in a browser yet, #521), SL-173 (the flows passed in CI Playwright; no look at the running app, since the build workspace has no browser).
+Unverified rows: SL-161 (Docker image build not run), SL-162 (the browser detector is first used on a screen in SL-168), SL-165 (the Azure commands were not run), SL-168 (components only until SL-170 puts them on the report page; no look in a browser yet, #521), SL-173 (the flows passed in CI Playwright; no look at the running app, since the build workspace has no browser). SL-170 (the strip and viewer passed in CI Playwright, SL-171, desktop and phone; no look at the running app yet, and the review screen's strip, AC-09, has no browser test).
+
+Wave 6 (2026-12-14): SL-171 and SL-174 merged (#524, #529). SL-171's real-browser face test records one known miss: the browser leaves a face in the `screen.jpg` test image (a face on a monitor), and the server's own face check finds and blurs it. The owner decided this is not a showstopper for demo-ready; SL-176 is the fix. Blocked rows: SL-175 and SL-176 wait on issue #530 (the build workspace cannot reach the openly licensed photo source). The owner deferred both on 2026-12-14; they are not on the path to demo-ready.
 
 Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-173.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0030`; the ledger reserves `0031` to `0033`), and the lead adds its ledger row then. It took `0031_report_photos`; the reserved rows moved up by one.
