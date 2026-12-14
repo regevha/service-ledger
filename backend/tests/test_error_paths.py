@@ -42,6 +42,7 @@ def test_config_endpoint_returns_the_real_configured_thresholds(client, monkeypa
         "field_confidence_threshold": 0.42,
         "classification_confidence_threshold": 0.99,
         "live_claude": False,
+        "report_photos_enabled": True,
     }
 
 

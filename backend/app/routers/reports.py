@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -102,6 +103,37 @@ def create_report(payload: schemas.ReportCreate, db: Session = Depends(get_db)):
 MAX_PAGE_SIZE = 500
 
 
+def photo_counts(db: Session, report_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """How many photos each of these reports has (docs/features/report-photos, AC-10): one grouped count for the
+    whole page, never one query per row. A report with none is left out (read it as 0)."""
+    if not report_ids:
+        return {}
+    rows = db.execute(
+        select(models.ReportPhoto.report_id, func.count())
+        .where(models.ReportPhoto.report_id.in_(report_ids))
+        .group_by(models.ReportPhoto.report_id)
+    ).all()
+    return {report_id: count for report_id, count in rows}
+
+
+def _list_items(db: Session, reports: list[models.Report]) -> list[schemas.ReportListItemOut]:
+    """The list rows for a page of reports, with their photo counts."""
+    counts = photo_counts(db, [r.id for r in reports])
+    items = []
+    for r in reports:
+        item = list_item(r)
+        item.photo_count = counts.get(r.id, 0)
+        items.append(item)
+    return items
+
+
+def _report_out(db: Session, report: models.Report) -> schemas.ReportOut:
+    """ReportOut for one report, with its photo count (AC-10)."""
+    out = schemas.ReportOut.model_validate(report)
+    out.photo_count = photo_counts(db, [report.id]).get(report.id, 0)
+    return out
+
+
 def _page(query, limit: int | None, offset: int):
     """Apply limit/offset. The caller orders the query first, with a unique tiebreaker so pages never overlap."""
     if offset:
@@ -173,17 +205,15 @@ def search_reports(
         _match, rank = report_search.match_expressions(q)
         ranked = query.order_by(rank.desc(), models.Report.created_at.desc(), models.Report.id)
         reports = _page(ranked, limit, offset).all()
-        items = []
-        for r in reports:
-            item = list_item(r)
+        items = _list_items(db, reports)
+        for r, item in zip(reports, items):
             found = report_search.build_excerpt(report_search.report_segments(r), q)
             if found:
                 item.snippet = [schemas.SnippetPiece(**piece) for piece in found[0]]
                 item.matched_field = found[1]
-            items.append(item)
         return items
     reports = _page(query.order_by(models.Report.created_at.desc(), models.Report.id), limit, offset).all()
-    return [list_item(r) for r in reports]
+    return _list_items(db, reports)
 
 
 @router.post("/reports/parse-search", response_model=schemas.ReportSearchParseOut)
@@ -297,7 +327,7 @@ def get_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
-    return report
+    return _report_out(db, report)
 
 
 @router.get("/reports/{report_id}/item", response_model=schemas.ReportListItemOut)
@@ -307,7 +337,7 @@ def get_report_item(report_id: uuid.UUID, db: Session = Depends(get_db)):
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
-    return list_item(report)
+    return _list_items(db, [report])[0]
 
 
 @router.get("/reports/{report_id}/duplicates", response_model=list[schemas.DuplicateReportOut])
@@ -321,13 +351,15 @@ def get_report_duplicates(report_id: uuid.UUID, db: Session = Depends(get_db)):
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
+    found = find_saved_duplicates(db, report)
+    items = _list_items(db, [other for other, _reason, _work_order in found])
     return [
         schemas.DuplicateReportOut(
-            **list_item(other).model_dump(),
+            **item.model_dump(),
             reason=reason,
             work_order_number=work_order,
         )
-        for other, reason, work_order in find_saved_duplicates(db, report)
+        for item, (_other, reason, work_order) in zip(items, found)
     ]
 
 
@@ -406,7 +438,7 @@ def confirm_template(report_id: uuid.UUID, payload: schemas.TemplateConfirmation
         db.rollback()
         raise HTTPException(409, "That template was just deleted — pick another and try again.") from None
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 _DOWNTIME_KEYS = ("fault_noticed_date", "fault_noticed_half", "service_end_half")
@@ -484,7 +516,7 @@ def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpda
 
     db.commit()
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 @router.post("/reports/{report_id}/finalize", response_model=schemas.ReportOut)
@@ -499,14 +531,14 @@ def finalize_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
     if report.status == models.ReportStatus.finalized:
         # Finalizing twice (a retry after the reply was lost, a double click) is not an error and
         # changes nothing: the report keeps the time it was first finalized.
-        return report
+        return _report_out(db, report)
     if report.status not in (models.ReportStatus.extracted, models.ReportStatus.in_review):
         raise HTTPException(409, f"Cannot finalize a report in status '{report.status.value}'")
     report.status = models.ReportStatus.finalized
     report.finalized_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 @router.post("/reports/{report_id}/reopen", response_model=schemas.ReportOut)
@@ -526,14 +558,14 @@ def reopen_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
     if not report:
         raise HTTPException(404, "Report not found")
     if report.status == models.ReportStatus.in_review:
-        return report
+        return _report_out(db, report)
     if report.status != models.ReportStatus.finalized:
         raise HTTPException(409, "Only a finalized report can be reopened.")
     report.status = models.ReportStatus.in_review
     report.finalized_at = None
     db.commit()
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 @router.delete("/reports/{report_id}", status_code=204)
