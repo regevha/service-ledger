@@ -116,6 +116,7 @@ Shown in a `banner banner-crit` with `role="alert"` in the panel, above the acti
 | Answer | Message | Next step |
 |---|---|---|
 | 409 | S-30 "This report already has 10 photos." | Drop photo; the remaining photos are dropped too, with S-44 |
+| 409, total size | S-45 "This photo would take the report over 10 MB of photos." | Crop it smaller and Save again, or Drop photo; the remaining photos stay (a smaller one may still fit) |
 | 413 | S-33 "This photo is too large (over 5 MB)." | Crop it smaller and Save again, or Drop photo |
 | 415 | S-31 "Only JPEG, PNG and WebP photos can be added." | Drop photo |
 | 422 | S-32 "This photo could not be read." or the existing `image_size` message | Drop photo |
@@ -253,6 +254,7 @@ New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-st
 | S-36 | After S-35 | It may have been deleted. Close this and go back to the reports list. |
 | S-37 | 404, switch off | Photos are turned off for this site. Nothing was saved. |
 | S-38 | No answer | The photo could not be saved. Check your connection and try again. |
+| S-45 | 409, total size (API.md) | This photo would take the report over {n} MB of photos. |
 | S-39 | Caption PATCH failed | The photo was saved without its caption. You can add the caption on the report page. |
 | S-40 | Editor close confirm, title | Close without saving? |
 | S-41 | Editor close confirm, text | 1 photo is not saved yet. / {n} photos are not saved yet. They will not be added to the report. Photos you already saved stay. |

@@ -36,7 +36,6 @@ acceptance:
 - AC-09
 - AC-10
 - AC-27a
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Strip of thumbnails with captions, tap opens full size with next and previous. Draft or in review: Add photos
 # and remove. Finalized: read-only, and Edit unlocks photos together with fields (user decision 2026-12-13).
 # Photo count on the instrument's report history and the reports list. report_photos_enabled false: no button,

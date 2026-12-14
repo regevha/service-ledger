@@ -39,6 +39,7 @@ The brief first said an admin moves a finalized report back to not finalized, an
 |---|---|---|
 | `REPORT_PHOTOS_ENABLED` | `true` | `backend/app/config.py` (`report_photos_enabled`), `backend/.env.example`, `deploy/azure/README.md` |
 | Photos per report | 10 | constant in `services/report_photos.py` (R-5) |
+| `REPORT_PHOTOS_MAX_TOTAL_BYTES` | `10485760` (10 MB) | `backend/app/config.py` (`report_photos_max_total_bytes`), `backend/.env.example`, `deploy/azure/README.md`; sum of the stored photos of one report, thumbnails not counted (AC-24, R-5) |
 | Caption | 200 characters, scrubbed | `services/report_photos.py` (AC-04) |
 | Stored photo | JPEG quality 85, long side at most 2000 px, at most `max_image_upload_bytes` (5 MB) | reuses `MAX_SIDE` and the existing setting |
 | Thumbnail | JPEG, 320 px long side | `services/report_photos.py` (AC-25) |

@@ -339,11 +339,11 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 
 | ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
-| SL-161 | Server face detector: package, model file, `photo_faces.py`, test images | backend-dev | 1 | | AC-12, AC-14, AC-15, AC-16 | in-review |
+| SL-161 | Server face detector: package, model file, `photo_faces.py`, test images | backend-dev | 1 | | AC-12, AC-14, AC-15, AC-16 | unverified |
 | SL-162 | Browser face detector: package, self-hosted model, `photoFaces.ts` | frontend-dev | 1 | | AC-11, AC-11a, AC-11b, AC-12 | in-review |
-| SL-163 | `report_photos` model and migration | db-engineer | 1 | | AC-28, R-7 | in-review |
-| SL-164 | Photo pipeline service: checks, re-encode, face check, thumbnail, files | backend-dev | 2 | SL-161, SL-163 | AC-05, AC-14, AC-19, AC-20, AC-22, AC-23, AC-24, AC-25, AC-28 | todo |
-| SL-165 | Deploy docs: switch and backups | devops | 2 | | AC-27a, AC-29 | todo |
+| SL-163 | `report_photos` model and migration | db-engineer | 1 | | AC-28, R-7 | done |
+| SL-164 | Photo pipeline service: checks, re-encode, face check, thumbnail, files | backend-dev | 2 | SL-161, SL-163 | AC-05, AC-14, AC-19, AC-20, AC-22, AC-23, AC-24, AC-25, AC-28 | in-review |
+| SL-165 | Deploy docs: switch and backups | devops | 2 | | AC-27a, AC-29 | in-review |
 | SL-166 | Photo endpoints, switch, `photo_count`, generated API types | backend-dev | 3 | SL-164 | AC-02, AC-04, AC-05, AC-06, AC-10, AC-26, AC-27, AC-27a, AC-30 | todo |
 | SL-167 | Demo seed photos (drawn, no people or labels) | db-engineer | 3 | SL-164 | AC-32 | todo |
 | SL-168 | Add photos: picker, face step, preview, blur boxes, crop, caption, reminder | frontend-dev | 4 | SL-162, SL-166 | AC-01, AC-03, AC-04, AC-11, AC-11a, AC-11b, AC-13, AC-17, AC-18, AC-23 | todo |

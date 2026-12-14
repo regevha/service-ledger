@@ -27,9 +27,9 @@ The browser has already shrunk the photo, blurred faces and the person's boxes, 
 1. type from the bytes (`services/documents.detect_media_type`): JPEG, PNG or WebP only; GIF and everything else refused (AC-22);
 2. size (`max_image_upload_bytes`, 5 MB) and pixel ceiling (`max_image_pixels_total`, `services/image_size.py`) (AC-23);
 3. decode with Pillow, apply the EXIF orientation, convert to RGB, drop every other piece of metadata;
-4. face check (`services/photo_faces.py`, SL-161): every face found is blurred in the pixel buffer; `server_blurred` is set when at least one was (AC-14);
-5. shrink to at most 2000 px on the long side if the browser did not (backstop for AC-23);
-6. encode JPEG (quality 85, no EXIF, no ICC, no comment, no embedded thumbnail) and a thumbnail of 320 px on the long side (AC-25);
+4. shrink to at most 2000 px on the long side if the browser did not (backstop for AC-23), before the face check so the detector sees the same scale as in the browser;
+5. face check (`services/photo_faces.py`, SL-161): every face found is blurred in the pixel buffer; `server_blurred` is set when at least one was (AC-14);
+6. encode JPEG (quality 85, no EXIF, no ICC, no comment, no embedded thumbnail) and a thumbnail of 320 px on the long side (AC-25); the encoded photo is checked again against `max_image_upload_bytes`, and against the report total: the sum of `size_bytes` of the report's photos plus the new photo must not exceed `report_photos_max_total_bytes` (AC-24), still under the row lock taken for the count;
 7. write both files under `<report id>/photos/` on the storage root, add the row, commit; on a failed commit the two files are removed.
 
 `201` → `ReportPhotoOut`.
@@ -47,6 +47,8 @@ Errors, checked in this order:
 | 415 | not JPEG, PNG or WebP by its bytes | `Only JPEG, PNG and WebP photos can be added.` |
 | 422 | cannot be decoded, or over the pixel ceiling | `This photo could not be read.` / the existing `image_size` message |
 | 500 | the face check could not run on the server | `The photo could not be checked. Nothing was saved.` Nothing is written (R-1). |
+| 413 | the encoded photo is over `max_image_upload_bytes` | `This photo is too large (over 5 MB).` |
+| 409 | the encoded photo would take the report's stored photos over `report_photos_max_total_bytes` (AC-24) | `This photo would take the report over 10 MB of photos.` The number is the setting in whole MB. |
 
 ### `PATCH /reports/{report_id}/photos/{photo_id}`
 Body `{"caption": string | null}`. The caption is trimmed, passed through `services/privacy.scrub_text` (AC-04) and stored; empty means none.

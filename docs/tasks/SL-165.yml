@@ -18,6 +18,6 @@ ui: false
 acceptance:
 - AC-27a
 - AC-29
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Docs only; no script changes (backup.sh and restore.sh copy the whole share). Say how to turn photos off with
 # REPORT_PHOTOS_ENABLED=false and that a photo removed in the app stays in older backups until they are deleted.
+# Also name REPORT_PHOTOS_MAX_TOTAL_BYTES (default 10 MB, total stored photos per report) and how to change it.

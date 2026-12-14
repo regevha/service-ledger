@@ -41,7 +41,6 @@ acceptance:
 - AC-17
 - AC-18
 - AC-23
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Components only; SL-170 wires them into the report page. Input accepts images, several at once. Per photo:
 # shrink (imageUpload), face step, preview with blurred areas marked, draw boxes to blur, crop, caption, drop.
 # Only the saved canvas is uploaded; object URLs revoked, nothing kept in storage or IndexedDB. Detector cannot

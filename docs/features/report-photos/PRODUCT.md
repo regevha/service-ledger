@@ -1,6 +1,6 @@
 # Report photos: product brief
 
-Status: questions answered 2026-12-13 and specified by the architect the same day ([plan](PLAN.md), [API](API.md), [data model](DATA_MODEL.md)). No open product questions: Q5 was settled again after the architect's check (R-17). Not scheduled for building (the user: kept as a brief for now).
+Status: questions answered 2026-12-13 and specified by the architect the same day ([plan](PLAN.md), [API](API.md), [data model](DATA_MODEL.md)). No open product questions: Q5 was settled again after the architect's check (R-17). Being built since 2026-12-13 (SL-161 to SL-171 in `docs/PLAN.md`).
 Owner: product-manager. Date: 2026-12-13.
 
 ## Problem and users
@@ -76,7 +76,7 @@ The user: "I'm sure that faces should not be stored." The rule is that no stored
 ### US-6 Limits (must)
 - AC-22 (must): JPEG, PNG and WebP are taken. iPhone photos are taken as the browser hands them over (Safari converts HEIC to JPEG on upload). Anything else is refused, judged from the file's bytes, not its name, as attachments are today (`services/attachment_types.py`).
 - AC-23 (must): Each photo is shrunk in the browser to at most 2000 px on its long side and saved as JPEG, using the same code as New report (`frontend/src/imageUpload.ts`). The server refuses a photo over 5 MB after shrinking (the current `max_image_upload_bytes`) or over the existing pixel ceiling.
-- AC-24 (must): At most 10 photos per report (R-5).
+- AC-24 (must): At most 10 photos per report, and at most 10 MB of stored photos per report, counted as the sum of the stored photos' sizes (thumbnails not counted). Whichever limit is reached first applies: a photo that would take the report over the total is refused with a message that says so. The total is a setting in the backend env file (`REPORT_PHOTOS_MAX_TOTAL_BYTES`, default 10 MB) (R-5).
 - AC-25 (must): A thumbnail (about 320 px) is made on the server from the stored photo and kept beside it. Report pages load thumbnails; the full photo loads only when opened.
 
 ### US-7 Storage and access (must)
@@ -143,7 +143,7 @@ When the detector is unsure, both options blur (AC-12): a low score still counts
 | R-2 | Photos are separate from report documents: never read by the model, never counted in the 60 daily jobs, never used for duplicate checks. | assumed |
 | R-3 | Adding or removing photos never changes the report's status, fields or finalized date. | assumed |
 | R-4 | JPEG, PNG, WebP; shrunk to 2000 px long side; at most 5 MB after shrinking. | assumed (same values as New report) |
-| R-5 | At most 10 photos per report. | assumed |
+| R-5 | At most 10 photos per report, and at most 10 MB of stored photos per report (env setting, default 10 MB), whichever comes first. | 10 photos assumed; 10 MB total decided 2026-12-14 |
 | R-6 | Removing a photo deletes the file and thumbnail at once; there is no recycle bin. | assumed |
 | R-7 | No metadata and no original file name are stored. | assumed |
 | R-8 | Photos are served only through the app behind sign-in; no public or direct storage links. | assumed |
@@ -186,3 +186,4 @@ R-2 to R-7; the 200-character caption; the 320 px thumbnail; the wording of the 
 - 2026-12-13: User answered Q6 ("the report and the photos ... should have the same life cycle"): photos are kept as long as their report and deleted with it. R-18 added; the privacy table updated. No open product questions remain. The user said the feature stays a brief for now; nothing is scheduled for building.
 - 2026-12-13: Architect's check of every branch: there is no action that moves a finalized report back to not finalized, and no admin role. What exists is Edit on a finalized report: anyone signed in can change it in place, and it stays finalized. The user chose to reuse Edit ("Reuse Edit"): AC-02, AC-02a, AC-05 and R-17 rewritten; no move-back action is built.
 - 2026-12-13: User answered the design brief's Cancel question ("Yes" to saving at once): on a finalized report in Edit, photo changes are saved at once and Cancel does not undo them; the page says so (DESIGN.md S-06). Lead assumptions recorded in DESIGN.md: the strip follows the fields' lock, the instrument delete text names photos, the report delete text names photos only with the switch on and photos present.
+- 2026-12-14: The user added a cap of 10 MB on the total size of a report's stored photos ("Ten megabytes for the whole report sounds like a starting point"), kept in the backend env file ("I want this cap to be stored in the env file"). AC-24 and R-5 updated. With photos of about 1 MB each, the total may be reached before 10 photos; whichever limit comes first applies (lead assumption).

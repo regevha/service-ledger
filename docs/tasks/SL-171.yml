@@ -29,7 +29,6 @@ acceptance:
 - AC-18
 - AC-20
 - AC-27a
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Desktop and phone projects. Add several photos, see blurred areas in the preview, caption, save, open full
 # size, remove; the 11th photo refused; finalized report read-only until Edit; detector made to fail shows the
 # one line and sends nothing; download name; switch off hides everything. Fixture images generated or licensed,
