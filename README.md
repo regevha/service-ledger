@@ -124,6 +124,8 @@ reachable from the internet.
 
 ## License and security
 
+Third-party licences and permissions: [`docs/LICENSES.md`](docs/LICENSES.md).
+
 All rights reserved (see [`LICENSE`](LICENSE)). Report vulnerabilities through
 GitHub's private vulnerability reporting, not a public issue (see
 [`SECURITY.md`](SECURITY.md)).
