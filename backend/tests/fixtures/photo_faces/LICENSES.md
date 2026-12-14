@@ -24,7 +24,9 @@ The faces were cut from these sheets without their caption bands, resized and pl
 (`build_fixtures.py` holds the exact tiles). The dataset's own README says all its images are synthetically
 generated (StyleGAN2-based) and have no privacy or licence issues. Note for reviewers: the generator behind
 them (StyleGAN2, trained on the FFHQ photo set) has its own licence terms; the dataset author publishes the
-images under MIT.
+images under MIT. StyleGAN2's licence (NVIDIA Source Code License-NC) allows non-commercial use only; these photos
+are test inputs, never in the server image or the built app, but the public repository serves them. Full
+write-up: `docs/features/report-photos/LICENSES.md`.
 
 ### MIT licence of the SFHQ repository
 
