@@ -1,6 +1,6 @@
 # Report photos: who built what, wave by wave
 
-This is the lead's record of every agent that took part in building report photos, waves 1 to 6. It covers what each one built, the tests it added, who reviewed it, what the fix rounds changed, and where the work ended up. Wave 6 (SL-171, browser tests) is in progress.
+This is the lead's record of every agent that took part in building report photos, waves 1 to 6. It covers what each one built, the tests it added, who reviewed it, what the fix rounds changed, and where the work ended up. Wave 6 merged on Dec 14. Its last two tasks, SL-175 and SL-176, are deferred until issue #530 (the owner's decision); they are not on the path to demo-ready.
 
 ## How the team worked
 - **Builders:** each task went to one helper (`backend-dev`, `frontend-dev`, `db-engineer`, `devops`, `tester`, `ux-reviewer`). It worked in its own worktree and branch and committed locally. The lead checked the commit and pushed it.
@@ -35,11 +35,15 @@ Every row used the model setting `opus`. The exact version is given to the owner
 | 4 | reviewer | one review each for SL-168 and SL-169, plus one check of the fixes | 3 |
 | 5 | frontend-dev | SL-170 photo strip and viewer | 1 |
 | 5 | reviewer | SL-170 | 1 |
-| 6 | e2e-tester | SL-171 browser tests | 1 (review not run yet) |
+| 6 | e2e-tester | SL-171 browser tests | 1, then 1 fix round |
+| 6 | reviewer | SL-171, plus one check of the fixes | 2 |
+| 6 | backend-dev | SL-174 server follow-ups | 1 |
+| 6 | reviewer | SL-174 | 1 |
+| 6 | reviewer-light | the lead's two extra browser tests in #524, plus one check of the fix | 2 |
 
 The `product-manager` and `architect` wrote the feature's PRODUCT, API and DATA_MODEL documents and its task specs in an earlier session, before this build started. They are not counted here.
 
-**Reviewer runs, reconciled:** 13 for waves 1 to 5 (4 + 3 + 2 + 3 + 1). An earlier summary to the owner said 6 because it counted only waves 3 to 5; waves 1 and 2 add 7. The wave 1 and 2 counts come from the lead's notes. The notes don't say whether a separate check ran after the SL-161 and design fix rounds, so the true count may be one or two higher.
+**Reviewer runs, reconciled:** 13 for waves 1 to 5 (4 + 3 + 2 + 3 + 1), and 5 in wave 6. An earlier summary to the owner said 6 because it counted only waves 3 to 5; waves 1 and 2 add 7. The wave 1 and 2 counts come from the lead's notes. The notes don't say whether a separate check ran after the SL-161 and design fix rounds, so the true count may be one or two higher.
 
 ## Wave 1: face detection and the photo table (merged Dec 14)
 - **SL-161, `backend-dev`:** server face detector. `backend/app/services/photo_faces.py` runs the YuNet face model (`backend/app/assets/face-detector/`) through `opencv-python-headless` and returns face boxes. It is the server's second check that no face is left unblurred.
@@ -109,17 +113,32 @@ The `product-manager` and `architect` wrote the feature's PRODUCT, API and DATA_
 - **Reviews:** 2 reviewer runs and 1 check of the fixes.
 - **Left open:** #521 (two DESIGN wordings, a browser look at the editor, focus after "Drop photo", a summary page that does not exist).
 
-## Wave 5: the photo strip on the report page (in review)
+## Wave 5: the photo strip on the report page (merged Dec 14)
 - **SL-170, `frontend-dev`:** the "Photos" strip and full-size viewer.
   - **What it does:** next and previous, arrow keys, swipe, the phone Back button, Download, caption edit and remove with a confirm. Read-only on a finalized report; photo counts on report rows and instrument history; delete messages that mention photos; everything hidden when the switch is off.
   - **Files:** `PhotoStrip.tsx`, `PhotoViewer.tsx`, `frontend/src/photoStrip.ts`, `api/config.ts` and the report, instrument and list screens.
   - **Tests:** 23 tests in `frontend/src/photoStrip.test.ts`.
   - **Review and fixes:** approved on code, no fix round. The lead made the switch go through the tested function. Five non-blocking items are added to #521.
-  - **Result:** PR #524, open, to merge as `unverified` (no browser look until SL-171).
+  - **Result:** PR #524, merged together with SL-171 (the e2e coverage gate needed the browser tests in the same PR). `unverified`: no look at the running app yet, and the review screen's strip (AC-09) has no browser test.
 
-## Totals, waves 1 to 5
-- Build helper starts: 18 (wave 1: 4 plus 4 relaunches of stopped runs; wave 2: 5 including the licence check; wave 3: 2; wave 4: 2; wave 5: 1), plus SL-171 in wave 6.
-- Reviewer runs: 13, all separate from the builders (see "Reviewer runs, reconciled" above).
-- Fix rounds: 5 (SL-161, design brief, SL-164, SL-168, SL-169).
-- Tests added: 136 server test functions (21 + 6 + 41 + 9 + 39 + 10 + 10) and 113 browser-logic tests (36 + 54 + 23).
-- PRs: 15 merged (#496, #497, #498, #499, #506, #507, #508, #510, #511, #516, #518, #519, #520, #522, #523, the last two kinds being status and spec PRs), 1 closed on purpose (#509), 1 open (#524).
+## Wave 6: browser tests and the review follow-ups (merged Dec 14)
+- **SL-171, `e2e-tester`:** the Playwright tests in `frontend/tests/e2e/report-photos.spec.ts`, with invented test images in `photo-fixtures/`.
+  - **What it checks:** adding photos with the face step and preview, the strip and viewer, removing, the finalized lock and Edit, the 10-photo cap, the download name, the reminder, the three ways the face step can be missing (no model, too slow, too old a browser), the bytes the editor sends, the switch off, and the real face model on four face images, on desktop and phone.
+  - **Review and fixes:** one fix round. The switch-off test could not fail, and the branch had files outside its spec (the spec was widened in #525). Then approved.
+  - **The lead's additions:** with SL-170's screens on the page, the e2e line coverage was 87.4% against an 88% gate. The lead added two tests: the viewer's caption edit, its failure lines, Tab, Escape and Back, and the editor's batch steps, close question and refused save. `reviewer-light` found that the Tab check could not fail; after the fix it approved. Coverage is now 89%.
+  - **Tests:** 22 browser test cases (17 desktop, 5 phone).
+  - **Known miss:** the browser leaves a face in `screen.jpg` (a face on a monitor); the server's face check finds and blurs it. It runs as an expected failure until SL-176. The owner decided it is not a showstopper for demo-ready.
+  - **Result:** PR #524 (with SL-170), merged.
+- **SL-174, `backend-dev`:** the server follow-ups from the independent review. A finalized report refuses new documents (409, "Press Edit to reopen it"); caption and delete take a row lock on the photo; the temp-file test was rewritten; the metadata test covers XMP, PNG text, ICC and comments.
+  - **Tests:** 11 new server test functions, 2 rewritten.
+  - **Review:** approved, no fix round.
+  - **Result:** PR #529, merged.
+- **SL-175 and SL-176:** deferred. SL-175 needs openly licensed real photos from a site the build workspace cannot reach (issue #530); SL-176 waits on its measurements. Until #530, the browser's tiling against the full-size photo and a real-photo test set stay untested.
+- **Left open:** #517, #521, #526 (status words), #527 (document the five statuses), #530.
+
+## Totals, waves 1 to 6
+- Build helper starts: 20 (waves 1 to 5: 18; wave 6: SL-171 and SL-174).
+- Reviewer runs: 18, all separate from the builders: 13 for waves 1 to 5, and 5 in wave 6 (3 `reviewer`, 2 `reviewer-light`).
+- Fix rounds: 7 (SL-161, design brief, SL-164, SL-168, SL-169, SL-171, the lead's added tests).
+- Tests added: 147 server test functions (136 in waves 1 to 5, 11 in SL-174), 113 browser-logic tests (36 + 54 + 23) and 22 browser test cases (SL-171).
+- PRs: 19 merged (#496, #497, #498, #499, #506, #507, #508, #510, #511, #516, #518, #519, #520, #522, #523, #524, #525, #528, #529), 2 closed on purpose (#503, replaced by #506; #509, shipped in #511).
