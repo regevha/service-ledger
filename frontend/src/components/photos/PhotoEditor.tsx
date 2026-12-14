@@ -24,11 +24,11 @@ import {
   cleanCaption,
   dragCorner,
   dragToBox,
-  firstTryLanded,
   fitContain,
   isArrowKey,
   isCropped,
   isDone,
+  landedPhoto,
   markReminderShown,
   middleQuarter,
   moveBox,
@@ -190,6 +190,8 @@ type Item = {
   caption: string;
   failure: SaveFailure | null;
   startedAt: number;
+  /** The report's photo ids just before the last POST, and the size sent: after no answer, decides whether it landed. */
+  lastTry: { ids: string[]; width: number; height: number } | null;
 };
 
 type BatchState = { items: Item[]; current: number };
@@ -216,7 +218,8 @@ function reducer(s: BatchState, a: Action): BatchState {
       return { items, current: next < 0 ? s.current : next };
     }
     case 'dropOpen':
-      return { ...s, items: s.items.map((it) => (isDone(it.state) ? it : { ...it, state: 'dropped', base: null })) };
+      // A photo being saved is left alone: its POST may still land.
+      return { ...s, items: s.items.map((it) => (isDone(it.state) || it.state === 'saving' ? it : { ...it, state: 'dropped', base: null })) };
     case 'go':
       return a.i >= 0 && a.i < s.items.length ? { ...s, current: a.i } : s;
   }
@@ -224,21 +227,36 @@ function reducer(s: BatchState, a: Action): BatchState {
 
 const FOCUSABLE = 'button, input, [tabindex]:not([tabindex="-1"])';
 
-/** Keeps Tab inside `root` (the dialog, or the confirm while it is open). */
-function trapTab(e: KeyboardEvent, root: HTMLElement | null): void {
+/** The elements Tab can reach in `root`, in DOM order. */
+function tabbables(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.matches(':disabled') && el.getClientRects().length > 0);
+}
+
+/**
+ * Keeps Tab inside `root` (the dialog, or the confirm while it is open). Runs on the document, so it
+ * also works when focus has fallen to <body> (an element that had focus was removed or disabled).
+ */
+function trapTab(e: globalThis.KeyboardEvent, root: HTMLElement | null): void {
   if (e.key !== 'Tab' || !root) return;
-  const els = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.matches(':disabled') && el.getClientRects().length > 0);
+  const els = tabbables(root);
   if (!els.length) return;
   const first = els[0];
   const last = els[els.length - 1];
-  if (e.shiftKey && document.activeElement === first) {
+  const active = document.activeElement;
+  if (!active || !root.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  } else if (e.shiftKey && active === first) {
     e.preventDefault();
     last.focus();
-  } else if (!e.shiftKey && document.activeElement === last) {
+  } else if (!e.shiftKey && active === last) {
     e.preventDefault();
     first.focus();
   }
 }
+
+/** The photo's status line (PhotoWorkspace), a stable place for focus when the focused control goes away. */
+const STATUS_SELECTOR = '[data-photo-status]';
 
 function sessionStore(): Storage | null {
   try {
@@ -255,7 +273,6 @@ export function PhotoEditor({
   reportId,
   files,
   skipped,
-  existingCount,
   onClose,
 }: {
   reportId: string;
@@ -263,12 +280,10 @@ export function PhotoEditor({
   files: File[];
   /** How many picked photos were left out (S-07). */
   skipped: number;
-  /** Photos already on the report when the batch started. */
-  existingCount: number;
   onClose: (result: PhotoBatchResult) => void;
 }) {
   const [batch, dispatch] = useReducer(reducer, files, (fs): BatchState => ({
-    items: fs.map((_, key) => ({ key, state: 'waiting', problem: null, base: null, faces: [], edits: null, caption: '', failure: null, startedAt: 0 })),
+    items: fs.map((_, key) => ({ key, state: 'waiting', problem: null, base: null, faces: [], edits: null, caption: '', failure: null, startedAt: 0, lastTry: null })),
     current: 0,
   }));
   const { items, current } = batch;
@@ -286,11 +301,11 @@ export function PhotoEditor({
   const dialogRef = useRef<HTMLDivElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const itemsRef = useRef(items);
   const savedRef = useRef<ReportPhoto[]>([]);
   const serverBlurredRef = useRef(false);
   const captionFailuresRef = useRef(0);
-  const countRef = useRef(existingCount);
   const closedRef = useRef(false);
   const historyToken = `photo-editor-${useId()}`;
 
@@ -313,6 +328,47 @@ export function PhotoEditor({
     if (unsavedCount(itemsRef.current.map((it) => it.state)) > 0) setConfirming(true);
     else finish();
   }, [finish]);
+
+  // Keep editing (or Escape in the confirm): focus goes back to Close once the confirm is gone (not
+  // before: while it is open, focus outside it is pulled back into it).
+  const refocusCloseRef = useRef(false);
+  const keepEditing = useCallback(() => {
+    refocusCloseRef.current = true;
+    setConfirming(false);
+  }, []);
+  useEffect(() => {
+    if (confirming || !refocusCloseRef.current) return;
+    refocusCloseRef.current = false;
+    closeRef.current?.focus();
+  }, [confirming]);
+
+  // Tab and Escape on the document while the editor is open, so they keep working when focus has
+  // fallen to <body>, and focus that lands on the page behind the dialog is brought back (aria-modal).
+  // A control that handles Escape itself (a blur box, the crop frame) stops it from reaching here.
+  useEffect(() => {
+    const root = () => (confirming ? confirmRef.current : dialogRef.current);
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (closedRef.current) return;
+      if (e.key === 'Tab') trapTab(e, root());
+      else if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        if (confirming) keepEditing();
+        else requestClose();
+      }
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      const r = root();
+      if (closedRef.current || !r || !(e.target instanceof Node) || r.contains(e.target)) return;
+      if (confirming) tabbables(r)[0]?.focus();
+      else headingRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocusIn);
+    };
+  }, [confirming, keepEditing, requestClose]);
 
   // The reminder flag is the only thing this editor stores (AC-18).
   useEffect(() => {
@@ -420,7 +476,7 @@ export function PhotoEditor({
 
   const drop = (i: number) => {
     if (batch.items[i].failure?.next === 'drop-all') {
-      for (const it of batch.items) if (!isDone(it.state)) release(it.base);
+      for (const it of batch.items) if (!isDone(it.state) && it.state !== 'saving') release(it.base);
       dispatch({ type: 'dropOpen' });
       return;
     }
@@ -435,13 +491,13 @@ export function PhotoEditor({
     dispatch({ type: 'patch', i, p: { state: 'saving', failure: null } });
     let canvas: HTMLCanvasElement | null = null;
     try {
-      let photo: ReportPhoto | null = null;
-      if (retryCheck) {
-        // The last try got no answer: it may have landed. Count the photos before sending again.
-        const list = await listPhotos(reportId);
-        if (firstTryLanded(countRef.current, list.length)) photo = list[list.length - 1];
-      }
+      // The ids before every POST: if this one gets no answer, the next try can tell whether it
+      // landed by id and size, never by count (another person may add a photo meanwhile).
+      const list = await listPhotos(reportId);
+      let photo: ReportPhoto | null = retryCheck && it.lastTry ? landedPhoto(it.lastTry.ids, list, it.lastTry) : null;
       if (!photo) {
+        const { width, height } = it.edits.crop;
+        dispatch({ type: 'patch', i, p: { lastTry: { ids: list.map((ph) => ph.id), width, height } } });
         canvas = newCanvas(1, 1);
         renderInto(canvas, it.base, it.edits.boxes, it.edits.crop);
         const jpeg = await canvasToJpeg(canvas);
@@ -449,7 +505,6 @@ export function PhotoEditor({
         canvas = null;
         photo = await uploadPhoto(reportId, jpeg);
       }
-      countRef.current += 1;
       const caption = cleanCaption(it.caption);
       if (caption && photo.caption !== caption) {
         try {
@@ -482,15 +537,26 @@ export function PhotoEditor({
   else if (item.state === 'saved') status = `Photo ${current + 1} saved.`;
   else if (item.state === 'dropped') status = `Photo ${current + 1} dropped.`;
   else status = summaryText(item.faces.length, item.edits?.boxes.length ?? 0);
-  const liveText = item.failure ? item.failure.message : status;
-
   const waitingLines =
     item.state === 'waiting' && model === 'loading' ? [S.modelLoading, S.modelLoadingFirst] : item.state === 'waiting' || item.state === 'checking' ? [status] : null;
+  const slowShown = slow && waitingLines !== null;
+  // The polite region repeats the stage's words, S-13 included once it shows (DESIGN.md 2.3, 7).
+  const liveText = item.failure ? item.failure.message : slowShown ? `${status} ${S.slow}` : status;
+
+  // While a photo is being saved, the person stays on it (no Previous, Next or tray).
+  const anySaving = items.some((it) => it.state === 'saving');
 
   const reminder = showReminder ? (
     <div className="banner banner-info photo-editor-reminder">
       <span>{S.reminder}</span>
-      <button type="button" className="btn small" onClick={() => setShowReminder(false)}>
+      <button
+        type="button"
+        className="btn small"
+        onClick={() => {
+          (dialogRef.current?.querySelector<HTMLElement>(STATUS_SELECTOR) ?? headingRef.current)?.focus({ preventScroll: true });
+          setShowReminder(false);
+        }}
+      >
         Got it
       </button>
     </div>
@@ -505,24 +571,9 @@ export function PhotoEditor({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onKeyDown={(e) => {
-          if (confirming) {
-            trapTab(e, confirmRef.current);
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              setConfirming(false);
-            }
-            return;
-          }
-          trapTab(e, dialogRef.current);
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            requestClose();
-          }
-        }}
       >
         <header className="photo-editor-head">
-          <button type="button" className="btn photo-icon-btn" aria-label="Close" onClick={requestClose}>
+          <button ref={closeRef} type="button" className="btn photo-icon-btn" aria-label="Close" onClick={requestClose}>
             <span aria-hidden="true">×</span>
           </button>
           <h2 id={titleId} ref={headingRef} tabIndex={-1} className="photo-editor-title">
@@ -536,11 +587,11 @@ export function PhotoEditor({
           </h2>
           {n > 1 && (
             <div className="photo-editor-nav">
-              <button type="button" className="btn photo-icon-btn" aria-label="Previous photo" disabled={current === 0} onClick={() => dispatch({ type: 'go', i: current - 1 })}>
+              <button type="button" className="btn photo-icon-btn" aria-label="Previous photo" disabled={current === 0 || anySaving} onClick={() => dispatch({ type: 'go', i: current - 1 })}>
                 <span className="photo-nav-icon" aria-hidden="true">‹</span>
                 <span className="photo-nav-text" aria-hidden="true">Previous</span>
               </button>
-              <button type="button" className="btn photo-icon-btn" aria-label="Next photo" disabled={current === n - 1} onClick={() => dispatch({ type: 'go', i: current + 1 })}>
+              <button type="button" className="btn photo-icon-btn" aria-label="Next photo" disabled={current === n - 1 || anySaving} onClick={() => dispatch({ type: 'go', i: current + 1 })}>
                 <span className="photo-nav-text" aria-hidden="true">Next</span>
                 <span className="photo-nav-icon" aria-hidden="true">›</span>
               </button>
@@ -557,7 +608,7 @@ export function PhotoEditor({
             index={current}
             count={n}
             waitingLines={waitingLines}
-            slow={slow && waitingLines !== null}
+            slow={slowShown}
             statusText={status}
             reminder={reminder}
             notice={notice}
@@ -571,14 +622,16 @@ export function PhotoEditor({
 
           <ol className="photo-editor-tray" aria-label="Photos in this batch">
             {items.map((it, i) => {
-              const word = trayWord(it.state);
+              const failed = it.failure !== null;
+              const word = trayWord(it.state, failed);
               return (
                 <li key={it.key}>
                   <button
                     type="button"
-                    className={`photo-editor-tray-tile is-${it.state}${i === current ? ' is-current' : ''}`}
-                    aria-label={trayLabel(i + 1, n, it.state)}
+                    className={`photo-editor-tray-tile is-${it.state}${failed && it.state === 'ready' ? ' is-error' : ''}${i === current ? ' is-current' : ''}`}
+                    aria-label={trayLabel(i + 1, n, it.state, failed)}
                     aria-current={i === current ? 'true' : undefined}
+                    disabled={anySaving}
                     onClick={() => dispatch({ type: 'go', i })}
                   >
                     <span className="photo-tray-number" aria-hidden="true">
@@ -607,7 +660,7 @@ export function PhotoEditor({
               <h2 id={`${titleId}-confirm`}>{S.confirmTitle}</h2>
               <p id={`${titleId}-confirm-text`}>{unsavedText(unsaved)}</p>
               <div className="leave-dialog-actions">
-                <button type="button" className="btn" autoFocus onClick={() => setConfirming(false)}>
+                <button type="button" className="btn" autoFocus onClick={keepEditing}>
                   Keep editing
                 </button>
                 <button type="button" className="btn danger" onClick={finish}>
@@ -630,6 +683,17 @@ type Drag =
   | { kind: 'box'; start: Point; end: Point }
   | { kind: 'corner'; corner: Corner; origin: Point; startCrop: Box }
   | { kind: 'move'; origin: Point; startCrop: Box };
+
+/**
+ * Where a crop handle's 44 x 44 px hit area goes: centred on its corner, but clamped so all of it
+ * stays inside the frame (which clips) when the crop touches an edge (DESIGN.md 2.6, 7).
+ */
+function handleStyle(m: { left: number; top: number; width: number; height: number }, c: Corner): { left: string; top: string } {
+  const x = c === 'nw' || c === 'sw' ? m.left : m.left + m.width;
+  const y = c === 'nw' || c === 'ne' ? m.top : m.top + m.height;
+  const at = (p: number) => `clamp(0px, calc(${p}% - 22px), calc(100% - 44px))`;
+  return { left: at(x), top: at(y) };
+}
 
 function PhotoWorkspace({
   item,
@@ -677,6 +741,8 @@ function PhotoWorkspace({
   const pendingRef = useRef<HTMLDivElement>(null);
   const cropRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
+  const blurBtnRef = useRef<HTMLButtonElement>(null);
+  const cropBtnRef = useRef<HTMLButtonElement>(null);
 
   const { base, edits } = item;
   const ready = item.state === 'ready' && !!base && !!edits;
@@ -727,6 +793,18 @@ function PhotoWorkspace({
     return r ? { x: e.clientX - r.left, y: e.clientY - r.top } : { x: 0, y: 0 };
   };
 
+  // A control that is about to go away (or turn disabled) hands focus to a stable one first, so focus
+  // never falls to <body> (DESIGN.md 7). The mode buttons and the status line stay rendered.
+  const focusBlurButton = () => blurBtnRef.current?.focus();
+  const focusCropButton = () => cropBtnRef.current?.focus();
+  const focusStatus = () => statusRef.current?.focus({ preventScroll: true });
+
+  /** Save and Try again: both turn disabled or go away while saving, so focus goes to the status ("Saving…"). */
+  const save = () => {
+    focusStatus();
+    onSave();
+  };
+
   const setModeTo = (m: Mode) => {
     setSelected(-1);
     setPending(null);
@@ -769,12 +847,14 @@ function PhotoWorkspace({
       setPending(nudgeBox(pending, e.key, e.shiftKey, area));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      focusBlurButton();
       onEdits(addBox(edits, pending));
       setPending(null);
       setMode('blur');
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      focusBlurButton();
       setPending(null);
       setMode('blur');
     }
@@ -814,12 +894,17 @@ function PhotoWorkspace({
     } else if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      setModeTo('none');
+      leaveCrop();
     }
+  };
+  /** Cancel (or Escape, or Crop pressed again): the crop frame and Apply crop go away, focus goes to Crop. */
+  const leaveCrop = () => {
+    focusCropButton();
+    setModeTo('none');
   };
   const applyCrop = () => {
     if (edits && cropDraft) onEdits(setCrop(edits, cropDraft));
-    setModeTo('none');
+    leaveCrop();
   };
 
   // ----- Marks
@@ -903,10 +988,20 @@ function PhotoWorkspace({
                 onPointerDown={(e) => startCropDrag(e, null)}
               >
                 {(['nw', 'ne', 'sw', 'se'] as const).map((c) => (
-                  <div key={c} className={`photo-crop-handle photo-crop-${c}`} aria-hidden="true" onPointerDown={(e) => startCropDrag(e, c)} />
+                  <span key={c} className={`photo-crop-corner photo-crop-${c}`} aria-hidden="true" />
                 ))}
               </div>
             )}
+            {cropMark &&
+              (['nw', 'ne', 'sw', 'se'] as const).map((c) => (
+                <div
+                  key={c}
+                  className={`photo-crop-handle photo-crop-handle-${c}`}
+                  style={handleStyle(cropMark, c)}
+                  aria-hidden="true"
+                  onPointerDown={(e) => startCropDrag(e, c)}
+                />
+              ))}
           </div>
         ) : (
           <div className="photo-editor-wait">
@@ -937,14 +1032,14 @@ function PhotoWorkspace({
       <div className="photo-editor-panel">
         {reminder}
         {notice && (
-          <div className="banner banner-warn photo-editor-notice">
+          <div className="banner banner-warn photo-editor-notice" role="status">
             <span>{notice}</span>
             <button type="button" className="btn small" onClick={onDismissNotice}>
               OK
             </button>
           </div>
         )}
-        <div ref={statusRef} tabIndex={-1} className="photo-editor-status">
+        <div ref={statusRef} tabIndex={-1} className="photo-editor-status" data-photo-status="">
           <span className="sr-only">{`Photo ${index + 1} of ${count}: `}</span>
           {statusText}
         </div>
@@ -952,29 +1047,41 @@ function PhotoWorkspace({
         <fieldset className="photo-editor-fieldset" disabled={locked}>
           <legend className="sr-only">Edit photo {index + 1}</legend>
           <div className="photo-editor-tools" role="toolbar" aria-label="Photo tools">
+            {mode !== 'crop' && (
+              <button ref={blurBtnRef} type="button" className="btn small" aria-pressed={mode === 'blur' || mode === 'keybox'} onClick={() => setModeTo(mode === 'blur' ? 'none' : 'blur')}>
+                Blur an area
+              </button>
+            )}
+            <button
+              ref={cropBtnRef}
+              type="button"
+              className="btn small"
+              aria-pressed={mode === 'crop'}
+              onClick={() => (mode === 'crop' ? leaveCrop() : setModeTo('crop'))}
+              disabled={mode === 'keybox'}
+            >
+              Crop
+            </button>
             {mode === 'crop' ? (
               <>
                 <button type="button" className="btn small primary" onClick={applyCrop}>
                   Apply crop
                 </button>
-                <button type="button" className="btn small" onClick={() => setModeTo('none')}>
+                <button type="button" className="btn small" onClick={leaveCrop}>
                   Cancel
                 </button>
               </>
             ) : (
               <>
-                <button type="button" className="btn small" aria-pressed={mode === 'blur' || mode === 'keybox'} onClick={() => setModeTo(mode === 'blur' ? 'none' : 'blur')}>
-                  Blur an area
-                </button>
-                <button type="button" className="btn small" aria-pressed={false} onClick={() => setModeTo('crop')} disabled={mode === 'keybox'}>
-                  Crop
-                </button>
                 <button
                   type="button"
                   className="btn small"
                   disabled={!edits || !canUndo(edits) || busy}
                   onClick={() => {
-                    if (edits) onEdits(undo(edits));
+                    if (!edits) return;
+                    const next = undo(edits);
+                    if (!canUndo(next)) focusBlurButton(); // Undo is about to turn disabled
+                    onEdits(next);
                     setSelected(-1);
                   }}
                 >
@@ -998,6 +1105,7 @@ function PhotoWorkspace({
                     type="button"
                     className="btn small"
                     onClick={() => {
+                      focusBlurButton();
                       onEdits(removeBox(edits, selected));
                       setSelected(-1);
                     }}
@@ -1006,7 +1114,14 @@ function PhotoWorkspace({
                   </button>
                 )}
                 {edits && isCropped(edits) && mode === 'none' && (
-                  <button type="button" className="btn small" onClick={() => onEdits(resetCrop(edits))}>
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => {
+                      focusCropButton();
+                      onEdits(resetCrop(edits));
+                    }}
+                  >
                     Reset crop
                   </button>
                 )}
@@ -1044,7 +1159,7 @@ function PhotoWorkspace({
           <div className="banner banner-crit photo-editor-error" role="alert">
             <span>{failure.message}</span>
             {(failure.next === 'retry' || failure.next === 'retry-check') && (
-              <button type="button" className="btn small" onClick={onSave}>
+              <button type="button" className="btn small" onClick={save}>
                 Try again
               </button>
             )}
@@ -1061,7 +1176,7 @@ function PhotoWorkspace({
         <button type="button" className="btn" onClick={onDrop} disabled={item.state === 'saving' || isDone(item.state)}>
           Drop photo
         </button>
-        <button type="button" className="btn primary" onClick={onSave} disabled={!canSave}>
+        <button type="button" className="btn primary" onClick={save} disabled={!canSave}>
           {item.state === 'saving' ? (
             <>
               <span className="spinner" aria-hidden="true" />

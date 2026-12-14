@@ -13,12 +13,12 @@ import {
   dragCorner,
   dragToBox,
   faceStepSupported,
-  firstTryLanded,
   fitContain,
   fullCrop,
   isArrowKey,
   isCropped,
   isDone,
+  landedPhoto,
   markReminderShown,
   middleQuarter,
   MAX_PHOTOS,
@@ -466,6 +466,10 @@ describe('batch', () => {
     expect(trayWord('ready')).toBe('');
     expect(trayLabel(2, 4, 'saved')).toBe('Photo 2 of 4, saved');
     expect(trayLabel(1, 4, 'ready')).toBe('Photo 1 of 4');
+    // A failed save shows Error on its tile (DESIGN.md 2.2).
+    expect(trayWord('ready', true)).toBe('Error');
+    expect(trayLabel(3, 4, 'ready', true)).toBe('Photo 3 of 4, error');
+    expect(trayWord('saving', true)).toBe('Checking');
   });
 
   it('waits normally, then slowly after 10 s, then gives up after 60 s', () => {
@@ -495,7 +499,7 @@ describe('save errors (DESIGN.md 2.10)', () => {
     });
     const fin = 'This report is finalized. Press Edit to reopen it before changing its photos.';
     expect(saveFailure(409, fin)).toEqual({ message: fin, next: 'close' });
-    expect(saveFailure(409, '').next).toBe('crop-or-drop');
+    expect(saveFailure(409, '')).toEqual({ message: S.totalTooLarge, next: 'crop-or-drop' });
   });
 
   it('shows the server sentence for 413, 415, 422 and 500, with the design fallback', () => {
@@ -509,8 +513,17 @@ describe('save errors (DESIGN.md 2.10)', () => {
     expect(saveFailure(502, 'Bad gateway')).toEqual({ message: 'Bad gateway', next: 'retry' });
   });
 
-  it('the first try landed when the count went up', () => {
-    expect(firstTryLanded(3, 4)).toBe(true);
-    expect(firstTryLanded(3, 3)).toBe(false);
+  it('takes a photo as the first try only when it is the one new photo of the size sent', () => {
+    const p = (id: string, width = 800, height = 600) => ({ id, width, height });
+    const sent = { width: 800, height: 600 };
+    expect(landedPhoto(['a', 'b'], [p('a'), p('b'), p('c')], sent)).toEqual(p('c'));
+    expect(landedPhoto(['a', 'b'], [p('a'), p('b')], sent)).toBeNull();
+    // Someone else's photo, another size: not this one, send again.
+    expect(landedPhoto(['a'], [p('a'), p('x', 1200, 900)], sent)).toBeNull();
+    // Two new photos of the same size: cannot tell which, so do not claim either.
+    expect(landedPhoto(['a'], [p('a'), p('c'), p('d')], sent)).toBeNull();
+    // Same count as before, but one photo was deleted and another added: decided by id, not count.
+    expect(landedPhoto(['a', 'b'], [p('a'), p('c')], sent)).toEqual(p('c'));
+    expect(landedPhoto([], [p('a', 600, 800)], sent)).toBeNull();
   });
 });

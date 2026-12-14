@@ -51,6 +51,8 @@ export const S = {
   wrongType: 'Only JPEG, PNG and WebP photos can be added.',
   unreadable: 'This photo could not be read.',
   tooLarge: 'This photo is too large (over 5 MB).',
+  /** S-45; the server's sentence names its own setting, this is the fallback for an empty detail. */
+  totalTooLarge: 'This photo would take the report over 10 MB of photos.',
   serverCheckFailed: 'The photo could not be checked. Nothing was saved.',
   reportGone: 'Report not found',
   reportGoneNext: 'It may have been deleted. Close this and go back to the reports list.',
@@ -452,8 +454,9 @@ export function unsavedCount(states: PhotoState[]): number {
   return states.filter((s) => !isDone(s)).length;
 }
 
-/** The tray tile's state word (S-24); empty for a photo that is ready. */
-export function trayWord(s: PhotoState): string {
+/** The tray tile's state word (S-24); empty for a photo that is ready, "Error" when its last save failed. */
+export function trayWord(s: PhotoState, failed = false): string {
+  if (failed && s === 'ready') return 'Error';
   switch (s) {
     case 'waiting':
     case 'checking':
@@ -471,8 +474,8 @@ export function trayWord(s: PhotoState): string {
 }
 
 /** The tray tile's label: "Photo 2 of 4, saved". */
-export function trayLabel(i: number, n: number, s: PhotoState): string {
-  const word = trayWord(s);
+export function trayLabel(i: number, n: number, s: PhotoState, failed = false): string {
+  const word = trayWord(s, failed);
   return word ? `Photo ${i} of ${n}, ${word.toLowerCase()}` : `Photo ${i} of ${n}`;
 }
 
@@ -512,7 +515,7 @@ export function saveFailure(status: number, detail: string): SaveFailure {
   if (status === 409) {
     if (/finalized/i.test(detail)) return { message: detail, next: 'close' };
     if (/already has 10 photos/i.test(detail)) return { message: `${S.tooMany} ${S.restNotAdded}`, next: 'drop-all' };
-    return { message: detail || S.tooLarge, next: 'crop-or-drop' };
+    return { message: detail || S.totalTooLarge, next: 'crop-or-drop' };
   }
   if (status === 413) return { message: detail || S.tooLarge, next: 'crop-or-drop' };
   if (status === 415) return { message: detail || S.wrongType, next: 'drop' };
@@ -521,7 +524,17 @@ export function saveFailure(status: number, detail: string): SaveFailure {
   return { message: detail || S.noAnswer, next: 'retry' };
 }
 
-/** After no answer: true when the report now has more photos than before the try, so the first try landed. */
-export function firstTryLanded(countBefore: number, countNow: number): boolean {
-  return countNow > countBefore;
+/**
+ * After no answer: the photo the first try added, or null to send it again. It must be the only
+ * photo in `now` whose id was not in `idsBefore` (the list taken before the first try) and whose
+ * size is the size sent, so a photo someone else added meanwhile is never taken for this one.
+ */
+export function landedPhoto<P extends { id: string; width: number; height: number }>(
+  idsBefore: readonly string[],
+  now: readonly P[],
+  sent: { width: number; height: number },
+): P | null {
+  const before = new Set(idsBefore);
+  const fresh = now.filter((p) => !before.has(p.id) && p.width === sent.width && p.height === sent.height);
+  return fresh.length === 1 ? fresh[0] : null;
 }

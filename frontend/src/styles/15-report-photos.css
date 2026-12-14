@@ -222,37 +222,48 @@
   outline-offset: 2px;
 }
 .photo-crop-handle {
+  /* Hit areas sit beside .photo-crop in .photo-editor-frame, not inside it: PhotoEditor places each
+     one at its corner with clamp(), so the whole 44 x 44 px stays inside the frame (overflow hidden)
+     even when the crop touches an edge (DESIGN.md 2.6, 7). */
   position: absolute;
-  width: 44px; /* hit area */
+  z-index: 1;
+  width: 44px;
   height: 44px;
   touch-action: none;
 }
-.photo-crop-handle::after {
-  content: '';
+.photo-crop-handle-nw,
+.photo-crop-handle-se {
+  cursor: nwse-resize;
+}
+.photo-crop-handle-ne,
+.photo-crop-handle-sw {
+  cursor: nesw-resize;
+}
+/* The visible corner marks, drawn inside the crop's corners so they are never cut off. */
+.photo-crop-corner {
   position: absolute;
-  inset: 14px;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
   background: var(--photo-mark-line);
   border: 1px solid var(--photo-mark-edge);
+  pointer-events: none;
 }
 .photo-crop-nw {
-  top: -22px;
-  left: -22px;
-  cursor: nwse-resize;
+  top: -2px;
+  left: -2px;
 }
 .photo-crop-ne {
-  top: -22px;
-  right: -22px;
-  cursor: nesw-resize;
+  top: -2px;
+  right: -2px;
 }
 .photo-crop-sw {
-  bottom: -22px;
-  left: -22px;
-  cursor: nesw-resize;
+  bottom: -2px;
+  left: -2px;
 }
 .photo-crop-se {
-  bottom: -22px;
-  right: -22px;
-  cursor: nwse-resize;
+  bottom: -2px;
+  right: -2px;
 }
 
 /* ----- Panel */

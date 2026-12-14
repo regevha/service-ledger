@@ -40,7 +40,7 @@ export function PhotoAddButton({
   className?: string;
 }) {
   const [unsupported, setUnsupported] = useState(false);
-  const [batch, setBatch] = useState<{ files: File[]; skipped: number; existing: number } | null>(null);
+  const [batch, setBatch] = useState<{ files: File[]; skipped: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
@@ -63,7 +63,7 @@ export function PhotoAddButton({
     if (!files.length) return;
     const { take, skipped } = photosToTake(photoCount, files.length);
     if (!take) return;
-    setBatch({ files: files.slice(0, take), skipped, existing: photoCount });
+    setBatch({ files: files.slice(0, take), skipped });
   };
 
   const closed = (result: PhotoBatchResult) => {
@@ -104,7 +104,7 @@ export function PhotoAddButton({
       )}
       {batch &&
         createPortal(
-          <PhotoEditor reportId={reportId} files={batch.files} skipped={batch.skipped} existingCount={batch.existing} onClose={closed} />,
+          <PhotoEditor reportId={reportId} files={batch.files} skipped={batch.skipped} onClose={closed} />,
           document.body,
         )}
     </div>
