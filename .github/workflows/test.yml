@@ -227,7 +227,7 @@ jobs:
         # frontend-shards job). Restore only, never save: this job's Playwright is the Python package,
         # whose Chromium build may differ from the frontend's, and a copy saved here under the shards'
         # key would make them skip their own install. The install step below fetches whatever is missing.
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-chromium-${{ hashFiles('frontend/package-lock.json') }}
