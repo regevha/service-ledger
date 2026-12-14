@@ -21,6 +21,14 @@ files_touched:
 - frontend/tests/e2e/reports-search.spec.ts
 - frontend/tests/e2e/review-screen-ux.spec.ts
 - docs/tasks/SL-173.yml
+# SL-172's files: the two tasks ship in one PR (lead, 2026-12-14). Between separate merges, Edit on a finalized
+# report would fail and the e2e suite cannot pass with only the server half, so SL-172 lands inside this PR.
+- backend/app/routers/reports.py
+- backend/tests/test_report_reopen.py
+- backend/tests/test_downtime.py
+- backend/tests/test_report_search.py
+- frontend/src/generated/api-schema.ts
+- docs/tasks/SL-172.md
 read_first:
 - docs/features/report-photos/API.md#report-status-issue-504
 - docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
