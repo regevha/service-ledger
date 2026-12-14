@@ -6,8 +6,9 @@ docs/features/report-photos/PRODUCT.md, everything through the API.
 - metadata: GPS, camera make and model and the capture date, written into a generated picture here, are gone from
   the stored file, the thumbnail and the download;
 - logs: no caption, no file name the client sent, no download name and no image bytes in any captured log line;
-- exports: the report PDF, the CSV export, the fleet analytics roll-up (the vendor summary of fault patterns) and
-  the prompts sent to a stubbed model hold no photo, caption, photo id or photo path;
+- exports: the report PDF, the CSV export, the fleet analytics roll-up (the vendor summary of fault patterns), the
+  email-intake receipt (the one mail the app sends) and the prompts sent to a stubbed model hold no photo, caption,
+  photo id or photo path;
 - jobs: adding photos creates no extraction job and leaves the daily model-job count unchanged.
 
 No real photo and no real person: the faces are the synthetic fixtures, everything else is drawn here, and every
@@ -19,6 +20,8 @@ import io
 import json
 import logging
 import uuid
+from email import policy
+from email.parser import BytesParser
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,10 +29,14 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 import pytest
 from PIL import Image, ImageChops, ImageStat
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app import models
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.services import classification, extraction, photo_faces
+from app.services.email_intake import compose_receipt
+from app.services.mail_sender import FolderSender
 from tests.conftest import TestSessionLocal
 
 FACES_DIR = Path(__file__).resolve().parent / "fixtures" / "photo_faces"
@@ -434,7 +441,7 @@ def test_the_report_pdf_holds_no_photo(client, finalized_report_with_photos):
     assert resp.status_code == 200 and resp.headers["content-type"] == "application/pdf"
     text, images = _pdf_text_and_images(resp.content)
     assert "Invented fault description" in text  # the PDF was read: its fields are there
-    assert images == 0
+    assert images == 0  # a logo added to the PDF later would need this adjusted (count only photo-sized images)
     for word in _forbidden(case):
         assert word not in text and word.encode() not in resp.content
     for blob in case.blobs:
@@ -466,6 +473,79 @@ def test_the_vendor_summary_holds_no_photo(client, finalized_report_with_photos)
         for word in _forbidden(case):
             assert word not in resp.text
         assert "photo" not in resp.text.lower() and "caption" not in resp.text.lower()
+
+
+def test_the_email_receipt_holds_no_photo(client, report_id, tmp_path):
+    """AC-31 (API.md: "email receipts"): the one kind of mail the app sends is the email-intake receipt. For a report
+    with two captioned photos, the receipt composed and written by the folder sender has no image or attachment part,
+    no photo bytes and no caption, photo id, path or file name, and still links to the report."""
+    name_headers = {
+        "Content-Disposition": f'attachment; filename="{CLIENT_FILE_NAME}"',
+        "X-File-Name": CLIENT_FILE_NAME,
+    }
+    sent = [(FACES_DIR / "frontal.jpg").read_bytes(), encoded(picture(), exif=tagged_exif())]
+    photos = [added(client, report_id, sent[0], headers=name_headers), added(client, report_id, sent[1])]
+    for n, photo in enumerate(photos):
+        resp = client.patch(f"/reports/{report_id}/photos/{photo['id']}", json={"caption": f"{CAPTION} {n}"})
+        assert resp.status_code == 200
+
+    db = TestSessionLocal()
+    try:
+        report = db.scalars(
+            select(models.Report)
+            .where(models.Report.id == uuid.UUID(report_id))
+            .options(selectinload(models.Report.photos), selectinload(models.Report.template),
+                     selectinload(models.Report.instrument))
+        ).one()
+        assert [p.caption for p in report.photos] == [f"{CAPTION} 0", f"{CAPTION} 1"]  # the receipt could see them
+        rows = list(report.photos)
+    finally:
+        db.close()
+    blobs = sent + [b for p in photos for b in stored_bytes(p["id"])]
+
+    entry = models.IntakeFile(position=1, outcome=models.IntakeFileOutcome.loaded, report=report, page_count=1,
+                              receipt_filename="invented_scan.pdf")
+    message = models.IntakeMessage(files=[entry], files_skipped=0)
+    base = "https://ledger.example.org"
+    settings = Settings(_env_file=None, email_report_base_url=base, shared_password="invented-shared-password")
+    plain, html, unsubscribe = compose_receipt(message, settings)
+
+    outbox = tmp_path / "outbox"
+    FolderSender(outbox, "intake@example.invalid").send(
+        "sender@example.invalid", "Re: invented service report", plain, "<invented-receipt@example.invalid>",
+        html=html, unsubscribe=unsubscribe,
+    )
+    eml, = outbox.glob("*.eml")
+    raw = eml.read_bytes()
+    mail = BytesParser(policy=policy.default).parsebytes(raw)
+
+    plain_body = mail.get_body(preferencelist=("plain",)).get_content()
+    html_body = mail.get_body(preferencelist=("html",)).get_content()
+    link = f"{base}/#/reports/{report_id}"
+    assert link in plain_body and f'href="{link}"' in html_body  # the receipt is about this report
+
+    forbidden = [CAPTION_MARKER, "Pump housing", "cobalt-heron", CLIENT_FILE_NAME, ".jpg", "photos/", "/report-photos/"]
+    forbidden += [p["id"] for p in photos]
+    for row in rows:
+        forbidden += [row.stored_path, row.stored_thumbnail_path, row.file_path, row.thumbnail_path,
+                      Path(row.file_path).name, Path(row.thumbnail_path).name]
+    for label, body in (("plain body", plain_body), ("HTML body", html_body)):
+        for word in forbidden:
+            assert word not in body, f"{word!r} is in the receipt's {label}"
+        assert "photo" not in body.lower() and "caption" not in body.lower(), f"the {label} speaks of photos"
+        assert "<img" not in body.lower()
+    for word in forbidden:
+        assert word.encode() not in raw, f"{word!r} is in the .eml"
+
+    parts = list(mail.walk())
+    assert [p.get_content_type() for p in parts] == ["multipart/alternative", "text/plain", "text/html"]
+    assert not any(p.get_content_maintype() == "image" or p.is_attachment() for p in parts)
+
+    flat = b"".join(raw.split())  # base64 lines unwrapped
+    payloads = [p.get_payload(decode=True) or b"" for p in parts if not p.is_multipart()]
+    for blob in blobs:
+        assert base64.b64encode(blob[:96]) not in flat
+        assert blob[100:164] not in raw and not any(blob[100:164] in payload for payload in payloads)
 
 
 # ---------------------------------------------------------------------------------------------------- jobs (AC-06)
