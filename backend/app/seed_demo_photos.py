@@ -20,13 +20,15 @@ made, matched by their technician_name):
 
 Not wired into any startup hook, for the same reason as `seed_demo_reports`: the test and e2e databases assert
 on exact counts. Idempotent: a photo is matched by its caption on its report, so a second run adds nothing. A
-photo the 10-photo or 10 MB per-report limit refuses is skipped and reported, never forced in.
+photo the 10-photo or 10 MB per-report limit refuses is skipped and reported, never forced in. A finalized demo
+report is put back to in_review for each photo and finalized again with its original time (`_open_for_photos`).
 """
 from __future__ import annotations
 
 import io
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from PIL import Image, ImageDraw, ImageFont
@@ -201,12 +203,34 @@ def seed(db: Session) -> SeedResult:
             result.already_there += 1
             continue
         try:
-            photo = add_photo(db, report, png_bytes(spec.draw()))
+            with _open_for_photos(db, report):
+                photo = add_photo(db, report, png_bytes(spec.draw()))
+                photo = set_caption(db, report, photo.id, spec.caption)
         except (PhotoLimitError, PhotoTotalTooLargeError) as exc:
             result.skipped.append(f"{spec.caption}: {exc}")
             continue
-        result.added.append(set_caption(db, report, photo.id, spec.caption))
+        result.added.append(photo)
     return result
+
+
+@contextmanager
+def _open_for_photos(db: Session, report: models.Report) -> Iterator[None]:
+    """`add_photo` refuses a finalized report (issue #504), and the demo reports are seeded finalized. In real use a
+    technician adds photos before finalizing, so the seed does the same: it puts a finalized report back to in_review
+    for the photo, then finalizes it again with its original finalized_at, also when adding the photo fails."""
+    if report.status != models.ReportStatus.finalized:
+        yield
+        return
+    finalized_at = report.finalized_at
+    report.status = models.ReportStatus.in_review
+    db.commit()
+    try:
+        yield
+    finally:
+        db.rollback()
+        report.status = models.ReportStatus.finalized
+        report.finalized_at = finalized_at
+        db.commit()
 
 
 if __name__ == "__main__":

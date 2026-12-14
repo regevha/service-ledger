@@ -121,3 +121,33 @@ def test_without_the_demo_reports_nothing_is_added(seeded, storage):
     assert result.added == [] and len(result.skipped) == 4
     assert all("run seed_demo_reports" in line for line in result.skipped)
     assert photos(seeded) == []
+
+
+def test_finalized_demo_reports_stay_finalized(seeded, demo_reports, monkeypatch):
+    """add_photo refuses a finalized report (#504); the seed opens each finalized demo report for its photo and
+    finalizes it again with the original time, also when the photo is refused."""
+    seeded.expire_all()
+    before = {r.id: (r.status, r.finalized_at) for r in seeded.scalars(select(models.Report)).all()}
+    assert models.ReportStatus.finalized in {status for status, _ in before.values()}
+    monkeypatch.setattr(report_photos, "MAX_PHOTOS_PER_REPORT", 1)  # one Aria photo is refused
+
+    result = seed_demo_photos.seed(seeded)
+
+    assert len(result.added) == 3 and len(result.skipped) == 1
+    seeded.expire_all()
+    assert {r.id: (r.status, r.finalized_at) for r in seeded.scalars(select(models.Report)).all()} == before
+
+
+def test_a_report_that_is_not_finalized_stays_as_it_is(seeded, demo_reports):
+    seeded.expire_all()
+    fortessa = seeded.scalars(
+        select(models.Report).where(models.Report.technician_name == seed_demo_photos.FORTESSA)
+    ).one()
+    fortessa.status, fortessa.finalized_at = models.ReportStatus.in_review, None
+    seeded.commit()
+
+    seed_demo_photos.seed(seeded)
+
+    seeded.expire_all()
+    assert (fortessa.status, fortessa.finalized_at) == (models.ReportStatus.in_review, None)
+    assert len(fortessa.photos) == 1
