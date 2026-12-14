@@ -3,8 +3,9 @@ docs/features/report-photos/PRODUCT.md, everything through the API.
 
 - faces: every licensed synthetic test face (tests/fixtures/photo_faces/LICENSES.md) is blurred in the stored
   file, the served file and the thumbnail, checked with the server's own detector and against the unblurred input;
-- metadata: GPS, camera make and model and the capture date, written into a generated picture here, are gone from
-  the stored file, the thumbnail and the download;
+- metadata: GPS, camera make and model and the capture date (EXIF), XMP with a GPS position, an ICC profile, PNG text
+  chunks and a JPEG comment, written into a generated picture here, are gone from the stored file, the thumbnail and
+  the download;
 - logs: no caption, no file name the client sent, no download name and no image bytes in any captured log line;
 - exports: the report PDF, the CSV export, the fleet analytics roll-up (the vendor summary of fault patterns), the
   email-intake receipt (the one mail the app sends) and the prompts sent to a stubbed model hold no photo, caption,
@@ -28,7 +29,8 @@ from types import SimpleNamespace
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 import pytest
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageCms, ImageStat
+from PIL.PngImagePlugin import PngInfo
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -50,6 +52,19 @@ CLIENT_FILE_NAME = "IMG_20250314_cobalt-heron-58.jpg"
 EXIF_MAKE = "QuartzCam Marker"
 EXIF_MODEL = "QZ-9000 Marker"
 EXIF_DATE = "2025:03:14 09:26:53"
+# XMP with a GPS position (invented), PNG text chunks, an ICC profile and a JPEG comment (SL-174, review item L3).
+XMP_GPS_LATITUDE = "32,4.8667N"
+XMP_GPS_LONGITUDE = "34,46.6667E"
+XMP_MARKER = "slate-marten-63"
+XMP_PACKET = (
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+    '<rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/"'
+    f' exif:GPSLatitude="{XMP_GPS_LATITUDE}" exif:GPSLongitude="{XMP_GPS_LONGITUDE}"'
+    f' dc:description="{XMP_MARKER}"/></rdf:RDF></x:xmpmeta>'
+).encode()
+PNG_TEXT_MARKER = "ochre-lynx-29"
+COMMENT_MARKER = "teal-badger-81"
+ICC_DESCRIPTION = "sRGB"
 
 
 # ---------------------------------------------------------------------------------------------------- helpers
@@ -148,10 +163,59 @@ def tagged_exif() -> Image.Exif:
     return exif
 
 
+def icc_profile() -> bytes:
+    """A real sRGB ICC profile, made by Pillow's own colour management."""
+    return ImageCms.ImageCmsProfile(ImageCms.createProfile(ICC_DESCRIPTION)).tobytes()
+
+
+def png_text() -> PngInfo:
+    """PNG text chunks of each kind: tEXt, compressed zTXt, and iTXt (the XMP packet's own PNG keyword too)."""
+    info = PngInfo()
+    info.add_text("Comment", f"Plain text chunk {PNG_TEXT_MARKER}")
+    info.add_text("Description", f"Compressed text chunk {PNG_TEXT_MARKER}", zip=True)
+    info.add_itxt("Title", f"International text chunk {PNG_TEXT_MARKER}")
+    info.add_itxt("XML:com.adobe.xmp", XMP_PACKET.decode())
+    return info
+
+
+def all_metadata(fmt: str) -> dict:
+    """Save parameters that put every kind of metadata the format can carry into the photo: EXIF with GPS, camera and
+    dates everywhere; XMP with GPS (JPEG and WebP as an XMP block, PNG as an iTXt chunk); an ICC profile; PNG text
+    chunks; a JPEG comment."""
+    params: dict = {"exif": tagged_exif(), "icc_profile": icc_profile()}
+    if fmt == "PNG":
+        params["pnginfo"] = png_text()
+    else:
+        params["xmp"] = XMP_PACKET
+    if fmt == "JPEG":
+        params["comment"] = f"JPEG comment {COMMENT_MARKER}".encode()
+    return params
+
+
+def metadata_kinds(data: bytes) -> set[str]:
+    """Which kinds of test metadata `data` carries, as Pillow reads them back: to check the upload has them all."""
+    kinds = set()
+    with Image.open(io.BytesIO(data)) as image:
+        image.load()
+        if image.getexif().get_ifd(0x8825):
+            kinds.add("EXIF GPS")
+        if XMP_GPS_LATITUDE in str(image.info.get("xmp", b"")):
+            kinds.add("XMP GPS")
+        if image.info.get("icc_profile"):
+            kinds.add("ICC profile")
+        if any(PNG_TEXT_MARKER in value for value in getattr(image, "text", {}).values()):
+            kinds.add("PNG text")
+        if COMMENT_MARKER.encode() in image.info.get("comment", b""):
+            kinds.add("JPEG comment")
+    return kinds
+
+
 def metadata_left(data: bytes) -> list[str]:
-    """Every trace of the test EXIF that is still in `data`; empty when it is clean."""
+    """Every trace of the test metadata that is still in `data`, read by Pillow and searched for in the raw bytes;
+    empty when it is clean."""
     found = []
     with Image.open(io.BytesIO(data)) as image:
+        image.load()
         exif = image.getexif()
         if len(exif):
             found.append(f"EXIF tags {sorted(exif)}")
@@ -159,13 +223,23 @@ def metadata_left(data: bytes) -> list[str]:
             found.append("GPS IFD")
         if exif.get_ifd(0x8769):
             found.append("Exif IFD")
-        if "exif" in image.info:
-            found.append("exif block in info")
-    for marker in (EXIF_MAKE, EXIF_MODEL, EXIF_DATE):
+        for key in ("exif", "xmp", "XML:com.adobe.xmp", "icc_profile", "comment"):
+            if image.info.get(key):
+                found.append(f"{key} in info")
+        if getattr(image, "text", None):
+            found.append(f"text chunks {sorted(image.text)}")
+        for segment, content in getattr(image, "applist", []):  # JPEG: APPn and COM segments
+            if segment != "APP0":  # APP0 is the plain JFIF header, which Pillow always writes
+                found.append(f"{segment} segment {content[:12]!r}")
+    markers = (EXIF_MAKE, EXIF_MODEL, EXIF_DATE, XMP_GPS_LATITUDE, XMP_GPS_LONGITUDE, XMP_MARKER, PNG_TEXT_MARKER,
+               COMMENT_MARKER)
+    for marker in markers:
         if marker.encode() in data:
             found.append(f"bytes {marker!r}")
-    if b"Exif\x00\x00" in data:
-        found.append("Exif APP1 header")
+    for header, label in ((b"Exif\x00\x00", "Exif APP1 header"), (b"http://ns.adobe.com/xap/1.0/", "XMP header"),
+                          (b"x:xmpmeta", "XMP packet"), (b"ICC_PROFILE", "ICC APP2 header")):
+        if header in data:
+            found.append(label)
     return found
 
 
@@ -226,12 +300,16 @@ def test_a_photo_without_a_face_is_stored_untouched_by_the_blur(client, report_i
 @pytest.mark.parametrize(
     ("fmt", "content_type"), [("JPEG", "image/jpeg"), ("PNG", "image/png"), ("WEBP", "image/webp")]
 )
-def test_gps_camera_and_date_are_gone_from_the_file_the_thumbnail_and_the_download(
+def test_every_kind_of_metadata_is_gone_from_the_file_the_thumbnail_and_the_download(
     client, report_id, fmt, content_type
 ):
-    """AC-21, R-7: an invented photo with GPS, camera make and model and capture dates keeps none of them."""
-    data = encoded(picture(), fmt, exif=tagged_exif())
-    assert len(metadata_left(data)) >= 4, "the test photo should carry the tags before upload"
+    """AC-21, R-7: an invented photo with EXIF (GPS, camera make and model, capture dates), XMP with a GPS position,
+    an ICC profile, PNG text chunks (tEXt, zTXt, iTXt) and a JPEG comment, as far as each format carries them, keeps
+    none of them in the stored file, the thumbnail or the download."""
+    data = encoded(picture(), fmt, **all_metadata(fmt))
+    expected = {"EXIF GPS", "XMP GPS", "ICC profile"} | {"PNG": {"PNG text"}, "JPEG": {"JPEG comment"}}.get(fmt, set())
+    assert metadata_kinds(data) == expected, "the test photo should carry every kind before upload"
+    assert len(metadata_left(data)) >= 6
 
     photo = added(client, report_id, data, content_type)
     on_disk, thumb_on_disk = stored_bytes(photo["id"])

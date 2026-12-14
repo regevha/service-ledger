@@ -314,10 +314,28 @@ def get_photo(db: Session, report: models.Report, photo_id: uuid.UUID) -> models
     return photo
 
 
+def _locked_photo(db: Session, report: models.Report, photo_id: uuid.UUID) -> models.ReportPhoto:
+    """Lock the report's row until the commit (as add_photo does), then find the photo and refuse a finalized
+    report, both as they stand under the lock and in the order of API.md (photo not found, then finalized). So a
+    finalize committed after the route's fast check cannot let a caption change or a delete through (issue #504,
+    #517). A refusal rolls back, which releases the lock."""
+    try:
+        status = _lock_report(db, report.id)
+        photo = db.get(models.ReportPhoto, photo_id, populate_existing=True)  # read again, not the cached row
+        if photo is None or photo.report_id != report.id:
+            raise NotFoundError("Photo not found")
+        _check_not_finalized(status)
+    except (NotFoundError, ReportFinalizedError):
+        db.rollback()
+        raise
+    return photo
+
+
 def remove_photo(db: Session, report: models.Report, photo_id: uuid.UUID) -> None:
     """Delete the row, commit, then remove the photo and its thumbnail at once (R-6, AC-05). A file that cannot be
-    removed is logged by photo id and left behind, as remove_report_files does for scans."""
-    photo = get_photo(db, report, photo_id)
+    removed is logged by photo id and left behind, as remove_report_files does for scans. Refused with
+    ReportFinalizedError when the report is finalized, checked under the report's row lock."""
+    photo = _locked_photo(db, report, photo_id)
     paths = [Path(photo.file_path), Path(photo.thumbnail_path)]
     size_bytes, server_blurred = photo.size_bytes, photo.server_blurred
     db.delete(photo)
@@ -331,10 +349,12 @@ def remove_photo(db: Session, report: models.Report, photo_id: uuid.UUID) -> Non
 
 def set_caption(db: Session, report: models.Report, photo_id: uuid.UUID, caption: str | None) -> models.ReportPhoto:
     """Trim the caption, refuse it over MAX_CAPTION_LENGTH (InvalidError, 422), scrub it with privacy.scrub_text
-    (AC-04) and store it; empty means none. Commits."""
-    photo = get_photo(db, report, photo_id)
+    (AC-04) and store it; empty means none. Commits. Refused with ReportFinalizedError (before the length) when the
+    report is finalized, checked under the report's row lock."""
+    photo = _locked_photo(db, report, photo_id)
     text = (caption or "").strip()
     if len(text) > MAX_CAPTION_LENGTH:
+        db.rollback()  # releases the row lock
         raise InvalidError(CAPTION_MESSAGE)
     photo.caption = scrub_text(text).strip() or None
     db.commit()

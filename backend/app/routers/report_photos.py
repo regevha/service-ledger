@@ -176,7 +176,7 @@ def set_report_photo_caption(
     not found. Refused on a finalized report."""
     report = _report(db, report_id)
     get_photo(db, report, photo_id)
-    _refuse_finalized(report)
+    _refuse_finalized(report)  # a fast answer; set_caption checks again under the report's row lock
     return _out(set_caption(db, report, photo_id, payload.caption))
 
 
@@ -185,7 +185,7 @@ def delete_report_photo(report_id: uuid.UUID, photo_id: uuid.UUID, db: Session =
     """Delete the photo, then its two files at once (R-6, AC-05). Refused on a finalized report."""
     report = _report(db, report_id)
     get_photo(db, report, photo_id)
-    _refuse_finalized(report)
+    _refuse_finalized(report)  # a fast answer; remove_photo checks again under the report's row lock
     remove_photo(db, report, photo_id)
     return Response(status_code=204)
 

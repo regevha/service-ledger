@@ -468,6 +468,107 @@ def test_the_status_is_read_under_the_row_lock(db_session, storage, report, monk
     assert any("reports.status" in s and "FOR UPDATE" in s for s in statements)
 
 
+def _finalize_elsewhere(report):
+    """Another request finalizes the report and commits, as if after this request's fast route check."""
+    other = TestSessionLocal()
+    try:
+        _set_status(other, report, models.ReportStatus.finalized)
+    finally:
+        other.close()
+
+
+def _lock_is_free(report):
+    """Another session can change the report at once: the refusal rolled back and released the row lock."""
+    other = TestSessionLocal()
+    try:
+        other.execute(sql_text("SET lock_timeout = '2s'"))
+        _set_status(other, report, models.ReportStatus.in_review)
+    finally:
+        other.close()
+
+
+def test_a_caption_change_is_refused_when_the_report_was_finalized_after_the_route_check(
+    db_session, storage, report, monkeypatch
+):
+    """Issue #517: set_caption reads the status under the report's row lock, so a finalize committed after the
+    route's fast check (the route still saw the report open) refuses the change, and nothing is stored."""
+    photo = add_photo(db_session, report, picture())
+    set_caption(db_session, report, photo.id, "Filter housing")
+    statements = []
+    real_scalar = db_session.scalar
+
+    def recording_scalar(statement, *args, **kwargs):
+        statements.append(str(statement.compile(dialect=db_session.bind.dialect)))
+        return real_scalar(statement, *args, **kwargs)
+
+    _finalize_elsewhere(report)
+    monkeypatch.setattr(db_session, "scalar", recording_scalar)
+    with pytest.raises(ReportFinalizedError) as refused:
+        set_caption(db_session, report, photo.id, "Pump cover")
+    assert str(refused.value) == FINALIZED
+    assert any("reports.status" in s and "FOR UPDATE" in s for s in statements)
+    assert [p.caption for p in photo_rows(db_session)] == ["Filter housing"]
+    _lock_is_free(report)
+
+
+def test_a_delete_is_refused_when_the_report_was_finalized_after_the_route_check(
+    db_session, storage, report, monkeypatch
+):
+    """Issue #517: remove_photo reads the status under the report's row lock, like add_photo; the row and both
+    files stay."""
+    photo = add_photo(db_session, report, picture())
+    photo_id, files = photo.id, [Path(photo.file_path), Path(photo.thumbnail_path)]
+    statements = []
+    real_scalar = db_session.scalar
+
+    def recording_scalar(statement, *args, **kwargs):
+        statements.append(str(statement.compile(dialect=db_session.bind.dialect)))
+        return real_scalar(statement, *args, **kwargs)
+
+    _finalize_elsewhere(report)
+    monkeypatch.setattr(db_session, "scalar", recording_scalar)
+    with pytest.raises(ReportFinalizedError, match="Press Edit to reopen it"):
+        remove_photo(db_session, report, photo_id)
+    assert any("reports.status" in s and "FOR UPDATE" in s for s in statements)
+    assert [p.id for p in photo_rows(db_session)] == [photo_id]
+    assert all(path.exists() for path in files)
+    _lock_is_free(report)
+
+
+def test_under_the_lock_a_missing_photo_comes_before_finalized(db_session, storage, report):
+    """The order of API.md holds under the lock too: photo not found (404), then finalized (409)."""
+    _set_status(db_session, report, models.ReportStatus.finalized)
+    with pytest.raises(NotFoundError, match="Photo not found"):
+        set_caption(db_session, report, uuid.uuid4(), "x")
+    with pytest.raises(NotFoundError, match="Photo not found"):
+        remove_photo(db_session, report, uuid.uuid4())
+    _lock_is_free(report)
+
+
+def test_a_photo_deleted_by_another_request_is_not_found_under_the_lock(db_session, storage, report):
+    """The photo is read again once the lock is held, not taken from the session's cache: a delete committed by
+    another request in between answers 404 instead of a second delete or a caption on a gone row."""
+    photo = add_photo(db_session, report, picture())
+    photo_id = photo.id
+    assert db_session.get(models.ReportPhoto, photo_id) is not None  # cached in this session
+    other = TestSessionLocal()
+    try:
+        remove_photo(other, other.get(models.Report, report.id), photo_id)
+    finally:
+        other.close()
+    with pytest.raises(NotFoundError, match="Photo not found"):
+        set_caption(db_session, report, photo_id, "x")
+    with pytest.raises(NotFoundError, match="Photo not found"):
+        remove_photo(db_session, report, photo_id)
+
+
+def test_a_refused_caption_length_releases_the_lock(db_session, storage, report):
+    photo = add_photo(db_session, report, picture())
+    with pytest.raises(InvalidError):
+        set_caption(db_session, report, photo.id, "a" * 201)
+    _lock_is_free(report)
+
+
 # ---------------------------------------------------------------------------------------------------- total
 
 

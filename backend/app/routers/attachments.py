@@ -50,6 +50,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["attachments"])
 settings = get_settings()
 
+FINALIZED_DOCUMENTS_DETAIL = "This report is finalized. Press Edit to reopen it before adding documents."
+
 
 @router.post(
     "/reports/{report_id}/attachments",
@@ -57,8 +59,9 @@ settings = get_settings()
     status_code=201,
     responses={
         409: {
-            "description": "This exact file is already on file under a report that has been read. "
-            "Body: {detail, existing_report_id}. Nothing is stored."
+            "description": f"The report is finalized (`{FINALIZED_DOCUMENTS_DETAIL}`), checked before the file is "
+            "read; or this exact file is already on file under a report that has been read (body: {detail, "
+            "existing_report_id}). Nothing is stored either way."
         }
     },
 )
@@ -68,6 +71,10 @@ async def upload_attachment(report_id: uuid.UUID, file: UploadFile, request: Req
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
+    # Issue #504 (SL-174): a finalized report takes no new document until Edit reopens it. Checked before the
+    # file is read or anything is stored, so nothing is written and no job can follow.
+    if report.status == models.ReportStatus.finalized:
+        raise HTTPException(409, FINALIZED_DOCUMENTS_DETAIL)
 
     # Validate the bytes before anything touches the disk. The type comes from
     # the file's own leading bytes, never from the client-supplied
