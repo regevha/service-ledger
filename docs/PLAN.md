@@ -335,7 +335,7 @@ before approving changes to email intake.
 
 ## Report photos
 
-The December 13 [product brief](features/report-photos/PRODUCT.md) is the source of the acceptance criteria. The [report photos plan](features/report-photos/PLAN.md) has what exists today, the conventions, the face detection choices, the privacy section and the contract change requests; the contracts are its [API](features/report-photos/API.md) and [data model](features/report-photos/DATA_MODEL.md). Being built since 2026-12-13, in waves; the lead starts each wave at the user's word (wave 3 on 2026-12-14, to start once wave 2 is merged). On 2026-12-14 the user decided that a finalized report is locked on the server, and Edit reopens it (issue #504, high priority, SL-172 and SL-173 in wave 2); photos get a 10 MB total per report besides the 10-photo limit.
+The December 13 [product brief](features/report-photos/PRODUCT.md) is the source of the acceptance criteria. The [report photos plan](features/report-photos/PLAN.md) has what exists today, the conventions, the face detection choices, the privacy section and the contract change requests; the contracts are its [API](features/report-photos/API.md) and [data model](features/report-photos/DATA_MODEL.md). Being built since 2026-12-13, in waves; the lead starts each wave at the user's word (wave 3 on 2026-12-14, to start once wave 2 is merged). On 2026-12-14 the user decided that a finalized report is locked on the server, and Edit reopens it (issue #504, high priority, SL-172 and SL-173 in wave 2, shipped together in SL-173's PR because the e2e suite needs both halves); photos get a 10 MB total per report besides the 10-photo limit.
 
 | ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
