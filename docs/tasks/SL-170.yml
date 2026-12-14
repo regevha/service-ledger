@@ -19,6 +19,10 @@ files_touched:
 - frontend/src/components/DeleteInstrumentBanner.tsx
 - frontend/src/styles/15-report-photos.css
 - docs/tasks/SL-170.yml
+# Added by the lead (2026-12-14): Vitest runs only src/**/*.test.ts with no jsdom (#512), so the strip's logic
+# lives in a plain module with its own tests.
+- frontend/src/photoStrip.ts
+- frontend/src/photoStrip.test.ts
 read_first:
 - docs/features/report-photos/PRODUCT.md#us-2-see-photos-on-the-report-must
 - docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
