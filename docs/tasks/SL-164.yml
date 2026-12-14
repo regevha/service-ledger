@@ -13,6 +13,7 @@ files_touched:
 - backend/.env.example
 - backend/tests/test_report_photos_service.py
 - docs/tasks/SL-164.yml
+- backend/mypy-baseline.txt
 read_first:
 - docs/features/report-photos/API.md#post-reportsreport_idphotos
 - docs/features/report-photos/DATA_MODEL.md
@@ -36,9 +37,11 @@ acceptance:
 - AC-24
 - AC-25
 - AC-28
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # add_photo(db, report, data) runs the seven steps of API.md in memory and writes nothing before the face check;
 # remove_photo; set_caption (scrub_text, 200); download_name; report_photos_enabled setting (default true) in
 # config.py and .env.example. Count of 10 under SELECT ... FOR UPDATE on the report. Tests: GIF refused,
 # metadata gone (GPS, model, time, thumbnail), face blurred and server_blurred set, files under <report
 # id>/photos/, delete removes both files, report deletion removes the photos folder.
+# Total cap (2026-12-14): report_photos_max_total_bytes (REPORT_PHOTOS_MAX_TOTAL_BYTES, default 10 MB) in config.py and
+# .env.example; after encoding, sum(size_bytes) + new size over it -> 409 (API.md). Tests: over the cap refused, at
+# the cap taken, setting read from the env. Order agreed: shrink before the face check; encoded photo re-checked at 5 MB.

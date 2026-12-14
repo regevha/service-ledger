@@ -1,5 +1,5 @@
 id: SL-170
-title: Photo strip, viewer, finalized lock with Edit, counts, switch
+title: Photo strip, viewer, finalized lock, counts, switch
 owner: frontend-dev
 branch: SL-170-report-photos-strip
 wave: 5
@@ -36,8 +36,8 @@ acceptance:
 - AC-09
 - AC-10
 - AC-27a
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Strip of thumbnails with captions, tap opens full size with next and previous. Draft or in review: Add photos
-# and remove. Finalized: read-only, and Edit unlocks photos together with fields (user decision 2026-12-13).
+# and remove. Finalized: read-only; Edit reopens the report (SL-173, issue #504), which unlocks the strip by status.
+# Show S-45 for the total-size 409 (DESIGN.md).
 # Photo count on the instrument's report history and the reports list. report_photos_enabled false: no button,
 # strip or count. Real-app smoke on phone and desktop widths.

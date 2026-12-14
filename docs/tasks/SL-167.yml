@@ -18,7 +18,6 @@ mode: team
 ui: false
 acceptance:
 - AC-32
-# Not built: the user keeps report photos as a brief for now. Spec written 2026-12-13.
 # Draw a few images with Pillow (a tube, a board, an error screen with an invented code), no people and no
 # labels with names or sample ids; add them through report_photos.add_photo to two or three seeded demo reports.
 # Idempotent like the other seeds.

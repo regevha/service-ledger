@@ -1,6 +1,6 @@
 # Report photos: product brief
 
-Status: questions answered 2026-12-13 and specified by the architect the same day ([plan](PLAN.md), [API](API.md), [data model](DATA_MODEL.md)). No open product questions: Q5 was settled again after the architect's check (R-17). Not scheduled for building (the user: kept as a brief for now).
+Status: questions answered 2026-12-13 and specified by the architect the same day ([plan](PLAN.md), [API](API.md), [data model](DATA_MODEL.md)). No open product questions: Q5 was settled again after the architect's check (R-17). Being built since 2026-12-13 (SL-161 to SL-171 in `docs/PLAN.md`).
 Owner: product-manager. Date: 2026-12-13.
 
 ## Problem and users
@@ -39,11 +39,11 @@ Users:
 As a lab manager, I add photos to a report from my phone's browser.
 
 - AC-01 (must): The report page has "Add photos". On a phone it offers the camera and the photo library (a file input that accepts images; the phone shows both choices). On a computer it opens the file picker. Several photos can be chosen at once.
-- AC-02 (must): Photos can be added and removed while a report is a draft or in review. Once the report is finalized its photos are locked like its fields: the strip is read-only and "Add photos" is hidden until someone presses Edit on the report (AC-02a, R-17). Adding or removing a photo never changes the report's status, fields or finalized date.
-- AC-02a (must): A finalized report's photos change through the existing Edit on the report page: Edit unlocks photos together with the fields, so photos can be added, removed and captioned, and saving locks both again. The report stays finalized and keeps its finalized date. Today anyone signed in can press Edit, as with fields; limiting Edit to an admin or editor comes with per-user sign-in, for fields and photos together, not in this feature. No action that moves a report back to not finalized is built (R-17).
+- AC-02 (must): Photos can be added and removed while a report is a draft or in review. Once the report is finalized its photos are locked like its fields: the strip is read-only, "Add photos" is hidden, and the server refuses any photo change (AC-02a, R-17). Adding or removing a photo never changes the report's status, fields or finalized date.
+- AC-02a (must): To change a finalized report's photos, someone presses Edit on the report page. Edit moves the report out of finalized, back to in review (issue #504, SL-172 and SL-173), so its fields and photos unlock; the report must then be finalized again. While a report is finalized, the server refuses any change to its fields or photos, not only the screen. Today anyone signed in can press Edit; limiting it to an admin or editor comes with per-user sign-in (R-17).
 - AC-03 (must): Before anything is uploaded, each photo goes through the face step (US-3) and a preview, where the person can crop, blur more areas (US-4) or drop the photo. Only what the person saves in the preview is uploaded.
 - AC-04 (must): Each photo can have an optional caption of up to 200 characters. The caption is passed through the privacy scrub (`services/privacy.py`) before it is stored, as stored values are today.
-- AC-05 (must): A photo can be removed from the report page while the report is a draft or in review, or while a finalized report is in Edit (AC-02, AC-02a). Removal deletes the stored file and its thumbnail at once (R-6).
+- AC-05 (must): A photo can be removed from the report page while the report is not finalized (AC-02, AC-02a). Removal deletes the stored file and its thumbnail at once (R-6).
 - AC-06 (must): Photos are not report documents. They never start a reading job, never count toward the daily cap of 60 jobs, never appear in the document viewer, field locations or duplicate checks.
 
 ### US-2 See photos on the report (must)
@@ -76,7 +76,7 @@ The user: "I'm sure that faces should not be stored." The rule is that no stored
 ### US-6 Limits (must)
 - AC-22 (must): JPEG, PNG and WebP are taken. iPhone photos are taken as the browser hands them over (Safari converts HEIC to JPEG on upload). Anything else is refused, judged from the file's bytes, not its name, as attachments are today (`services/attachment_types.py`).
 - AC-23 (must): Each photo is shrunk in the browser to at most 2000 px on its long side and saved as JPEG, using the same code as New report (`frontend/src/imageUpload.ts`). The server refuses a photo over 5 MB after shrinking (the current `max_image_upload_bytes`) or over the existing pixel ceiling.
-- AC-24 (must): At most 10 photos per report (R-5).
+- AC-24 (must): At most 10 photos per report, and at most 10 MB of stored photos per report, counted as the sum of the stored photos' sizes (thumbnails not counted). Whichever limit is reached first applies: a photo that would take the report over the total is refused with a message that says so. The total is a setting in the backend env file (`REPORT_PHOTOS_MAX_TOTAL_BYTES`, default 10 MB) (R-5).
 - AC-25 (must): A thumbnail (about 320 px) is made on the server from the stored photo and kept beside it. Report pages load thumbnails; the full photo loads only when opened.
 
 ### US-7 Storage and access (must)
@@ -143,7 +143,7 @@ When the detector is unsure, both options blur (AC-12): a low score still counts
 | R-2 | Photos are separate from report documents: never read by the model, never counted in the 60 daily jobs, never used for duplicate checks. | assumed |
 | R-3 | Adding or removing photos never changes the report's status, fields or finalized date. | assumed |
 | R-4 | JPEG, PNG, WebP; shrunk to 2000 px long side; at most 5 MB after shrinking. | assumed (same values as New report) |
-| R-5 | At most 10 photos per report. | assumed |
+| R-5 | At most 10 photos per report, and at most 10 MB of stored photos per report (env setting, default 10 MB), whichever comes first. | 10 photos assumed; 10 MB total decided 2026-12-14 |
 | R-6 | Removing a photo deletes the file and thumbnail at once; there is no recycle bin. | assumed |
 | R-7 | No metadata and no original file name are stored. | assumed |
 | R-8 | Photos are served only through the app behind sign-in; no public or direct storage links. | assumed |
@@ -155,7 +155,7 @@ When the detector is unsure, both options blur (AC-12): a low score still counts
 | R-14 | Anyone who can see a report can see its photos, at every institution, while the app has one shared password. A setting in the environment file turns photos off for a deployment. Limiting photos to one institution waits for per-user sign-in. | decided 2026-12-13 (Q3: "Okay, fine", answering the suggested option 1); setting name and default on are assumed |
 | R-15 | Faces are blurred in the browser before the photo is uploaded, on any device (phone, tablet or desktop computer); the server checks again as a backstop. If detection can't run in the browser, the photo is not uploaded. | decided 2026-12-13 (Q1: "No, it should be blurred before it gets to the server"); the no-upload fallback is assumed |
 | R-16 | Photos are stored on the existing Azure file share, under the report's folder next to its scans, and served only through the app. No new storage service. | decided 2026-12-13 (Q4: "Okay, I agree with you", answering the suggested option 1) |
-| R-17 | Photos are locked once a report is finalized, like its fields. Edit on the report unlocks photos and fields together; the report stays finalized. No move-back action. | decided 2026-12-13 (Q5, settled after the architect found no move-back action in the code: "Reuse Edit") |
+| R-17 | Photos are locked once a report is finalized, like its fields, and the server enforces it. Edit moves a finalized report back to in review, which unlocks both; it must be finalized again. | decided 2026-12-14 ("As long as the report is in finalized state ... there shouldn't be any option to upload images or to update images"; issue #504), replacing "Reuse Edit" of 2026-12-13 |
 | R-18 | Photos have the same life cycle as their report: kept as long as the report, deleted with it, with no separate expiry. | decided 2026-12-13 (Q6: "The report and the photos ... related to the report should have the same life cycle") |
 
 ## Open questions
@@ -166,7 +166,7 @@ None. Q1 to Q6 were answered by the user on 2026-12-13:
 - Q2, labels and screens with sample or patient data: (1), a reminder before upload and a manual blur tool (R-13).
 - Q3, who sees photos while the app has one shared password: (1), the same people who see the report, with a setting to turn photos off for a deployment (R-14, AC-27a).
 - Q4, where photos are stored: (1), the existing Azure file share next to the scans, served through the app (R-16). Blob Storage can be looked at again once photos get large or many.
-- Q5, after a report is finalized: photos are locked like the fields, and Edit on the report unlocks both; the report stays finalized (R-17).
+- Q5, after a report is finalized: photos are locked like the fields, and the server refuses changes; Edit moves the report back to in review (R-17, changed 2026-12-14).
 - Q6, how long photos are kept: photos have the same life cycle as their report (R-18).
 
 ## Cheap details, assumed (tell me to change any)
@@ -186,3 +186,5 @@ R-2 to R-7; the 200-character caption; the 320 px thumbnail; the wording of the 
 - 2026-12-13: User answered Q6 ("the report and the photos ... should have the same life cycle"): photos are kept as long as their report and deleted with it. R-18 added; the privacy table updated. No open product questions remain. The user said the feature stays a brief for now; nothing is scheduled for building.
 - 2026-12-13: Architect's check of every branch: there is no action that moves a finalized report back to not finalized, and no admin role. What exists is Edit on a finalized report: anyone signed in can change it in place, and it stays finalized. The user chose to reuse Edit ("Reuse Edit"): AC-02, AC-02a, AC-05 and R-17 rewritten; no move-back action is built.
 - 2026-12-13: User answered the design brief's Cancel question ("Yes" to saving at once): on a finalized report in Edit, photo changes are saved at once and Cancel does not undo them; the page says so (DESIGN.md S-06). Lead assumptions recorded in DESIGN.md: the strip follows the fields' lock, the instrument delete text names photos, the report delete text names photos only with the switch on and photos present.
+- 2026-12-14: The user added a cap of 10 MB on the total size of a report's stored photos ("Ten megabytes for the whole report sounds like a starting point"), kept in the backend env file ("I want this cap to be stored in the env file"). AC-24 and R-5 updated. With photos of about 1 MB each, the total may be reached before 10 photos; whichever limit comes first applies (lead assumption).
+- 2026-12-14: The user changed Q5: while a report is finalized its photos are locked, with no way to upload or change them ("As long as the report is in finalized state ... there shouldn't be any option to upload images or to update images"), and the server enforces it. Edit now moves a finalized report back to in review, and it must be finalized again (issue #504, opened at the user's word, high priority). AC-02, AC-02a, AC-05 and R-17 rewritten. The user's 2026-12-13 Cancel decision (photo changes in Edit save at once) no longer applies: photos change only on a report that is not finalized. Lead assumption: Cancel after Edit leaves the report in review.
