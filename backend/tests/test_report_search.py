@@ -216,9 +216,12 @@ def test_search_text_follows_report_and_instrument_edits(client, db_session):
     r = _make(db_session, fields={"fault_description": "first wording"})
     assert _search(client, "first") == [str(r.id)]
 
-    # Editing the fields through the API refreshes it (finalized reports stay editable today).
+    # Editing the fields through the API refreshes it. A finalized report is reopened first
+    # (issue #504), and search covers finalized reports only, so it is finalized again after.
+    assert client.post(f"/reports/{r.id}/reopen").status_code == 200
     res = client.patch(f"/reports/{r.id}/fields", json={"extracted_fields": {"fault_description": "second wording"}})
     assert res.status_code == 200
+    assert client.post(f"/reports/{r.id}/finalize").status_code == 200
     assert _search(client, "first") == []
     assert _search(client, "second") == [str(r.id)]
 

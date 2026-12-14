@@ -446,11 +446,15 @@ def _downtime_changes(report: models.Report, data: dict) -> dict:
 @router.patch("/reports/{report_id}/fields", response_model=schemas.ReportOut)
 def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpdate, db: Session = Depends(get_db)):
     """§9/§6: apply corrections directly to the report's fields — overwrites
-    in place, no audit log in MVP (§10). Allowed even on a finalized report
-    (§6: "editing a finalized report ... overwrites its fields in place")."""
+    in place, no audit log in MVP (§10). Refused on a finalized report: the
+    user decided on 2026-12-14 (issue #504) that a finalized report is locked
+    on the server, and Edit reopens it first (POST /reports/{id}/reopen). The
+    check comes right after the 404, before anything is validated or changed."""
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
+    if report.status == models.ReportStatus.finalized:
+        raise HTTPException(409, "This report is finalized. Press Edit to reopen it before changing it.")
 
     data = payload.model_dump(exclude_unset=True)
     # Checked before anything changes, so a refused request leaves the report as it was.
@@ -500,6 +504,33 @@ def finalize_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
         raise HTTPException(409, f"Cannot finalize a report in status '{report.status.value}'")
     report.status = models.ReportStatus.finalized
     report.finalized_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(report)
+    return report
+
+
+@router.post("/reports/{report_id}/reopen", response_model=schemas.ReportOut)
+def reopen_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Move a finalized report back to in_review so it can be changed again.
+
+    The user decided on 2026-12-14 (issue #504) that a finalized report is
+    locked on the server: PATCH /reports/{id}/fields, the template, classify
+    and extract refuse it (the report-photos endpoints will too, per
+    docs/features/report-photos/API.md). The Edit button reopens it
+    first. Reopening clears finalized_at, so the report drops out of the
+    finalized service history until it is finalized again, and finalizing it
+    again records a new time. Reopening a report that is already in_review
+    (a retry after the reply was lost, a double click) returns it unchanged;
+    any other status is a 409, since only a finalized report is locked."""
+    report = db.get(models.Report, report_id)
+    if not report:
+        raise HTTPException(404, "Report not found")
+    if report.status == models.ReportStatus.in_review:
+        return report
+    if report.status != models.ReportStatus.finalized:
+        raise HTTPException(409, "Only a finalized report can be reopened.")
+    report.status = models.ReportStatus.in_review
+    report.finalized_at = None
     db.commit()
     db.refresh(report)
     return report
