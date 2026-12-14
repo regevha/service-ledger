@@ -16,14 +16,14 @@ What shows, by state (switch on):
 
 | Report | Photos | Shown |
 |---|---|---|
-| draft, extracted, in review; or finalized **in Edit** | none | Only the **Add photos** button (`btn small`), left-aligned, no heading, no empty box (AC-08) |
+| draft, extracted, in review | none | Only the **Add photos** button (`btn small`), left-aligned, no heading, no empty box (AC-08) |
 | same | 1 to 9 | Heading row: "Photos" + muted "3 of 10 photos" + **Add photos** on the right; strip below |
 | same | 10 | Same, but **Add photos** is disabled with the hint "10 of 10 photos. Remove a photo to add another." beside it (`aria-describedby`) (AC-24) |
-| finalized, not in Edit | none | Nothing (AC-02) |
-| finalized, not in Edit | 1 or more | Heading "Photos" + muted "3 photos"; strip read-only, no Add photos; the viewer has no Edit caption or Remove (AC-02). The existing bar already says "Finalized. Press Edit to change it." |
+| finalized | none | Nothing (AC-02) |
+| finalized | 1 or more | Heading "Photos" + muted "3 photos"; strip read-only, no Add photos; the viewer has no Edit caption or Remove (AC-02). The existing bar already says "Finalized. Press Edit to change it." |
 | any | switch off (`report_photos_enabled: false`) | Nothing at all: no button, strip, count or viewer (AC-27a) |
 
-In Edit on a finalized report, a `hint-text` line under the heading: "Photo changes are saved at once. Cancel does not undo them." (see Open question 2). Saving or cancelling the fields ends Edit and locks photos again (AC-02a).
+Photos unlock only when the report is not finalized. Edit on a finalized report moves it back to in review (SL-173, issue #504), so the strip unlocks by its status; there is no photo-specific Edit state and no S-06 hint (AC-02a).
 
 ## 2. Adding photos (SL-168)
 
@@ -226,7 +226,7 @@ New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-st
 | S-03 | Limit hint | 10 of 10 photos. Remove a photo to add another. |
 | S-04 | Strip count, unlocked | {n} of 10 photos |
 | S-05 | Strip count, locked | {n} photo / {n} photos |
-| S-06 | Edit hint | Photo changes are saved at once. Cancel does not undo them. |
+| S-06 | (removed 2026-12-14) | |
 | S-07 | Editor, too many picked | A report can have 10 photos, so only the first {k} you picked are here. |
 | S-08 | Toast after a batch | 1 photo added / {n} photos added |
 | S-09 | Editor title, position | Add photos · Photo {i} of {n} |
@@ -279,8 +279,8 @@ New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-st
 
 ## Decisions on the open questions (2026-12-13)
 
-1. **AC-09 vs AC-02:** assumed by the lead. The strip follows the fields' lock (editable unless finalized and not in Edit); the intake flow's review step shows no strip.
-2. **Cancel during Edit:** decided by the user. Photo changes save at once and S-06 says that Cancel does not undo them; no deferred save is built.
+1. **AC-09 vs AC-02:** assumed by the lead. The strip follows the fields' lock (editable unless the report is finalized); the intake flow's review step shows no strip.
+2. **Cancel during Edit:** decided by the user on 2026-12-13, then made moot on 2026-12-14: Edit reopens the report (issue #504), so photo changes happen only on a report that is not finalized.
 3. **Instrument delete text:** assumed by the lead. `DeleteInstrumentBanner.tsx` is added to SL-170's `files_touched` and says "…their scans and photos."
 4. **Delete text with the switch off:** assumed by the lead. The delete text names photos only with the switch on and `photo_count > 0`, as section 3.3 says.
 5. **Hand-written frontend types:** `report_photos_enabled` (`AppConfig`) and `photo_count` (`ReportListItem` and the report type) live in `frontend/src/api/types.ts`, which the lead adds to the `files_touched` of SL-168 and SL-170.

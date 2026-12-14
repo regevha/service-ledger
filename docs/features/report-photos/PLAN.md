@@ -20,18 +20,18 @@ Checked on `main` @ `5b6c473` and, for the move-back action, on every branch of 
 | Deleting a report's files | `services/report_deletion.remove_report_files` removes the whole `<report id>/` folder after the commit, for report and instrument deletion | Photos are removed with no change (AC-28) |
 | Backups | `deploy/azure/backup.sh` downloads the whole share; `restore.sh` uploads it back | Photos included with no change; README line only (AC-29) |
 | Roles and an admin | None. One shared password; the Admin screen (`AdminScreen.tsx`) is "Visible to everyone". Per-user Entra sign-in with editor and read-only roles and an admin user screen is planned (`docs/PLAN.md` Wave C, SL-37 to SL-55), not built | Not needed: Edit stays open to everyone signed in until per-user sign-in (below) |
-| Moving a finalized report back to not finalized | **Not found on any branch.** `POST /reports/{id}/finalize` only goes forward; nothing sets `status` back from `finalized` or clears `finalized_at` | Not built (below) |
-| Changing a finalized report | Exists, for everyone: a finalized report opens read-only on its page, **Edit** unlocks the form, saving locks it again (`ReportDetailScreen.tsx`, "A finalized report opens read-only; Edit unlocks it, and saving locks it again"). The status stays `finalized`. The server allows `PATCH /reports/{id}/fields` on a finalized report by design (§6) | Reused: Edit unlocks photos with the fields (AC-02a) |
+| Moving a finalized report back to not finalized | **Not found on any branch.** `POST /reports/{id}/finalize` only goes forward; nothing sets `status` back from `finalized` or clears `finalized_at` | Built as `POST /reports/{id}/reopen` (issue #504, SL-172) |
+| Changing a finalized report | Exists, for everyone: a finalized report opens read-only on its page, **Edit** unlocks the form, saving locks it again (`ReportDetailScreen.tsx`, "A finalized report opens read-only; Edit unlocks it, and saving locks it again"). The status stays `finalized`. The server allows `PATCH /reports/{id}/fields` on a finalized report by design (§6) | Changed (issue #504): Edit reopens the report, and the server refuses field and photo changes while it is finalized |
 
 ## Changing photos after a report is finalized (decided)
 
-The brief first said an admin moves a finalized report back to not finalized, and that this exists. The check above found no such action on any branch, only Edit, which anyone signed in can use and which keeps the report finalized. On 2026-12-13 the user chose to reuse Edit (R-17, AC-02a):
+On 2026-12-13 the user first chose to reuse Edit with the report staying finalized. On 2026-12-14 the user changed this (issue #504, high priority): while a report is finalized, nothing may upload or change its photos (R-17, AC-02a):
 
-- the photo strip of a finalized report is read-only, like its fields; Edit unlocks photos and fields together, and saving locks both again;
-- the report stays `finalized` and keeps `finalized_at`; finalized-only counts (Analytics, search) are not affected;
-- the server does not refuse photo changes on a finalized report, as it does not refuse `PATCH /reports/{id}/fields`; the lock is in the UI, as for fields today;
-- limiting Edit to an admin or editor belongs to per-user sign-in (Wave C in `docs/PLAN.md`), for fields and photos together;
-- no move-back action and no extra task.
+- the photo strip of a finalized report is read-only, like its fields, and the photo endpoints refuse `POST`, `PATCH` and `DELETE` with `409` ([API.md](API.md));
+- Edit on a finalized report asks first, then calls `POST /reports/{id}/reopen`, which sets the status to `in_review` and clears `finalized_at` (SL-172, SL-173 in `docs/PLAN.md`); the strip unlocks because the report is no longer finalized, and it must be finalized again;
+- while finalized, `PATCH /reports/{id}/fields` is refused with `409` too (SL-172), so the lock is on the server, not only the screen;
+- a reopened report leaves the finalized-only counts (Analytics, search) until it is finalized again;
+- limiting Edit to an admin or editor belongs to per-user sign-in (Wave C in `docs/PLAN.md`).
 
 ## Conventions
 

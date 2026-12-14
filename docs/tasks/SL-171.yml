@@ -30,6 +30,6 @@ acceptance:
 - AC-20
 - AC-27a
 # Desktop and phone projects. Add several photos, see blurred areas in the preview, caption, save, open full
-# size, remove; the 11th photo refused; finalized report read-only until Edit; detector made to fail shows the
+# size, remove; the 11th photo refused; finalized report read-only until Edit reopens it; detector made to fail shows the
 # one line and sends nothing; download name; switch off hides everything. Fixture images generated or licensed,
 # copied from the SL-161 set with their licences; never anything from frontend/tests/e2e/fixtures/.

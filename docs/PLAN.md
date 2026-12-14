@@ -335,7 +335,7 @@ before approving changes to email intake.
 
 ## Report photos
 
-The December 13 [product brief](features/report-photos/PRODUCT.md) is the source of the acceptance criteria. The [report photos plan](features/report-photos/PLAN.md) has what exists today, the conventions, the face detection choices, the privacy section and the contract change requests; the contracts are its [API](features/report-photos/API.md) and [data model](features/report-photos/DATA_MODEL.md). Specified, not scheduled: the user keeps it as a brief for now. No product questions are open: on a finalized report, Edit unlocks photos together with the fields (user decision 2026-12-13); no move-back action is built.
+The December 13 [product brief](features/report-photos/PRODUCT.md) is the source of the acceptance criteria. The [report photos plan](features/report-photos/PLAN.md) has what exists today, the conventions, the face detection choices, the privacy section and the contract change requests; the contracts are its [API](features/report-photos/API.md) and [data model](features/report-photos/DATA_MODEL.md). Being built since 2026-12-13, in waves; the lead starts each wave at the user's word (wave 3 on 2026-12-14, to start once wave 2 is merged). On 2026-12-14 the user decided that a finalized report is locked on the server, and Edit reopens it (issue #504, high priority, SL-172 and SL-173 in wave 2); photos get a 10 MB total per report besides the 10-photo limit.
 
 | ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
@@ -348,7 +348,9 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-167 | Demo seed photos (drawn, no people or labels) | db-engineer | 3 | SL-164 | AC-32 | todo |
 | SL-168 | Add photos: picker, face step, preview, blur boxes, crop, caption, reminder | frontend-dev | 4 | SL-162, SL-166 | AC-01, AC-03, AC-04, AC-11, AC-11a, AC-11b, AC-13, AC-17, AC-18, AC-23 | todo |
 | SL-169 | Privacy acceptance suite (faces, metadata, logs, exports) | tester | 4 | SL-166 | AC-06, AC-15, AC-21, AC-30, AC-31 | todo |
-| SL-170 | Photo strip, viewer, finalized lock with Edit, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | todo |
+| SL-170 | Photo strip, viewer, finalized lock, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | todo |
 | SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-11a, AC-13, AC-18, AC-20, AC-27a | todo |
+| SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | todo |
+| SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | todo |
 
-Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-171.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0030`; the ledger reserves `0031` to `0033`), and the lead adds its ledger row then. It took `0031_report_photos`; the reserved rows moved up by one.
+Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-173.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0030`; the ledger reserves `0031` to `0033`), and the lead adds its ledger row then. It took `0031_report_photos`; the reserved rows moved up by one.

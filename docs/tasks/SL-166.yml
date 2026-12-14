@@ -38,5 +38,6 @@ acceptance:
 - AC-27a
 - AC-30
 # Error order exactly as API.md. Raw body read from the stream with a cap (no UploadFile, no temporary file).
-# Switch off: 404 before reading the body. photo_count by one grouped query per page. The server does not refuse
-# photo changes on a finalized report; Edit unlocks them in the UI (user decision 2026-12-13).
+# Switch off: 404 before reading the body. photo_count by one grouped query per page. POST, PATCH and DELETE
+# refuse a finalized report with 409 (issue #504, user decision 2026-12-14), under the row lock for POST.
+# The 10 MB total (report_photos_max_total_bytes, SL-164) answers 409 with its own detail (API.md).

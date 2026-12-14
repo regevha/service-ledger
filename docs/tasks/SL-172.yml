@@ -1,0 +1,28 @@
+id: SL-172
+title: 'Reopen a finalized report on the server; refuse field changes while finalized (issue #504)'
+owner: backend-dev
+branch: SL-172-reopen-finalized-report
+wave: 2
+depends_on: []
+migration: false
+files_touched:
+- backend/app/routers/reports.py
+- backend/tests/test_report_reopen.py
+- backend/tests/test_downtime.py
+- backend/tests/test_report_search.py
+- frontend/src/generated/api-schema.ts
+- docs/tasks/SL-172.yml
+read_first:
+- docs/features/report-photos/API.md#report-status-issue-504
+- docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
+- backend/app/routers/reports.py
+mode: team
+ui: false
+acceptance:
+- AC-02a
+# Issue #504 (user decision 2026-12-14, high priority). POST /reports/{id}/reopen and the 409 on
+# PATCH /reports/{id}/fields, exactly as API.md "Report status (issue #504)". Regenerate api-schema.ts
+# (npm run codegen). A lead probe found four existing tests that change fields on a finalized report:
+# test_downtime.py (test_a_finalized_repair_can_be_corrected, test_csv_has_the_downtime_columns_before_the_json_column,
+# test_the_list_items_carry_the_downtime) and test_report_search.py (test_search_text_follows_report_and_instrument_edits):
+# reopen first, or assert the 409 where that is the point. Merges together with SL-173, which moves the screen to reopen.
