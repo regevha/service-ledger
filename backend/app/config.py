@@ -168,6 +168,9 @@ class Settings(BaseSettings):
     pdf_sandbox_max_image_bytes: int = 16 * 1024 * 1024
     pdf_sandbox_max_concurrent: int = 2
     max_image_upload_bytes: int = 5 * 1024 * 1024
+    # Photos on a report (docs/features/report-photos, services/report_photos.py). false hides the feature: the photo
+    # endpoints answer 404 and the screens hide it; stored photos and their rows are kept. Default true.
+    report_photos_enabled: bool = True
     # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than
     # max_image_long_side: shrunk, only the copy sent to the model (the stored original is untouched).
     # Above max_image_pixels_total: refused, to protect the server while decoding. Starting values, to tune on real files.
