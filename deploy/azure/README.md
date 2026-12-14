@@ -169,13 +169,25 @@ Nothing is deleted. While paused the address answers nothing. Jobs that were run
 ./deploy/azure/restore.sh sl-test backups/sl-test-20261025-203000Z
 ```
 
-A backup folder holds `database.dump`, `attachments/` (every scan), `MANIFEST.txt` (migration version, row counts) and `SHA256SUMS`. Keep the folder together: the database holds only the paths of the scans. `NO_FILES=1` skips the scans.
+A backup folder holds `database.dump`, `attachments/` (every scan and every report photo with its thumbnail, under `<report id>/photos/`), `MANIFEST.txt` (migration version, row counts) and `SHA256SUMS`. Keep the folder together: the database holds only the paths of the scans. `NO_FILES=1` skips the scans.
 
 `restore.sh` checks the checksums, shows the manifest and asks you to type the environment name. It then takes a safety backup, stops the apps, replaces the database in one transaction (it drops and recreates the schema first, so a database newer than the backup is fine; a failure leaves it as it was), copies the scans back and starts the apps. Anything saved after the backup is lost. If the backup is older than the deployed code, run `update.sh` afterwards to migrate it.
 
 Both need `pg_dump`, `pg_restore` and `psql` version 16 or newer, and `curl`. The database allows Azure services only, so each script opens it to this machine's address for the run and closes it again; set `MY_IP` if the address cannot be looked up.
 
 The dump is **not encrypted** and holds real lab data. `backups/` is ignored by git; keep the folders somewhere private. Azure also keeps its own database backups for 7 days (raise with `az postgres flexible-server update --backup-retention 35`).
+
+A photo removed in the app, or deleted with its report, stays in every older backup folder until that folder is deleted. Delete old backup folders you no longer need.
+
+### Turn report photos off
+
+Photos are on by default. To turn them off for one environment, set `REPORT_PHOTOS_ENABLED=false` on the API app:
+
+```bash
+az containerapp update -g rg-sl-test -n api-sl-test --set-env-vars REPORT_PHOTOS_ENABLED=false
+```
+
+The app then hides "Add photos", every photo strip and every photo count, and photo links answer "not found". Stored photos stay on the share untouched, and deleting a report still deletes its photos. Set it back to `true` the same way to show them again. `update.sh` keeps the setting.
 
 ### Delete the environment
 
