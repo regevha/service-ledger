@@ -806,8 +806,8 @@ function PhotoWorkspace({
   };
 
   /**
-   * Drop photo turns disabled on a photo that stays shown (the last open one, #521), so focus goes to
-   * the status ("Photo n dropped.") first. When another photo is shown next, its status takes focus anyway.
+   * Drop photo turns disabled once pressed, so focus goes to the status ("Photo n dropped.") first and never
+   * rests on a disabled button (#521). The next photo's status, or Add photos when the editor closes, takes it after.
    */
   const drop = () => {
     focusStatus();
