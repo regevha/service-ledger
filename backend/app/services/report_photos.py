@@ -107,9 +107,10 @@ class PreparedPhoto:
 
 
 def _check_pixel_ceiling(data: bytes) -> None:
-    """The ceiling of services/image_size.py, without its minimum size (that one is for scans of a report page,
-    not for photos). Reads the header only."""
-    ceiling = get_settings().max_image_pixels_total
+    """The lower of the photo ceiling (report_photos_max_pixels) and the ceiling of services/image_size.py,
+    without its minimum size (that one is for scans of a report page, not for photos). Reads the header only."""
+    settings = get_settings()
+    ceiling = min(settings.report_photos_max_pixels, settings.max_image_pixels_total)
     try:
         size = image_dimensions(data)
     except Image.DecompressionBombError:
@@ -126,6 +127,10 @@ def _check_pixel_ceiling(data: bytes) -> None:
         )
 
 
+# Modes that Pillow resizes with LANCZOS as they are (with alpha premultiplied for RGBA and LA).
+_RESIZABLE_MODES = ("RGB", "RGBA", "L", "LA")
+
+
 def _to_rgb(image: Image.Image) -> Image.Image:
     """RGB pixels; transparent parts become white, as in image_size.reading_copy."""
     if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
@@ -138,18 +143,25 @@ def _to_rgb(image: Image.Image) -> Image.Image:
 
 def _decode(data: bytes) -> Image.Image:
     """The photo as RGB pixels and nothing else: EXIF orientation applied, at most PHOTO_MAX_SIDE on the long
-    side, and a fresh image with no metadata of any kind (no EXIF, ICC, XMP, comment or thumbnail)."""
+    side, and a fresh image with no metadata of any kind (no EXIF, ICC, XMP, comment or thumbnail).
+
+    Shrinks first, then orients and converts, so the full-size pixels are held once and never copied (code
+    review finding 1). A JPEG decodes at a reduced size; a PNG or WebP decodes at full size, which the photo
+    pixel ceiling keeps small enough."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)  # the ceiling above decides
             with Image.open(io.BytesIO(data), formats=_PILLOW_FORMATS) as opened:
                 opened.draft("RGB", (PHOTO_MAX_SIDE, PHOTO_MAX_SIDE))  # JPEG: decode at a reduced size
                 opened.load()
-                oriented = ImageOps.exif_transpose(opened)
-                rgb = _to_rgb(oriented)
-                rgb.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE), Image.Resampling.LANCZOS)
+                image: Image.Image = opened
+                if image.mode not in _RESIZABLE_MODES:
+                    # A palette or 1-bit image would shrink with nearest-neighbour only; convert it first.
+                    image = _to_rgb(image)
+                image.thumbnail((PHOTO_MAX_SIDE, PHOTO_MAX_SIDE), Image.Resampling.LANCZOS)
+                small = _to_rgb(ImageOps.exif_transpose(image))
                 # Only the pixels go on: Image.frombytes carries no info dictionary from the original.
-                return Image.frombytes("RGB", rgb.size, rgb.tobytes())
+                return Image.frombytes("RGB", small.size, small.tobytes())
     except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError):
         raise PhotoUnreadableError(UNREADABLE_MESSAGE) from None
 

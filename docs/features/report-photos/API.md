@@ -25,7 +25,7 @@ Adds one photo. The body is the image itself (`Content-Type: image/jpeg`, `image
 The browser has already shrunk the photo, blurred faces and the person's boxes, cropped it and re-encoded it as JPEG (AC-03, AC-11, AC-17, AC-23). The server does not trust that and runs its own pipeline, all in memory, before the first write (AC-14, AC-19, R-1):
 
 1. type from the bytes (`services/documents.detect_media_type`): JPEG, PNG or WebP only; GIF and everything else refused (AC-22);
-2. size (`max_image_upload_bytes`, 5 MB) and pixel ceiling (`max_image_pixels_total`, `services/image_size.py`) (AC-23);
+2. size (`max_image_upload_bytes`, 5 MB) and pixel ceiling (the lower of `report_photos_max_pixels`, 25 MP, and `max_image_pixels_total`) (AC-23); the decode then shrinks to 2000 px before any copy is made;
 3. decode with Pillow, apply the EXIF orientation, convert to RGB, drop every other piece of metadata;
 4. shrink to at most 2000 px on the long side if the browser did not (backstop for AC-23), before the face check so the detector sees the same scale as in the browser;
 5. face check (`services/photo_faces.py`, SL-161): every face found is blurred in the pixel buffer; `server_blurred` is set when at least one was (AC-14);
