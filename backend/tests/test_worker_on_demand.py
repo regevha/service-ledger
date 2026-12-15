@@ -310,7 +310,7 @@ def test_managed_identity_token_is_read_from_the_endpoint(monkeypatch):
 
 
 def _upload(client) -> dict:
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     resp = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("aria_pm_2026.pdf", b"%PDF-1.4 fake pm scan", "application/pdf")},

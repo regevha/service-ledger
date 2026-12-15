@@ -320,6 +320,7 @@ export function ReportDetailScreen({
           downtimeDays={report.downtime_working_days ?? null}
           downtimeSaved={report.report_date === reportDate && sameDowntime(downtimeOf(report), downtime)}
           fieldConfidences={{}}
+          labManager={report.technician_name}
           fieldConfidenceThreshold={fieldConfidenceThreshold}
           onChange={(name, value) => setFields((prev) => ({ ...prev, [name]: value }))}
           onSave={() => void handleSave(false)}

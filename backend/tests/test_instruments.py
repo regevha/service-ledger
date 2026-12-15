@@ -406,6 +406,51 @@ def test_update_distributor_sets_changes_and_clears_it(client):
     assert client.patch(f"/instruments/{created['id']}", json={"distributor": " "}).json()["distributor"] is None
 
 
+# ---------- lab manager (docs/features/lab-manager, AC-01) ----------
+
+
+def test_lab_manager_is_optional_trimmed_and_returned(client):
+    plain = client.post(
+        "/instruments", json={"name": "No LM", "model": "L1", "manufacturer": "Cytek", "serial_number": "LM-0001"}
+    )
+    assert plain.status_code == 201
+    assert plain.json()["lab_manager"] is None
+
+    made = client.post(
+        "/instruments",
+        json={"name": "With LM", "model": "L2", "manufacturer": "Cytek", "serial_number": "LM-0002", "lab_manager": "  Dana Example "},
+    ).json()
+    assert made["lab_manager"] == "Dana Example"  # trimmed
+    assert client.get(f"/instruments/{made['id']}").json()["lab_manager"] == "Dana Example"
+    listed = {i["serial_number"]: i for i in client.get("/instruments").json()}
+    assert listed["LM-0002"]["lab_manager"] == "Dana Example"
+    assert listed["LM-0001"]["lab_manager"] is None
+
+    blank = client.post(
+        "/instruments",
+        json={"name": "Blank LM", "model": "L3", "manufacturer": "Cytek", "serial_number": "LM-0003", "lab_manager": "   "},
+    ).json()
+    assert blank["lab_manager"] is None
+
+
+def test_update_lab_manager_sets_keeps_and_clears_it(client):
+    created = client.post(
+        "/instruments", json={"name": "Edit LM", "model": "L4", "manufacturer": "Cytek", "serial_number": "LM-0004"}
+    ).json()
+    url = f"/instruments/{created['id']}"
+
+    assert client.patch(url, json={"lab_manager": "  Dana Example "}).json()["lab_manager"] == "Dana Example"
+    # Not sent: unchanged.
+    assert client.patch(url, json={"name": "Edit LM renamed"}).json()["lab_manager"] == "Dana Example"
+    assert client.patch(url, json={"lab_manager": "Sam Sample"}).json()["lab_manager"] == "Sam Sample"
+    assert client.patch(url, json={"lab_manager": ""}).json()["lab_manager"] is None
+    client.patch(url, json={"lab_manager": "Sam Sample"})
+    assert client.patch(url, json={"lab_manager": "  "}).json()["lab_manager"] is None
+    client.patch(url, json={"lab_manager": "Sam Sample"})
+    assert client.patch(url, json={"lab_manager": None}).json()["lab_manager"] is None
+    assert client.get(url).json()["lab_manager"] is None
+
+
 # ---------- institution ----------
 
 

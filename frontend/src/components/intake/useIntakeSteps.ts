@@ -1,4 +1,5 @@
 import { plainMessage } from '../../plainMessages';
+import { browserOnline, intakeConnectionLost, isUnreachable } from '../../connectionWording';
 import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
 import { NOT_A_SERVICE_REPORT, REPORT_TYPE_LABEL } from '../../labels';
 import { showToast } from '../../toast';
@@ -22,7 +23,6 @@ export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJ
     dispatchPhase: Dispatch<PhaseAction>;
     confirmLeave: ReturnType<typeof useConfirmLeave>;
     files: File[];
-    technicianName: string;
     instruments: Instrument[];
     classificationConfidenceThreshold: number;
     pickInstrumentId: string;
@@ -94,7 +94,6 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     setUnitChosen,
     submitOrResume,
     submittedJobs,
-    technicianName,
     template,
   } = ctx;
   // The fleet as the in-flight steps below should see it: the prop, plus any
@@ -115,7 +114,8 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
   function failPhase(message: string, retry: () => void, action?: { label: string; run: () => void }, retryLabel?: string) {
     if (cancelledRef.current) return;
     // The step that was running stays the one the step bar shows, and names what failed.
-    const plain = plainMessage(message);
+    // Connection lost once the draft exists: say the report may keep reading on the server (#476).
+    const plain = isUnreachable(message) && draftIdRef.current ? intakeConnectionLost(browserOnline()) : plainMessage(message);
     dispatchPhase({
       type: 'fail',
       message: plain,
@@ -339,7 +339,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     if (files.length === 0) return;
     dispatchPhase({ type: 'working', label: 'Creating report…' });
     await attempt('Could not create the report.', () => void handleStart(), async () => {
-      const newReport = await createReport({ technician_name: technicianName || null });
+      const newReport = await createReport();
       draftIdRef.current = newReport.id;
       if (cancelledRef.current) {
         if (discardDraftRef.current) await discardDraft(newReport.id);

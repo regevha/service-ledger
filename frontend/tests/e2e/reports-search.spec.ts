@@ -9,10 +9,11 @@ import { seedReport } from './helpers/api';
 //
 // Report rows are seeded directly against the API rather than through the
 // upload UI (already covered by happy-path/manual-confirm.spec.ts): this
-// suite has no per-test truncation, so every spec's technician_name is a
-// unique marker string, and assertions look for that marker among the
-// visible rows rather than asserting an absolute row count — which stays
-// correct regardless of what other specs in the same run created.
+// suite has no per-test truncation, so every spec's lab manager (seedReport's
+// `technician`, set on a throwaway unit) is a unique marker string, and
+// assertions look for that marker among the visible rows rather than asserting
+// an absolute row count — which stays correct regardless of what other specs
+// in the same run created.
 
 test.describe('reports search screen', () => {
   test('filters by report type and status, and shows an empty state', async ({ page, request }) => {

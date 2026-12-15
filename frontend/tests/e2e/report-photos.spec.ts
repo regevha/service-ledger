@@ -12,7 +12,7 @@ import { TIMEOUT } from './timeouts';
 // the browser), the "Photos" strip, the full-size viewer, removing, the finalized lock, the 10-photo cap, the
 // download name, the reminder, the browser that cannot run the face step (no model, too slow, too old), the real
 // face model on the SL-161 face photos, the bytes the editor uploads, and the switch that turns photos off.
-// Every test makes its own report (a timestamped technician name); the coverage fixture deletes it, and its
+// Every test makes its own report (a timestamped lab manager marker); the coverage fixture deletes it, and its
 // photos go with it.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,7 +46,7 @@ const REMOVE_CONFIRM = 'Remove this photo from the report?'; // S-60 (start)
 /** The face model the browser loads before any photo can be checked (frontend/public/face-detector/). */
 const FACE_MODEL = '**/face-detector/face_detection_yunet_2023mar.onnx';
 
-/** A report on a seeded instrument, read by the stub worker and left in review (not finalized). */
+/** A report on a copy of a seeded instrument whose lab manager is `marker`, read by the stub worker and left in review. */
 async function seedPhotoReport(request: APIRequestContext, marker: string, reportDate?: string) {
   return seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, reportDate });
 }
@@ -843,6 +843,23 @@ test.describe('report photos', () => {
     const row = page.locator(`[data-testid="report-row"]:has-text("${marker}")`);
     await expect(row).toHaveCount(1, { timeout: TIMEOUT.ui });
     await expect(row.getByTestId('photo-count-pill')).toHaveText('2 photos');
+  });
+
+  test('AC-10: the instrument page shows the whole photo count pill beside the status (issue #535)', async ({ page, request }) => {
+    const marker = `E2E-Photos-History-${Date.now()}`;
+    const { reportId } = await seedPhotoReport(request, marker);
+    await addPhotoByApi(request, reportId);
+    await okJson(await request.post(`${API_BASE}/reports/${reportId}/finalize`), 'finalize');
+
+    await openReport(page, reportId);
+    await page.locator('button:has-text("View instrument: LSRFortessa")').click();
+    const row = page.locator('.instrument-report-row-body', { hasText: marker });
+    const pill = row.getByTestId('photo-count-pill');
+    await expect(pill).toHaveText('1 photo', { timeout: TIMEOUT.ui });
+    await expect(row.locator('.status-pill.status-finalized')).toBeVisible();
+    // The table clips what runs past its edge (overflow: hidden), so the pill must sit wholly inside it.
+    const [pillBox, tableBox] = await Promise.all([pill.boundingBox(), page.locator('.instrument-report-table').boundingBox()]);
+    expect(pillBox!.x + pillBox!.width, 'the photo count pill ends inside the table').toBeLessThanOrEqual(tableBox!.x + tableBox!.width - 1);
   });
 
   test('AC-27a: with the switch off, no Add photos, strip, count or photo words show anywhere', async ({ page, request }) => {
