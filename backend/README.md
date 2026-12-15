@@ -76,14 +76,14 @@ backend/
       places.py             GET/POST /places, PATCH/DELETE /places/{id}, POST .../{id}/merge — places as records: the record is the only copy (a rename or move shows at once on the instruments in it); delete only when nothing is inside and no instrument points at it; merge only the same kind, moves instruments and the places inside, refusing when both have an inside place of the same name
       instrument_types.py    GET/POST /instrument-types — the managed list of kinds of instrument (the baseline migration). Seeded: Flow cytometer (`facs`), Electron microscope, ImageStream, Mass spectrometer, PCR machine (`ensure_default_types`, run by the seeds and at startup; never renames or removes a type); more are added in the app
       instruments.py         POST/GET/PATCH/DELETE /instruments (DELETE also deletes the instrument's reports; PATCH backs the Instruments tab's create/edit UI —
-                              every field but instrument_type is editable); `name`, `model`, `serial_number` and `manufacturer` are required text on create and may not be blank or all whitespace on create or PATCH (422 "<Field> cannot be blank"; values are trimmed); an optional free-text `distributor` (the local seller / service company when it is not the maker; trimmed, blank means none, editable and clearable; the baseline migration); on PATCH a manufacturer can still be cleared (the seeded fleet is "BD", filled in on existing rows only where empty; the baseline migration); `instrument_type` must be a key from /instrument-types, GET /instruments/{id}/trend-fields
+                              every field but instrument_type is editable); `name`, `model`, `serial_number` and `manufacturer` are required text on create and may not be blank or all whitespace on create or PATCH (422 "<Field> cannot be blank"; values are trimmed); an optional free-text `distributor` (the local seller / service company when it is not the maker; trimmed, blank means none, editable and clearable; the baseline migration); an optional free-text `lab_manager` (trimmed, blank means none, editable and clearable, migration 0032), which every report of the instrument shows as its `technician_name` (list, report, CSV, PDF) and the reports' `technician` filter matches; on PATCH a manufacturer can still be cleared (the seeded fleet is "BD", filled in on existing rows only where empty; the baseline migration); `instrument_type` must be a key from /instrument-types, GET /instruments/{id}/trend-fields
                               (which numeric fields a given instrument's own finalized reports actually have
                               data for), GET .../trend (number and number[detector]/number[laser] both
                               supported — TrendOut/TrendPointOut)
       report_templates.py    GET /report-templates (resolution logic, §2); GET .../usage (reports per template, for the manager's warnings); GET .../all, GET/POST/PATCH/DELETE
                               .../{id} — the structured field editor's CRUD, backed by a DB-level unique
                               index on (instrument_type, report_type, model) (the baseline migration)
-      reports.py              /reports CRUD (incl. delete), filtered list (instrument, `model_id` = every unit of one model record, type, status, dates, lab manager) with free-text search (`q`), export with the same filters, template confirm, finalize, GET .../{id}/pdf
+      reports.py              /reports CRUD (incl. delete), filtered list (instrument, `model_id` = every unit of one model record, type, status, dates, the instrument's lab manager) with free-text search (`q`), export with the same filters, template confirm, finalize, GET .../{id}/pdf
       saved_filters.py        GET/POST/DELETE /saved-report-filters — a global list of at most five named
                               combinations of the Reports list's filters, the model (`model_id`) included (the
                               baseline migration); `stale_keys` names a saved instrument or model that no longer
@@ -261,8 +261,9 @@ now backed by a real API:
    returns a pending job immediately; the worker runs `extract()` against
    the resolved template and the report moves to `extracted` once the
    polled job reaches `succeeded`.
-6. `PATCH /reports/{id}/fields` — lab manager corrections; moves to
-   `in_review`. Synchronous.
+6. `PATCH /reports/{id}/fields` — field corrections; moves to
+   `in_review`. Synchronous. The lab manager is not set here: it is the
+   instrument's (`PATCH /instruments/{id}` with `lab_manager`).
 7. `POST /reports/{id}/finalize` — moves to `finalized`. Synchronous. Finalizing a report that is already finalized returns it unchanged (so a retry is harmless); any other status that cannot be finalized is a 409.
 8. `DELETE /reports/{id}` — permanently removes the report, its attachments,
    their extraction jobs and the stored scan files (204). A finalized report

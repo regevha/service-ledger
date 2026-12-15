@@ -93,7 +93,8 @@ def apply_report_filters(
 ) -> Query:
     """Narrow a query on Report. `model_id` keeps the reports of every instrument of that model
     record (instrument_models.id); with `instrument_id` too, both must hold. `technician` is a
-    case-insensitive partial match (ILIKE); `q` is the word-based free-text search, which covers
+    case-insensitive partial match (ILIKE, trimmed) on the lab manager of the report's instrument, so a report
+    with no instrument never matches; `q` is the word-based free-text search, which covers
     finalized reports only (services/report_search.py), so combined with another status it is
     simply empty. `number_field`, `number_op` and `number_value` together are a condition on a number in the report's fields
     ("laser delay above 29"); like `q` it covers finalized reports only (values still being checked can change)."""
@@ -113,8 +114,13 @@ def apply_report_filters(
         query = query.filter(models.Report.report_date <= date_to)
     if status:
         query = query.filter(models.Report.status == status)
+    technician = (technician or "").strip()
     if technician:
-        query = query.filter(models.Report.technician_name.ilike(f"%{technician}%"))
+        query = query.filter(
+            models.Report.instrument_id.in_(
+                select(models.Instrument.id).where(models.Instrument.lab_manager.ilike(f"%{technician}%"))
+            )
+        )
     if q:
         match, _rank = report_search.match_expressions(q)
         query = query.filter(report_search.finalized_only(), match)

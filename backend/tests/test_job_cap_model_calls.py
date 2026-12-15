@@ -12,7 +12,7 @@ def _upload_and_translate(client, run_worker, monkeypatch, *, layer_share, live=
     monkeypatch.setattr(get_settings(), "use_live_claude", live)
     monkeypatch.setattr(worker, "text_layer_hebrew_share", lambda attachment: layer_share)
     monkeypatch.setattr(worker, "run_translate", lambda attachment, pages: None)  # "not Hebrew"
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     att = client.post(
         f"/reports/{report['id']}/attachments", files={"file": ("a.pdf", b"%PDF-1.4 fake", "application/pdf")}
     ).json()["id"]

@@ -102,7 +102,7 @@ def test_a_confident_t107_report_resolves_extracts_and_finalizes(client, run_wor
             "task_code",
         ),
     )
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     attachment = client.post(f"/reports/{report['id']}/attachments", files={"file": PDF}).json()
 
     job = client.post(f"/attachments/{attachment['id']}/classify").json()

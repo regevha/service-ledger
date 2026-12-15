@@ -26,6 +26,8 @@ def _make(
     `report_type`, written straight to the database (as the app's own write
     paths do), so the search_text listener is what fills the search column."""
     instrument = db.query(models.Instrument).filter(models.Instrument.model == model).first()
+    # The lab manager lives on the instrument; every report of it shows that one.
+    instrument.lab_manager = technician
     template = (
         db.query(models.ReportTemplate)
         .filter(models.ReportTemplate.report_type == report_type)
@@ -37,7 +39,6 @@ def _make(
         template_id=template.id,
         status=status,
         extracted_fields=fields or {},
-        technician_name=technician,
     )
     db.add(report)
     db.commit()
@@ -306,7 +307,7 @@ def test_builder_unit_cases():
 def test_a_report_made_through_the_worker_pipeline_becomes_searchable_once_finalized(client, run_worker):
     """The real intake path (upload, classify, extract by the worker, finalize)
     fills the search column too, not only direct database writes."""
-    report = client.post("/reports", json={"technician_name": "Pipeline"}).json()
+    report = client.post("/reports", json={}).json()
     up = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("repair_fortessa.pdf", b"%PDF-1.4 pipeline search", "application/pdf")},

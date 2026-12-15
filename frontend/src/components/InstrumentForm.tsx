@@ -33,6 +33,7 @@ export function InstrumentFormScreen({
   const [model, setModel] = useState(existing?.model ?? '');
   const [manufacturer, setManufacturer] = useState(existing?.manufacturer ?? '');
   const [distributor, setDistributor] = useState(existing?.distributor ?? '');
+  const [labManager, setLabManager] = useState(existing?.lab_manager ?? '');
   const [institution, setInstitution] = useState(existing?.institution ?? '');
   const [serialNumber, setSerialNumber] = useState(existing?.serial_number ?? '');
   const [location, setLocation] = useState(existing?.location ?? '');
@@ -106,6 +107,7 @@ export function InstrumentFormScreen({
           model: model.trim(),
           manufacturer: (lockedManufacturer ?? manufacturer).trim() || null,
           distributor: distributor.trim() || null,
+          lab_manager: labManager.trim() || null,
           institution: institution.trim() || null,
           serial_number: serialNumber.trim(),
           location: trimmedLocation,
@@ -118,6 +120,7 @@ export function InstrumentFormScreen({
           instrument_type: typeKey,
           manufacturer: (lockedManufacturer ?? manufacturer).trim(),
           distributor: distributor.trim() || null,
+          lab_manager: labManager.trim() || null,
           institution: institution.trim() || null,
           serial_number: serialNumber.trim(),
           location: trimmedLocation,
@@ -290,6 +293,17 @@ export function InstrumentFormScreen({
             placeholder="e.g. Omega Distribution (optional)"
             value={distributor}
             onChange={(e) => setDistributor(e.target.value)}
+          />
+        </label>
+        <label className="schema-form-label" data-testid="form-label">
+          Lab manager
+          <input
+            type="text"
+            className="text-input"
+            placeholder="Name (optional)"
+            autoCapitalize="words"
+            value={labManager}
+            onChange={(e) => setLabManager(e.target.value)}
           />
         </label>
       </div>
