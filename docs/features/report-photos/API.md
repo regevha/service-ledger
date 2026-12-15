@@ -78,7 +78,7 @@ The 320 px thumbnail, same headers and errors.
 | `GET /config` (`AppConfigOut`) | adds `report_photos_enabled: bool` | AC-27a |
 | `GET /reports` (also used by the instrument page), `GET /reports/{id}`, `GET /reports/{id}/item` (`ReportListItemOut`, `ReportOut`) | adds `photo_count: int` (0 when none), from one grouped count per page of reports, not one query per row | AC-10 |
 | `DELETE /reports/{id}`, `DELETE /instruments/{id}` | no change: the rows go by `ON DELETE CASCADE` and `remove_report_files` already removes the whole `<report id>/` folder, which holds `photos/` | AC-28 |
-| `GET /reports/{id}/pdf`, `GET /reports/export`, fleet fault patterns vendor summary, email receipts, model prompts | no change, and a test asserts that no photo byte, caption or path appears in them | AC-31 |
+| `GET /reports/{id}/pdf`, `GET /reports/export`, `GET /analytics/fleet`, `GET /analytics/models`, email receipts, model prompts (the fleet fault patterns vendor summary is planned and gets the same test when built) | no change, and a test asserts that no photo byte, caption or path appears in them | AC-31 |
 | `POST /reports/{id}/attachments`, classify, extract | no change: photos never go through them, never create an extraction job and never count toward `daily_job_cap` | AC-06 |
 
 ## Shapes
