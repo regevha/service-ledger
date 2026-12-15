@@ -18,6 +18,9 @@ files_touched:
 - frontend/src/components/InstrumentManager.tsx
 - frontend/tests/e2e/leave-without-saving.spec.ts
 - frontend/tests/e2e/number-condition.spec.ts
+- frontend/tests/e2e/field-aliases.spec.ts
+- frontend/tests/e2e/instrument-management.spec.ts
+- frontend/tests/e2e/template-suggestion.spec.ts
 - docs/tasks/SL-194.yml
 read_first:
 - UX review must-fix 2 and finding D1
@@ -31,3 +34,5 @@ acceptance: []
 # Lead decision 2026-12-15: number-condition.spec.ts moves to the shared ./coverage test fixture, so the units
 # it makes are deleted after each test. Without that, a later intake spec in the same shard finds several
 # units of one model and stops at the manual instrument pick (seen in #562 and #563 shard 4).
+# Lead decision 2026-12-15: three older specs (field aliases, instrument serial conflict, + New template) type into
+# a form and then press Cancel; with the guard that Cancel now asks, so each confirms Discard changes.
