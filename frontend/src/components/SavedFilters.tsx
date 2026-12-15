@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { plainMessage } from '../plainMessages';
 import {
   createSavedFilter,
   deleteSavedFilter,
@@ -72,7 +73,7 @@ export function SavedFilters({
   const [reloadNonce, setReloadNonce] = useState(0);
   const reload = () => setReloadNonce((n) => n + 1);
 
-  useAsyncEffect(
+  const { error: loadError, retry: retryLoad } = useAsyncEffect(
     async (isCancelled) => {
       const res = await listSavedFilters();
       if (isCancelled()) return;
@@ -132,9 +133,7 @@ export function SavedFilters({
   return (
     <div className="saved-filters" data-testid="saved-filters">
       <select aria-label="Saved filters" value={activeId} onChange={(e) => apply(e.target.value)}>
-        <option value="">
-          Saved filters ({items.length} of {cap})
-        </option>
+        <option value="">{loadError ? 'Saved filters' : `Saved filters (${items.length} of ${cap})`}</option>
         {items.map((i) => (
           <option key={i.id} value={i.id}>
             {i.stale ? '⚠ ' : ''}
@@ -143,6 +142,15 @@ export function SavedFilters({
           </option>
         ))}
       </select>
+      {/* The banner-style LoadError does not fit in this row; the same plain wording and button, inline. */}
+      {loadError && (
+        <span className="saved-filter-error" role="alert">
+          {plainMessage(loadError)}{' '}
+          <button type="button" className="btn small" onClick={retryLoad}>
+            Try again
+          </button>
+        </span>
+      )}
 
       {!naming && (
         <button
