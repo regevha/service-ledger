@@ -3,16 +3,12 @@ import { ACCEPTED_TYPES, chooseIntakeRoute, dropProblem } from '../../uploadFile
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 export function IntakeScreen({
-  technicianName,
-  setTechnicianName,
   files,
   setFiles,
   onStart,
   onOpenBatch,
   onBatchFiles,
 }: {
-  technicianName: string;
-  setTechnicianName: (v: string) => void;
   files: File[];
   setFiles: (f: File[]) => void;
   onStart: () => void;
@@ -153,20 +149,6 @@ export function IntakeScreen({
           {dropError}
         </div>
       )}
-
-      <div className="intake-name">
-        <label htmlFor="intake-name">
-          Your name <span className="intake-name-optional">(optional)</span>
-        </label>
-        <input
-          id="intake-name"
-          type="text"
-          className="text-input"
-          placeholder="Your name (optional)"
-          value={technicianName}
-          onChange={(e) => setTechnicianName(e.target.value)}
-        />
-      </div>
 
       <div className="intake-info">
         <p className="intake-subheading">Upload the scan or photos. We read the instrument and visit type, then you check the details.</p>

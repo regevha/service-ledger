@@ -22,7 +22,6 @@ export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJ
     dispatchPhase: Dispatch<PhaseAction>;
     confirmLeave: ReturnType<typeof useConfirmLeave>;
     files: File[];
-    technicianName: string;
     instruments: Instrument[];
     classificationConfidenceThreshold: number;
     pickInstrumentId: string;
@@ -94,7 +93,6 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     setUnitChosen,
     submitOrResume,
     submittedJobs,
-    technicianName,
     template,
   } = ctx;
   // The fleet as the in-flight steps below should see it: the prop, plus any
@@ -339,7 +337,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     if (files.length === 0) return;
     dispatchPhase({ type: 'working', label: 'Creating report…' });
     await attempt('Could not create the report.', () => void handleStart(), async () => {
-      const newReport = await createReport({ technician_name: technicianName || null });
+      const newReport = await createReport();
       draftIdRef.current = newReport.id;
       if (cancelledRef.current) {
         if (discardDraftRef.current) await discardDraft(newReport.id);

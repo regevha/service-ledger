@@ -9,12 +9,13 @@ function extractionTimeText(seconds: number): string {
 
 /** The heading row of the review screen: title, unit line, extraction time and the buttons beside it. */
 export function ReviewHeader({
-  heading, meta, extractionSeconds, instrumentLine, onChangeInstrument, onBack, search, preview, originalScanUrl, pdfUrl, linksInMenu,
+  heading, meta, extractionSeconds, instrumentLine, labManager, onChangeInstrument, onBack, search, preview, originalScanUrl, pdfUrl, linksInMenu,
 }: {
   heading: string;
   meta: ReactNode;
   extractionSeconds?: number | null;
   instrumentLine?: string;
+  labManager?: string | null;
   onChangeInstrument?: () => void;
   onBack?: () => void;
   search: ReturnType<typeof useReviewSearch>;
@@ -36,6 +37,12 @@ export function ReviewHeader({
                 Change
               </button>
             )}
+          </div>
+        )}
+        {/* The instrument's lab manager, as plain text: it is set on the instrument, never here. */}
+        {labManager && (
+          <div className="report-heading-meta report-lab-manager" data-testid="review-lab-manager">
+            Lab manager: {labManager}
           </div>
         )}
         {(meta || extractionSeconds != null) && (
