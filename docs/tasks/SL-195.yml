@@ -10,7 +10,7 @@ files_touched:
 - frontend/src/components/FieldEditor.test.tsx
 - frontend/tests/e2e/not-stated.spec.ts
 - backend/app/services/pdf_report.py
-- backend/tests/test_pdf_report.py
+- backend/tests/test_report_pdf.py
 - docs/tasks/SL-195.yml
 read_first:
 - UX review must-fix 3 and finding B5
