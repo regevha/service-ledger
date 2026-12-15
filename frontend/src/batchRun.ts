@@ -28,7 +28,6 @@ import { stateForReportStatus, type BatchItem } from './batchState';
  */
 export async function runItem(
   file: File,
-  technician: string | null,
   update: (patch: Partial<BatchItem>) => void,
   signal: AbortSignal
 ): Promise<void> {
@@ -41,7 +40,7 @@ export async function runItem(
   };
   try {
     update({ state: 'uploading', message: undefined });
-    const report = await createReport({ technician_name: technician });
+    const report = await createReport();
     reportId = report.id;
     update({ reportId });
     let attachment;

@@ -45,6 +45,13 @@ export type SeedReportOptions = {
   serial?: string;
   /** The unit itself, when the caller already holds it; then the lookup by model and serial is skipped. */
   instrumentId?: string;
+  /**
+   * The lab manager the report should show, used by most specs as a marker to find their own reports. A report
+   * takes its lab manager from its instrument, so this seeds on a throwaway copy of the unit (same model, a
+   * serial of its own) whose lab manager is this text; the copy is reused for the same model and text, and is
+   * deleted (with its reports) when the test ends. Not with `instrumentId`: set the lab manager of the caller's
+   * own unit with setLabManager instead (never on a seeded fleet unit, which every spec shares).
+   */
   technician?: string;
   /** Written over what the stub extracted. Left alone when omitted. */
   fields?: Record<string, unknown>;
@@ -70,20 +77,17 @@ export type SeededReport = {
  * instrument and its template, uploaded, extracted by the worker, optionally edited and finalized.
  */
 export async function seedReport(request: APIRequestContext, opts: SeedReportOptions): Promise<SeededReport> {
-  const report = await okJson<{ id: string }>(
-    await request.post(`${API_BASE}/reports`, { data: opts.technician ? { technician_name: opts.technician } : {} }),
-    'create report'
-  );
+  expect(
+    !(opts.instrumentId && opts.technician),
+    'seedReport: a report shows its unit\'s lab manager; set it on your own unit with setLabManager instead of passing technician'
+  ).toBe(true);
+  const report = await okJson<{ id: string }>(await request.post(`${API_BASE}/reports`, { data: {} }), 'create report');
 
   let instrument: { id: string } | undefined = opts.instrumentId ? { id: opts.instrumentId } : undefined;
-  if (!instrument) {
-    const instruments = await okJson<{ id: string; model: string; serial_number: string }[]>(
-      await request.get(`${API_BASE}/instruments`),
-      'list instruments'
-    );
-    instrument = instruments.find((i) => i.model === opts.model && (!opts.serial || i.serial_number === opts.serial));
-    expect(instrument, `no instrument with model ${opts.model}${opts.serial ? ` and serial ${opts.serial}` : ''}`).toBeDefined();
+  if (!instrument && opts.technician) {
+    instrument = { id: await markerInstrument(request, { model: opts.model, serial: opts.serial, labManager: opts.technician }) };
   }
+  if (!instrument) instrument = await fleetUnit(request, opts.model, opts.serial);
 
   let templateId = opts.templateId;
   if (!templateId) {
@@ -131,6 +135,96 @@ export async function seedReport(request: APIRequestContext, opts: SeedReportOpt
     attachmentId: attachment.id,
     extractedFields: current.extracted_fields ?? {},
   };
+}
+
+type Instrument = {
+  id: string;
+  name: string;
+  model: string;
+  serial_number: string;
+  instrument_type: string;
+  manufacturer: string | null;
+  distributor: string | null;
+  institution: string | null;
+  location: string | null;
+  lab_manager: string | null;
+};
+
+/**
+ * A unit of this model (and serial, when given) from the instruments there are. Units with a lab manager are
+ * passed over: those are the throwaway copies other tests made, and their lab manager is someone's marker.
+ */
+async function fleetUnit(request: APIRequestContext, model: string, serial?: string): Promise<Instrument> {
+  const instruments = await okJson<Instrument[]>(await request.get(`${API_BASE}/instruments`), 'list instruments');
+  const unit = instruments.find((i) => i.model === model && !i.lab_manager && (!serial || i.serial_number === serial));
+  expect(unit, `no instrument with model ${model}${serial ? ` and serial ${serial}` : ''}`).toBeDefined();
+  return unit!;
+}
+
+/** The throwaway units made in this worker, in the order they were made, and the key each is reused under. */
+const markerUnits: { id: string; key: string }[] = [];
+let markerSerials = 0;
+
+/**
+ * A throwaway copy of a unit of this model (its type, maker, distributor, institution and room, so model and
+ * place filters see it like the original) with a serial of its own and `labManager` as its lab manager. Made
+ * once per model, serial and lab manager, and deleted (with its reports) by deleteMarkerInstruments.
+ */
+export async function markerInstrument(
+  request: APIRequestContext,
+  opts: { model: string; serial?: string; labManager: string }
+): Promise<string> {
+  const key = JSON.stringify([opts.model, opts.serial ?? '', opts.labManager]);
+  const made = markerUnits.find((u) => u.key === key);
+  if (made) return made.id;
+  const unit = await fleetUnit(request, opts.model, opts.serial);
+  const copy = await okJson<{ id: string }>(
+    await request.post(`${API_BASE}/instruments`, {
+      data: {
+        name: unit.name,
+        instrument_type: unit.instrument_type,
+        model: unit.model,
+        manufacturer: unit.manufacturer ?? 'E2E Maker',
+        distributor: unit.distributor,
+        institution: unit.institution,
+        location: unit.location,
+        serial_number: `E2E-LM-${Date.now()}-${++markerSerials}`,
+        lab_manager: opts.labManager,
+      },
+    }),
+    'make a unit with a lab manager'
+  );
+  markerUnits.push({ id: copy.id, key });
+  return copy.id;
+}
+
+/** How many throwaway units this worker has made so far: pass it to deleteMarkerInstruments later. */
+export function markerInstrumentCount(): number {
+  return markerUnits.length;
+}
+
+/**
+ * Deletes the throwaway units made since `from` (a markerInstrumentCount), and their reports. A unit whose
+ * scan the worker is still reading is refused for a moment, so that is retried. Never throws, like deleteReports.
+ */
+export async function deleteMarkerInstruments(request: APIRequestContext, from = 0): Promise<void> {
+  for (const unit of markerUnits.splice(from)) {
+    try {
+      await expect
+        .poll(async () => (await request.delete(`${API_BASE}/instruments/${unit.id}`)).status(), {
+          intervals: [200, 500],
+          timeout: TIMEOUT.ui,
+        })
+        .not.toBe(409);
+    } catch {
+      /* the unit could not be removed; the next run's reset clears it */
+    }
+  }
+}
+
+/** Sets (or, with null or blank, clears) the lab manager of a unit the caller made itself; never of a fleet unit. */
+export async function setLabManager(request: APIRequestContext, instrumentId: string, labManager: string | null): Promise<void> {
+  await okJson(await request.patch(`${API_BASE}/instruments/${instrumentId}`, { data: { lab_manager: labManager } }), 'set the lab manager');
 }
 
 /** The ids of every report there is. */

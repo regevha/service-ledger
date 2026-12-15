@@ -1,6 +1,7 @@
 """scripts/reread_baseline.py (SL-65 follow-up SL-69): a baseline from reports finalized without a first reading."""
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -17,12 +18,16 @@ SECRET_VALUE = "value-that-must-not-print"
 
 def _report(db, template, kept, *, minutes_ago=0, first_reading=None, with_file=True):
     extra = {"original_fields": first_reading} if first_reading is not None else {}  # a JSONB None would be JSON null
+    # The lab manager a report shows is its instrument's; it must never be printed either.
+    instrument = models.Instrument(name="Reread unit", model="Test", serial_number=f"RR-{uuid.uuid4().hex[:8]}", lab_manager=SECRET_NAME)
+    db.add(instrument)
+    db.flush()
     r = models.Report(
         status=models.ReportStatus.finalized,
         finalized_at=datetime.now(timezone.utc) - timedelta(minutes=minutes_ago),
         extracted_fields=kept,
         template_id=template.id,
-        technician_name=SECRET_NAME,
+        instrument_id=instrument.id,
         **extra,
     )
     db.add(r)

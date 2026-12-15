@@ -321,19 +321,16 @@ def test_export_orders_undated_reports_by_creation_time(client, seeded):
     db = seeded
     template = _template(db, models.ReportType.repair)
     now = datetime.now(timezone.utc)
+    names = {}
     for name, age in (("newest", 0), ("oldest", 2), ("middle", 1)):
-        db.add(
-            models.Report(
-                template_id=template.id,
-                technician_name=name,
-                report_date=None,
-                created_at=now - timedelta(days=age),
-            )
-        )
+        report = models.Report(template_id=template.id, report_date=None, created_at=now - timedelta(days=age))
+        db.add(report)
+        db.flush()
+        names[str(report.id)] = name
     db.commit()
 
     rows = list(csv.DictReader(io.StringIO(client.get("/reports/export").text)))
-    assert [r["technician_name"] for r in rows] == ["oldest", "middle", "newest"]
+    assert [names[r["id"]] for r in rows] == ["oldest", "middle", "newest"]
 
 
 # --- Stub: real BD files are not the built-in sample --------------------------

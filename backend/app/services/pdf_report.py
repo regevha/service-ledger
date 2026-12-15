@@ -156,7 +156,9 @@ def render_report_pdf(report: models.Report) -> bytes:
     if instrument:
         meta_rows.append(("Instrument", escape(f"{instrument.model} ({instrument.serial_number})")))
     meta_rows.append(("Status", escape(_STATUS_LABEL.get(report.status, report.status.value))))
-    meta_rows.append(("Lab manager", escape(report.technician_name) if report.technician_name else _EM_DASH))
+    # The instrument's current lab manager (never the report's own column, which SL-181 drops).
+    lab_manager = instrument.lab_manager if instrument else None
+    meta_rows.append(("Lab manager", escape(lab_manager) if lab_manager else _EM_DASH))
     meta_rows.append(("Report date", report.report_date.isoformat() if report.report_date else _EM_DASH))
     applied = report.applied_template
     if report.fault_noticed_date and applied is not None and applied.report_type == models.ReportType.repair:
