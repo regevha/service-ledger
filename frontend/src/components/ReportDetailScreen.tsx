@@ -297,19 +297,17 @@ export function ReportDetailScreen({
           <div className="spinner" />
           <div>{busyLabel ?? 'Loading report…'}</div>
         </div>
-      ) : report && unread && !fromEmail && !template ? (
+      ) : report && unread && !fromEmail && !template && hasScan ? (
+        // A draft with no scan has nothing to continue: it keeps the plain hint below, as before (owner's
+        // decision covers drafts that have a document).
         <div className="unread-panel" data-testid="unread-panel">
           <h2 className="section-title">Not read yet</h2>
           <div id="unread-explanation" className="banner banner-info">
-            {hasScan ? (
-              <><strong>Not finished.</strong> This report was uploaded in the app, but reading it stopped before it was done. Choose Continue to read it now.</>
-            ) : (
-              <><strong>No scan.</strong> The upload of this report did not finish, so there is nothing to read. Delete it, then upload the scan again from New report.</>
-            )}
+            <strong>Not finished.</strong> This report was uploaded in the app, but reading it stopped before it was done. Choose Continue to read it now.
           </div>
           <div className="ei-actions">
             {continueReport && <button className="btn primary" data-testid="report-continue" aria-describedby="unread-explanation" onClick={continueReport}>Continue</button>}
-            {hasScan && <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>}
+            <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>
           </div>
         </div>
       ) : report && unread && fromEmail ? (

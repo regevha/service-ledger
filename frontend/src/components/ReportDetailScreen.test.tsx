@@ -103,9 +103,10 @@ describe('ReportDetailScreen: a report uploaded in the app and not read yet', ()
     expect(await screen.findByTestId('report-continue')).toBeTruthy();
   });
 
-  it('a draft with no scan says there is nothing to read and offers no Continue', async () => {
+  it('a draft with no scan has nothing to continue: it keeps the plain hint and offers no Continue', async () => {
     renderScreen(report({ attachments: [] }));
-    expect((await screen.findByTestId('unread-panel')).textContent).toMatch(/nothing to read/);
+    expect(await screen.findByText(/No template could be resolved/)).toBeTruthy();
+    expect(screen.queryByTestId('unread-panel')).toBeNull();
     expect(screen.queryByTestId('report-continue')).toBeNull();
   });
 
