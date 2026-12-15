@@ -36,6 +36,10 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
   return (
     <div className="admin-screen" data-testid="admin-screen">
       <nav className="admin-nav" aria-label="Admin sections">
+        {/* Email intake comes first (owner, #566); opening Admin still shows Data export. */}
+        <button type="button" className={`admin-nav-item ${current === 'email' ? 'active' : ''}`} aria-current={current === 'email' ? 'page' : undefined} onClick={() => onSection('email')}>
+          Email intake{heldCount ? <><span className="status-pill ei-count" aria-hidden="true">{heldCount}</span><span className="sr-only"> ({heldCount} files to check)</span></> : null}
+        </button>
         <button type="button" className={`admin-nav-item ${current === 'export' ? 'active' : ''}`} aria-current={current === 'export' ? 'page' : undefined} onClick={() => onSection('')}>
           Data export
         </button>
@@ -44,9 +48,6 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
         </button>
         <button type="button" className={`admin-nav-item ${current === 'aliases' ? 'active' : ''}`} aria-current={current === 'aliases' ? 'page' : undefined} onClick={() => onSection('aliases')}>
           Field aliases
-        </button>
-        <button type="button" className={`admin-nav-item ${current === 'email' ? 'active' : ''}`} aria-current={current === 'email' ? 'page' : undefined} onClick={() => onSection('email')}>
-          Email intake{heldCount ? <><span className="status-pill ei-count" aria-hidden="true">{heldCount}</span><span className="sr-only"> ({heldCount} files to check)</span></> : null}
         </button>
         <button type="button" className={`admin-nav-item ${current === 'appearance' ? 'active' : ''}`} aria-current={current === 'appearance' ? 'page' : undefined} onClick={() => onSection('appearance')}>
           Appearance
