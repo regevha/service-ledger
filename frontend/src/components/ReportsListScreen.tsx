@@ -112,6 +112,8 @@ export function ReportsListScreen({
   const withoutStatusKey = JSON.stringify(withoutStatus);
   const statusCounts = useStatusCounts(withoutStatusKey, refreshNonce);
 
+  // Bumped by the list's Try again: the saved filters above it load again too, so one button brings back both.
+  const [listRetries, setListRetries] = useState(0);
   const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       const page = await listReportsPage(filters, REPORTS_PAGE_SIZE, 0);
@@ -255,6 +257,8 @@ export function ReportsListScreen({
         filters={filters}
         setFilters={setFilters}
         instruments={instruments}
+        savedFiltersRetryKey={listRetries}
+        pageFailed={!!error}
         extra={
           filters.instrument_id && (
             <button
@@ -277,7 +281,13 @@ export function ReportsListScreen({
 
       {/* A failed load shows only the error: no "No reports match" hint and no rows from an earlier load. */}
       {error ? (
-        <LoadError message={error} onRetry={retry} />
+        <LoadError
+          message={error}
+          onRetry={() => {
+            retry();
+            setListRetries((n) => n + 1);
+          }}
+        />
       ) : loading ? (
         <div className="working-panel">
           <div className="spinner" />

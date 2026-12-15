@@ -146,6 +146,23 @@ describe('Reports list', () => {
   });
 });
 
+describe('Reports list and saved filters down together', () => {
+  it('shows one notice and one Try again, which loads both again', async () => {
+    listReportsPage.mockRejectedValueOnce(serverDown()).mockResolvedValue({ items: [REPORT], total: 1 });
+    listSavedFilters.mockReset();
+    listSavedFilters.mockRejectedValueOnce(serverDown()).mockResolvedValue({ items: [], cap: 5 });
+    render(<ReportsListScreen instruments={[]} fieldConfidenceThreshold={0.8} />);
+
+    expect(await screen.findByText('The server is not answering.')).toBeTruthy();
+    await waitFor(() => expect(listSavedFilters).toHaveBeenCalledTimes(1));
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(listSavedFilters).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/The server is not answering\./)).toBeNull());
+    expect(screen.getByRole('option', { name: 'Saved filters (0 of 5)' })).toBeTruthy();
+  });
+});
+
 describe('Saved filters', () => {
   it('a failed load shows the error with Try again, which loads again', async () => {
     listSavedFilters.mockReset();

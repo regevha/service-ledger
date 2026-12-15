@@ -55,10 +55,16 @@ function sameCriteria(a: ReportFilters, b: ReportFilters): boolean {
 export function SavedFilters({
   filters,
   onApply,
+  retryKey = 0,
+  pageFailed = false,
 }: {
   filters: ReportFilters;
   /** Replace the list's filters with these. */
   onApply: (filters: ReportFilters) => void;
+  /** Bumped by the page's own Try again, so that one button loads the saved filters again too. */
+  retryKey?: number;
+  /** The page's own load failed and says so: this row adds no second notice and no second Try again. */
+  pageFailed?: boolean;
 }) {
   const [items, setItems] = useState<SavedFilter[]>([]);
   const [cap, setCap] = useState(5);
@@ -80,7 +86,7 @@ export function SavedFilters({
       setItems(res.items);
       setCap(res.cap);
     },
-    [reloadNonce],
+    [reloadNonce, retryKey],
     'Could not load saved filters.'
   );
 
@@ -143,7 +149,7 @@ export function SavedFilters({
         ))}
       </select>
       {/* The banner-style LoadError does not fit in this row; the same plain wording and button, inline. */}
-      {loadError && (
+      {loadError && !pageFailed && (
         <span className="saved-filter-error" role="alert">
           {plainMessage(loadError)}{' '}
           <button type="button" className="btn small" onClick={retryLoad}>
