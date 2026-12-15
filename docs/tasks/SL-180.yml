@@ -82,6 +82,17 @@ files_touched:
 - frontend/tests/e2e/unsaved-changes.spec.ts
 - frontend/tests/e2e/visual.spec.ts
 - docs/tasks/SL-180.yml
+- backend/alembic/versions/0032_instrument_lab_manager.py
+- backend/app/models/instruments.py
+- backend/app/seed_accuracy_demo.py
+- backend/app/seed_demo_photos.py
+- backend/app/seed_demo_reports.py
+- backend/app/seed_trend_demo.py
+- backend/tests/test_demo_seeds.py
+- backend/tests/test_migration_email_intake.py
+- backend/tests/test_migration_lab_manager.py
+- backend/tests/test_seed_demo_photos.py
+- docs/features/lab-manager/DATA_MODEL.md
 # SL-178's and SL-179's files: the three tasks ship in one PR on this branch (lead, 2026-12-15). The e2e specs use
 # the per-report name as their marker, so neither half passes the e2e suite alone (as SL-172 shipped in SL-173's
 # PR). CI reads files_touched from main, so they are listed here; SL-180 itself edits only the e2e files above.
