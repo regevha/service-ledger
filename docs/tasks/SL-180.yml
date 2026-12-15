@@ -1,0 +1,180 @@
+id: SL-180
+title: Browser tests for the lab manager on the instrument; e2e markers no longer use the per-report name
+owner: e2e-tester
+branch: SL-180-lab-manager-e2e
+wave: 3
+depends_on:
+- SL-178
+- SL-179
+migration: false
+files_touched:
+- frontend/tests/e2e/lab-manager.spec.ts
+- frontend/tests/e2e/helpers/api.ts
+- frontend/tests/e2e/helpers/ui.ts
+- frontend/tests/e2e/coverage.ts
+- frontend/tests/e2e/visual.spec.ts-snapshots/**
+- frontend/tests/e2e-built/gate.spec.ts
+- frontend/tests/e2e-live/live-claude-smoke.spec.ts
+- frontend/tests/e2e-smoke/smoke.spec.ts
+- frontend/tests/e2e/accessibility-dark.spec.ts
+- frontend/tests/e2e/accessibility.spec.ts
+- frontend/tests/e2e/active-search-line.spec.ts
+- frontend/tests/e2e/analytics-shared-filters.spec.ts
+- frontend/tests/e2e/ask-recent-voice.spec.ts
+- frontend/tests/e2e/ask-reports.spec.ts
+- frontend/tests/e2e/batch-upload.spec.ts
+- frontend/tests/e2e/collapsible-filters.spec.ts
+- frontend/tests/e2e/concurrency.spec.ts
+- frontend/tests/e2e/csv-export-content.spec.ts
+- frontend/tests/e2e/csv-export.spec.ts
+- frontend/tests/e2e/delete-instrument.spec.ts
+- frontend/tests/e2e/delete-report.spec.ts
+- frontend/tests/e2e/downtime-charts.spec.ts
+- frontend/tests/e2e/downtime-entry.spec.ts
+- frontend/tests/e2e/duplicate-detection.spec.ts
+- frontend/tests/e2e/field-editing.spec.ts
+- frontend/tests/e2e/happy-path.spec.ts
+- frontend/tests/e2e/home-page.spec.ts
+- frontend/tests/e2e/installation-upgrade.spec.ts
+- frontend/tests/e2e/instrument-detail.spec.ts
+- frontend/tests/e2e/intake-cancel.spec.ts
+- frontend/tests/e2e/intake-keyboard-steps.spec.ts
+- frontend/tests/e2e/intake-mock-gaps.spec.ts
+- frontend/tests/e2e/kept-search-logic.spec.ts
+- frontend/tests/e2e/kept-search.spec.ts
+- frontend/tests/e2e/lists-forms-ux.spec.ts
+- frontend/tests/e2e/maintenance-badges.spec.ts
+- frontend/tests/e2e/manual-confirm.spec.ts
+- frontend/tests/e2e/model-filter.spec.ts
+- frontend/tests/e2e/model-page.spec.ts
+- frontend/tests/e2e/model-reliability.spec.ts
+- frontend/tests/e2e/navigation-intake.spec.ts
+- frontend/tests/e2e/number-condition.spec.ts
+- frontend/tests/e2e/offline-states.spec.ts
+- frontend/tests/e2e/person-fields.spec.ts
+- frontend/tests/e2e/phone-active-search.spec.ts
+- frontend/tests/e2e/phone-ask-sheet.spec.ts
+- frontend/tests/e2e/phone-bugs.spec.ts
+- frontend/tests/e2e/phone-home-ask.spec.ts
+- frontend/tests/e2e/phone-kept-search.spec.ts
+- frontend/tests/e2e/phone-layout.spec.ts
+- frontend/tests/e2e/phone-polish3.spec.ts
+- frontend/tests/e2e/phone-touch.spec.ts
+- frontend/tests/e2e/place-filters.spec.ts
+- frontend/tests/e2e/report-pdf.spec.ts
+- frontend/tests/e2e/report-photos.spec.ts
+- frontend/tests/e2e/report-sort.spec.ts
+- frontend/tests/e2e/report-text-search.spec.ts
+- frontend/tests/e2e/reports-grouping.spec.ts
+- frontend/tests/e2e/reports-search.spec.ts
+- frontend/tests/e2e/reports-sort-table.spec.ts
+- frontend/tests/e2e/reports-status-pills.spec.ts
+- frontend/tests/e2e/review-header.spec.ts
+- frontend/tests/e2e/review-jumplist.spec.ts
+- frontend/tests/e2e/review-screen-ux.spec.ts
+- frontend/tests/e2e/review-search.spec.ts
+- frontend/tests/e2e/saved-duplicates.spec.ts
+- frontend/tests/e2e/saved-filters.spec.ts
+- frontend/tests/e2e/serial-matching.spec.ts
+- frontend/tests/e2e/service-date.spec.ts
+- frontend/tests/e2e/table-layout.spec.ts
+- frontend/tests/e2e/template-manager-improvements.spec.ts
+- frontend/tests/e2e/unsaved-changes.spec.ts
+- frontend/tests/e2e/visual.spec.ts
+- docs/tasks/SL-180.yml
+# SL-178's and SL-179's files: the three tasks ship in one PR on this branch (lead, 2026-12-15). The e2e specs use
+# the per-report name as their marker, so neither half passes the e2e suite alone (as SL-172 shipped in SL-173's
+# PR). CI reads files_touched from main, so they are listed here; SL-180 itself edits only the e2e files above.
+- backend/app/schemas/instruments.py
+- backend/app/services/instruments.py
+- backend/app/schemas/reports.py
+- backend/app/routers/reports.py
+- backend/app/routers/analytics.py
+- backend/app/services/report_views.py
+- backend/app/services/report_filters.py
+- backend/app/services/pdf_report.py
+- backend/README.md
+- backend/tests/test_lab_manager.py
+- backend/tests/test_instruments.py
+- backend/tests/test_analytics.py
+- backend/tests/test_attachment_file.py
+- backend/tests/test_attachment_pages.py
+- backend/tests/test_cancel_job.py
+- backend/tests/test_delete_instrument.py
+- backend/tests/test_delete_report.py
+- backend/tests/test_document_first_flow.py
+- backend/tests/test_error_paths.py
+- backend/tests/test_hebrew_translation.py
+- backend/tests/test_installation_upgrade_type.py
+- backend/tests/test_job_cap_model_calls.py
+- backend/tests/test_live_claude_dispatch.py
+- backend/tests/test_live_claude_failures.py
+- backend/tests/test_page_words.py
+- backend/tests/test_prompt_preview.py
+- backend/tests/test_regressions.py
+- backend/tests/test_relative_paths.py
+- backend/tests/test_report_intake_improvements.py
+- backend/tests/test_report_pdf.py
+- backend/tests/test_report_photos_privacy.py
+- backend/tests/test_report_query_model.py
+- backend/tests/test_report_query_parse.py
+- backend/tests/test_report_reopen.py
+- backend/tests/test_report_search.py
+- backend/tests/test_reports_search_export.py
+- backend/tests/test_reread_baseline.py
+- backend/tests/test_saved_duplicates.py
+- backend/tests/test_saved_filters.py
+- backend/tests/test_stability_quick_fixes.py
+- backend/tests/test_text_reader.py
+- backend/tests/test_worker_on_demand.py
+- backend/mypy-baseline.txt
+- frontend/src/generated/api-schema.ts
+- frontend/src/api/types.ts
+- frontend/src/api/reports.ts
+- frontend/src/batchRun.ts
+- frontend/src/components/InstrumentForm.tsx
+- frontend/src/components/InstrumentDetailScreen.tsx
+- frontend/src/components/ReviewScreen.tsx
+- frontend/src/components/review/ReviewHeader.tsx
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/IntakeFlow.tsx
+- frontend/src/components/intake/IntakeScreen.tsx
+- frontend/src/components/intake/useIntakeSteps.ts
+- frontend/src/components/BatchIntake.tsx
+- frontend/src/styles/01-shell-forms-intake.css
+- frontend/src/styles/10-pdf-picker-and-home.css
+- docs/tasks/SL-178.md
+- docs/tasks/SL-179.md
+read_first:
+- docs/features/lab-manager/PRODUCT.md#acceptance-criteria
+- docs/features/lab-manager/DESIGN.md
+- docs/features/lab-manager/API.md
+- docs/tasks/SL-178.md
+- docs/tasks/SL-179.md
+- frontend/tests/e2e/helpers/api.ts (seedReport and its technician option)
+mode: team
+ui: true
+acceptance:
+- AC-01
+- AC-02
+- AC-03
+- AC-04
+- AC-05
+- AC-06
+- AC-07
+- AC-08
+# Starts on a branch that holds SL-178's and SL-179's commits (the lead merges both into it first).
+# 1. Markers: POST /reports no longer stores technician_name and the intake "Your name" box is gone, so the specs
+#    that used a per-report name to find their own reports need another marker. Pick one way and use it everywhere
+#    (say which in SL-180.md). Suggested: seedReport's technician option makes a throwaway instrument of the same
+#    model (unique serial, lab_manager = the marker) and seeds on it, deleting it in cleanup; specs that only need a
+#    unique report find it by id instead. Never set a lab manager on a seeded fleet instrument: the shards share
+#    them. Specs that typed in "Your name" or batch upload's "Technician" box drop that step.
+# 2. lab-manager.spec.ts (new): set and clear on the instrument editor (AC-01); instrument page line (AC-02); list row,
+#    review line (read-only, no box) and change-on-instrument-updates-all-reports (AC-03, AC-04, AC-06); none ->
+#    "—" and no review line (AC-05); Lab manager filter, CSV with the filter, and a saved filter with the
+#    technician key (AC-07, AC-08). Phone and desktop widths, invented names only ("Dana Example").
+# 3. Visual baselines: if a screenshot changes, redraw it with the visual-baselines workflow and commit the files.
+# 4. e2e-smoke, e2e-built and e2e-live specs: same marker change; do not run e2e-live (it makes paid live calls).
+# Never open or change frontend/tests/e2e/fixtures/; if a change is needed there, report it under Requests.
+# Checks: the CI Playwright command (all shards locally or the CI run), the e2e coverage gate, lint and type check.
