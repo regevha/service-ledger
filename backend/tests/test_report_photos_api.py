@@ -567,6 +567,36 @@ def test_a_missing_photo_or_file_is_not_found(client, report_id, storage, caplog
     assert photo["id"] in caplog.text and str(storage) not in caplog.text
 
 
+# ---------------------------------------------------------------------------------------------------- instrument delete
+
+
+def _new_instrument(client, serial: str) -> str:
+    resp = client.post("/instruments", json={"name": serial, "model": "LSRFortessa", "manufacturer": "TestCo",
+                                              "serial_number": serial})
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+def test_deleting_an_instrument_removes_its_photo_rows_and_folders(client, storage, switch_on):
+    """AC-28: DELETE /instruments/{id} removes the photo rows and each report's photos/ folder with the reports; the
+    photos of another instrument's report stay."""
+    doomed = _new_instrument(client, "PHOTO-DEL-1")
+    kept = _new_instrument(client, "PHOTO-DEL-2")
+    doomed_reports = [new_report(instrument_id=uuid.UUID(doomed)) for _ in range(2)]
+    kept_report = new_report(instrument_id=uuid.UUID(kept))
+    for report in doomed_reports:
+        added(client, report)
+    kept_photo = added(client, kept_report)
+    assert all((storage / str(report) / "photos").is_dir() for report in doomed_reports)
+
+    assert client.delete(f"/instruments/{doomed}").status_code == 204
+
+    assert [str(photo.id) for photo in rows()] == [kept_photo["id"]]
+    assert not any((storage / str(report)).exists() for report in doomed_reports)
+    assert {p.name for p in stored_files(storage)} == {f"{kept_photo['id']}.jpg", f"{kept_photo['id']}.thumb.jpg"}
+    assert client.get(kept_photo["file_url"]).status_code == 200
+
+
 # ---------------------------------------------------------------------------------------------------- photo_count
 
 
@@ -582,8 +612,11 @@ def test_report_lists_carry_the_photo_count(client, storage, switch_on):
     fill(with_photos, 3)
     counts = {item["id"]: item["photo_count"] for item in client.get("/reports").json()}
     assert counts == {str(with_photos): 3, str(without): 0}
-    by_instrument = client.get("/reports", params={"instrument_id": str(instrument_id), "limit": 1, "offset": 0})
-    assert by_instrument.json()[0]["photo_count"] in (0, 3)
+    by_instrument = client.get("/reports", params={"instrument_id": str(instrument_id)}).json()
+    assert {item["id"]: item["photo_count"] for item in by_instrument} == {str(with_photos): 3, str(without): 0}
+    pages = [client.get("/reports", params={"instrument_id": str(instrument_id), "limit": 1, "offset": offset}).json()
+             for offset in (0, 1)]
+    assert {page[0]["id"]: page[0]["photo_count"] for page in pages} == {str(with_photos): 3, str(without): 0}
     assert client.get(f"/reports/{with_photos}").json()["photo_count"] == 3
     assert client.get(f"/reports/{with_photos}/item").json()["photo_count"] == 3
     assert client.get(f"/reports/{without}").json()["photo_count"] == 0
