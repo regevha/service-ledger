@@ -37,7 +37,7 @@ test('with the password the page loads', async ({ request }) => {
 test('a scan that was uploaded comes back with the same bytes, then is removed', async ({ request }) => {
   // This is what proves the storage behind the deployment (the Cloud Storage mount) keeps files.
   const bytes = Buffer.from(`%PDF-1.4\n% ${marker()}\n${'x'.repeat(2048)}\n%%EOF\n`);
-  const report = await (await request.post('/reports', { data: { technician_name: marker() } })).json();
+  const report = await (await request.post('/reports', { data: {} })).json();
   try {
     const instruments = await (await request.get('/instruments')).json();
     expect(instruments.length, 'the deployment has no instruments to attach a report to').toBeGreaterThan(0);
@@ -64,7 +64,6 @@ test('a scan is read and finalized end to end (stub deployments only)', async ({
   const { reportId } = await seedReport(request, {
     model: 'LSRFortessa',
     reportType: 'repair',
-    technician: marker(),
     finalize: true,
   });
   const removed = await request.delete(`/reports/${reportId}`, { params: { force: 'true' } });

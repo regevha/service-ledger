@@ -12,7 +12,8 @@ import { finalizeFromReview } from './finalize-helper';
 test('a document naming a serial number is assigned to that unit even when its model has several', async ({ page, request }) => {
   const serial = `SM-${Date.now()}`;
   const created = await request.post(`${API_BASE}/instruments`, {
-    data: { name: `Aria serial test ${serial}`, model: 'FACSAria III', manufacturer: 'BD', serial_number: serial },
+    // Its lab manager is a marker: the report the upload makes shows it once it is on this unit.
+    data: { name: `Aria serial test ${serial}`, model: 'FACSAria III', manufacturer: 'BD', serial_number: serial, lab_manager: `Serial ${serial}` },
   });
   expect(created.status()).toBe(201);
   const instrumentId = (await created.json()).id as string;
@@ -24,7 +25,6 @@ test('a document naming a serial number is assigned to that unit even when its m
   try {
     await page.goto('/#/new');
     await page.getByTestId('tab-new').click();
-    await page.fill('input[placeholder="Your name (optional)"]', `Serial ${serial}`);
     await page.locator('input[type="file"]').setInputFiles({
       name: `service_${serial}.pdf`,
       mimeType: 'application/pdf',

@@ -38,7 +38,7 @@ export async function showTrendChart(page: Page): Promise<void> {
   await page.waitForSelector('.trend-chart-wrap svg');
 }
 
-/** A report from the Reports list, found by text in its row (a technician name used as a marker). */
+/** A report from the Reports list, found by text in its row (a lab manager used as a marker: seedReport's `technician`). */
 export async function openReportFromList(page: Page, marker: string): Promise<void> {
   await openReports(page);
   await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
@@ -71,4 +71,17 @@ export async function confirmClassification(page: Page, reportType: string = 're
 export function tabTestId(label: string): string {
   const ids: Record<string, string> = { 'New report': 'tab-new', Reports: 'tab-reports', Analytics: 'tab-analytics', Templates: 'tab-templates', Home: 'tab-home', Instruments: 'tab-instruments', Admin: 'tab-admin', More: 'tab-more' };
   return ids[label] ?? `tab-${label.toLowerCase()}`;
+}
+
+/**
+ * The id of the next report the screen makes (the answer to its POST /reports). A report started on the screen
+ * has no lab manager until it is on a unit that has one, so a spec finds its own report by this id. Start
+ * waiting before the step that makes it: `const made = nextReportId(page); <upload>; const id = await made;`.
+ */
+export async function nextReportId(page: Page): Promise<string> {
+  const response = await page.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/reports') && r.status() === 201,
+    { timeout: TIMEOUT.flow }
+  );
+  return ((await response.json()) as { id: string }).id;
 }

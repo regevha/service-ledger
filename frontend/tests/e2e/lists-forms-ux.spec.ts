@@ -44,8 +44,7 @@ test.describe('destructive actions', () => {
   });
 
   test('on a report, Delete report sits apart from the navigation buttons', async ({ page, request }) => {
-    const marker = `E2E-DelPos-${Date.now()}`;
-    const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: marker } })).json();
+    const report = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
     await request.post(`${API_BASE}/reports/${report.id}/attachments`, {
       multipart: { file: { name: 'seed.pdf', mimeType: 'application/pdf', buffer: uniquePdf('%PDF-1.4 delpos') } },
     });
