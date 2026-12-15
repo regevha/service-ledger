@@ -239,5 +239,7 @@ test('"+ New template" lists the closest templates for the typed model and asks 
 
   // Nothing was saved.
   await page.click('button:has-text("Cancel")');
+  // The form has a typed model, so leaving it asks first (SL-194).
+  await page.locator('#leave-dialog').getByRole('button', { name: 'Discard changes' }).click();
   await expect(page.locator('.template-table')).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, getHomeSummary, listReportsPage, type HomeSummary, type Instrument, type ReportFilters, type ReportListItem } from '../api';
+import { ApiError, getHomeSummary, getReport, listReportsPage, type HomeSummary, type Instrument, type ReportFilters, type ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { dueText, finalizedNote, instrumentLabel, keptAsReadPercent, maintenanceItems, MIN_FIELDS_FOR_PERCENT, waitingAge, waitingReports } from '../home';
 import { AskReportsBox } from './AskReportsBox';
@@ -11,6 +11,35 @@ const SHOWN = 6;
 interface Loaded {
   waiting: ReportListItem[];
   summary: HomeSummary;
+}
+
+/** A report uploaded in the app that was left before it was read: it has its scan, so Continue can read it. */
+interface UnfinishedUpload {
+  id: string;
+  fileName: string | null;
+  createdAt: string;
+}
+
+/**
+ * Uploads in the app left before they were read (SL-193): drafts and classified reports, not received by email
+ * (those are in the summary's own list), with their scan and no fields yet. Newest first, at most `limit`.
+ * Advisory: a failure here shows no list rather than an error.
+ */
+async function loadUnfinishedUploads(limit: number): Promise<UnfinishedUpload[]> {
+  const [drafts, classified] = await Promise.all([
+    listReportsPage({ status: 'draft' }, limit, 0),
+    listReportsPage({ status: 'classified' }, limit, 0),
+  ]);
+  const candidates = [...drafts.items, ...classified.items]
+    .filter((r) => r.source_channel !== 'email')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, limit);
+  const reports = await Promise.all(candidates.map((r) => getReport(r.id).catch(() => null)));
+  return reports.flatMap((r) =>
+    r && r.attachments[0] && (r.status === 'draft' || r.status === 'classified') && Object.keys(r.extracted_fields ?? {}).length === 0
+      ? [{ id: r.id, fileName: r.source?.original_filename ?? r.attachments[0].original_filename ?? null, createdAt: r.created_at }]
+      : []
+  );
 }
 
 function formatDay(iso: string): string {
@@ -50,6 +79,7 @@ export function HomeScreen({
 }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unfinished, setUnfinished] = useState<UnfinishedUpload[]>([]);
   // Fixed for the life of the screen, so the lists do not shift if midnight passes while it is open.
   const [today] = useState(() => new Date());
   // True while files are being dragged over the page, so the drop box can show it will take them.
@@ -104,6 +134,18 @@ export function HomeScreen({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadUnfinishedUploads(SHOWN)
+      .then((items) => {
+        if (!cancelled) setUnfinished(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const maintenance = useMemo(() => maintenanceItems(instruments, today), [instruments, today]);
   const overdue = maintenance.filter((m) => m.overdue).length;
@@ -283,6 +325,20 @@ export function HomeScreen({
             {emailDrafts.count > (emailDrafts.items?.length ?? 0) && <div className="home-more">
               <button type="button" className="link-button" onClick={onOpenReports}>See all reports</button>
             </div>}
+          </div>}
+          {unfinished.length > 0 && <div className="home-email-drafts" data-testid="home-unfinished">
+            <h3 id="home-unfinished-title">Uploads not finished</h3>
+            <ul className="home-list">
+              {unfinished.map((upload) => (
+                <li className="home-row" key={upload.id} data-testid="home-unfinished-row" data-report-id={upload.id}>
+                  <div className="home-row-main">
+                    <span className="home-row-title">{upload.fileName ?? 'Uploaded report'}</span>
+                    <span className="home-row-sub">Not read yet · uploaded {new Date(upload.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                  </div>
+                  <button className="btn small" type="button" data-testid="home-unfinished-continue" onClick={() => onContinueReport(upload.id)}>Continue</button>
+                </li>
+              ))}
+            </ul>
           </div>}
         </section>
 
