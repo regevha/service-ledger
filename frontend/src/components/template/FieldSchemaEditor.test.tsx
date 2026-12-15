@@ -67,8 +67,10 @@ describe('FieldSchemaEditor: undo a removed field', () => {
     expect(notice.textContent).toContain('Field removed.');
     expect(within(notice).getByRole('button', { name: 'Undo' })).toBe(document.activeElement);
     // Where the field was: after the first row, before the next one.
-    const rows = notice.parentElement!.querySelectorAll('.schema-field-row');
+    const rows = notice.parentElement!.querySelectorAll('.schema-field-row, .schema-removed-notice');
     expect(Array.from(rows).indexOf(notice)).toBe(1);
+    // The notice is not a field row: anything that counts the rows still counts three.
+    expect(notice.parentElement!.querySelectorAll('.schema-field-row')).toHaveLength(3);
   });
 
   it('Undo puts the field back at the same position with its options and settings', () => {
@@ -148,6 +150,8 @@ describe('ItemSchemaEditor: undo a removed table column', () => {
     expect(columnNames()).toEqual(['slot', 'checked_on']);
     const notice = screen.getByRole('status');
     expect(notice.textContent).toContain('Column removed.');
+    // The notice is not a column row: anything that counts the rows still counts two.
+    expect(notice.parentElement!.querySelectorAll('.item-schema-row')).toHaveLength(2);
     fireEvent.click(within(notice).getByRole('button', { name: 'Undo' }));
     expect(lastValue(onChange)[3].item_schema).toEqual(FIELDS[3].item_schema);
     expect(columnNames()).toEqual(['slot', 'wavelength', 'checked_on']);

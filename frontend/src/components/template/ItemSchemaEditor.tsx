@@ -96,7 +96,7 @@ export function ItemSchemaEditor({
   }
 
   const notice = removed && (
-    <div className="item-schema-row" role="status">
+    <div className="schema-removed-notice" role="status">
       Column removed.{' '}
       <button type="button" className="btn small" ref={undoButton} onClick={undoRemove}>
         Undo

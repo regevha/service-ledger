@@ -96,7 +96,7 @@ export function FieldSchemaEditor({ fields, onChange }: { fields: TemplateField[
   }
 
   const notice = removed && (
-    <div className="schema-field-row" role="status">
+    <div className="schema-removed-notice" role="status">
       Field removed.{' '}
       <button type="button" className="btn small" ref={undoButton} onClick={undoRemove}>
         Undo

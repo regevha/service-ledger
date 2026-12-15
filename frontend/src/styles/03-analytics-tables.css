@@ -493,6 +493,17 @@ button.fleet-row:hover {
   gap: 8px;
   align-items: center;
 }
+/* "Field removed. Undo" / "Column removed. Undo", in the place of what was removed. Not a row of its own kind,
+   so lists and tests that count the field and column rows are not thrown off. */
+.schema-removed-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
 
 .section-title-actions {
   display: flex;
