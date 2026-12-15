@@ -110,4 +110,17 @@ describe('TranslationReview undo (SL-198)', () => {
     show(translation({ id: 'tr-9', attachment_id: `other-${doc}`, model_text: 'Other document.' }));
     expect(screen.queryByTestId('translation-replaced')).toBeNull();
   });
+
+  it('the same translation shown again (a failed retry) does not claim it was replaced, and keeps the corrections for the next one', () => {
+    const first = show(translation());
+    fireEvent.change(box(), { target: { value: 'My fix.' } });
+    fireEvent.click(screen.getByText('Translate again'));
+    first.view.unmount();
+    const again = show(translation());
+    expect(screen.queryByTestId('translation-replaced')).toBeNull();
+    again.view.unmount();
+    show(translation({ id: 'tr-2', model_text: 'New text.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(box().value).toBe('My fix.');
+  });
 });

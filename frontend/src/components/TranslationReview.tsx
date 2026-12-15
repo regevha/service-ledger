@@ -7,7 +7,7 @@ import { findDurations } from '../durations';
  * translation of the same document can offer Undo (SL-198). The review screen is unmounted while the new
  * translation is made, so this lives outside it. Memory only: never written to disk or browser storage.
  */
-const replacedEdits = new Map<string, { text: string; pages: number[] }>();
+const replacedEdits = new Map<string, { text: string; pages: number[]; translationId: string }>();
 
 /**
  * The review checkpoint for a translated document (docs: proposal-hebrew-
@@ -39,19 +39,20 @@ export function TranslationReview({
   // so nothing is lost either way: the person can go back to the new translation too.
   const [kept] = useState(() => {
     const k = replacedEdits.get(translation.attachment_id);
-    return k !== undefined && k.text !== original ? k : null;
+    // Only a new translation replaced them: the same one shown again (after a failed retry) keeps the entry.
+    return k !== undefined && k.translationId !== translation.id && k.text !== original ? k : null;
   });
   const [other, setOther] = useState<string | null>(kept?.text ?? null);
   const [undone, setUndone] = useState(false);
   const pagesAdded = !!kept && translation.included_pages.some((p) => !kept.pages.includes(p));
   // Read once: a later translation keeps only what is replaced then.
   useEffect(() => {
-    replacedEdits.delete(translation.attachment_id);
-  }, [translation.attachment_id]);
+    if (kept) replacedEdits.delete(translation.attachment_id);
+  }, [kept, translation.attachment_id]);
   // A new translation replaces the text in the box: keep the person's corrections so Undo can bring them back.
   function translateAgain(includePages: number[]) {
     const corrected = edited ? text : undone ? null : other;
-    if (corrected !== null) replacedEdits.set(translation.attachment_id, { text: corrected, pages: translation.included_pages });
+    if (corrected !== null) replacedEdits.set(translation.attachment_id, { text: corrected, pages: translation.included_pages, translationId: translation.id });
     onTranslateAgain(includePages);
   }
   function swapTexts() {
