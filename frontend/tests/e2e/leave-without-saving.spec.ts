@@ -99,7 +99,7 @@ test('the template form: Save and leave with a problem stays on the form and say
   await expect(templateModel(page)).toHaveValue('E2E No Fields');
 });
 
-test('the maker form: Cancel and a tab ask; Save and leave adds the maker', async ({ page }) => {
+test('the maker form: Cancel, the section switcher and a tab ask; Save and leave adds the maker', async ({ page }) => {
   const name = `E2E Leave Maker ${Date.now()}`;
   await openNewMaker(page);
   const nameBox = page.getByTestId('form-label').filter({ hasText: /^Name/ }).locator('input');
@@ -107,6 +107,12 @@ test('the maker form: Cancel and a tab ask; Save and leave adds the maker', asyn
   expect(await reloadWouldAsk(page)).toBe(true);
 
   await page.locator('.cta-row').getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog(page)).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Stay' }).click();
+  await expect(nameBox).toHaveValue(name);
+
+  // The Instruments / Models / Makers / Places switcher above the form asks too.
+  await page.click('.sub-switch button:has-text("Places")');
   await expect(dialog(page)).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Stay' }).click();
   await expect(nameBox).toHaveValue(name);
