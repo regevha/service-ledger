@@ -49,6 +49,7 @@ def test_lab_manager_migration_round_trip():
             column = _columns(engine)["lab_manager"]
             assert column["nullable"] is True and column["default"] is None
             assert str(column["type"]) == "VARCHAR"
+            assert column["comment"] == "Possibly sensitive: a person's name (issue #450)"
             assert not [i for i in inspect(engine).get_indexes("instruments") if "lab_manager" in i["column_names"]]
             with engine.begin() as conn:
                 assert conn.execute(text("SELECT lab_manager FROM instruments")).scalar_one() is None
