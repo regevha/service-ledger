@@ -41,7 +41,7 @@ export function ReviewHeader({
         )}
         {/* The instrument's lab manager, as plain text: it is set on the instrument, never here. */}
         {labManager && (
-          <div className="report-heading-meta report-lab-manager" data-testid="review-lab-manager">
+          <div className="report-lab-manager" data-testid="review-lab-manager">
             Lab manager: {labManager}
           </div>
         )}
