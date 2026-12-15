@@ -57,3 +57,29 @@ def test_a_face_in_a_sideways_photo_is_blurred_after_it_is_turned(db_session, st
             assert stored.getexif().get(ORIENTATION) is None
             _, faces = detect_and_blur(stored.convert("RGB"))
         assert faces == 0, f"a face is still recognisable in {Path(path).name}"
+
+
+def test_zz_diagnostic_temporary(db_session, storage, report):  # TEMPORARY: removed in the next commit
+    from app.services import photo_faces as pf
+    from app.services.report_photos import prepare_photo
+
+    with Image.open(FACES / "frontal.jpg") as source:
+        upright = source.convert("RGB")
+    out = io.BytesIO()
+    upright.save(out, format="JPEG", quality=95)
+    lines = [f"upright boxes {pf.find_faces(upright)}"]
+    for label, data in (
+        ("original", (FACES / "frontal.jpg").read_bytes()),
+        ("q95", out.getvalue()),
+        ("sideways", sideways(upright)),
+    ):
+        prepared = prepare_photo(data)
+        with Image.open(io.BytesIO(prepared.jpeg)) as stored:
+            full = stored.convert("RGB")
+        with Image.open(io.BytesIO(prepared.thumbnail)) as stored:
+            thumb = stored.convert("RGB")
+        lines.append(
+            f"{label}: blurred={prepared.server_blurred} size={full.size} "
+            f"full_boxes={pf.find_faces(full)} thumb_size={thumb.size} thumb_boxes={pf.find_faces(thumb)}"
+        )
+    raise AssertionError("DIAG " + " || ".join(lines))
