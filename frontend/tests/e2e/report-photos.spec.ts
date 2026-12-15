@@ -845,6 +845,23 @@ test.describe('report photos', () => {
     await expect(row.getByTestId('photo-count-pill')).toHaveText('2 photos');
   });
 
+  test('AC-10: the instrument page shows the whole photo count pill beside the status (issue #535)', async ({ page, request }) => {
+    const marker = `E2E-Photos-History-${Date.now()}`;
+    const { reportId } = await seedPhotoReport(request, marker);
+    await addPhotoByApi(request, reportId);
+    await okJson(await request.post(`${API_BASE}/reports/${reportId}/finalize`), 'finalize');
+
+    await openReport(page, reportId);
+    await page.locator('button:has-text("View instrument: LSRFortessa")').click();
+    const row = page.locator('.instrument-report-row-body', { hasText: marker });
+    const pill = row.getByTestId('photo-count-pill');
+    await expect(pill).toHaveText('1 photo', { timeout: TIMEOUT.ui });
+    await expect(row.locator('.status-pill.status-finalized')).toBeVisible();
+    // The table clips what runs past its edge (overflow: hidden), so the pill must sit wholly inside it.
+    const [pillBox, tableBox] = await Promise.all([pill.boundingBox(), page.locator('.instrument-report-table').boundingBox()]);
+    expect(pillBox!.x + pillBox!.width, 'the photo count pill ends inside the table').toBeLessThanOrEqual(tableBox!.x + tableBox!.width - 1);
+  });
+
   test('AC-27a: with the switch off, no Add photos, strip, count or photo words show anywhere', async ({ page, request }) => {
     const marker = `E2E-Photos-Off-${Date.now()}`;
     const { reportId } = await seedPhotoReport(request, marker);
