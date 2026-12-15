@@ -111,6 +111,8 @@ test('editing an instrument to reuse another one\'s serial number shows an error
   await expect(page.locator('.section-title').first()).toContainText('Edit instrument');
 
   await page.click('button:has-text("Cancel")');
+  // The form still holds the edited serial number, so leaving it asks first (SL-194).
+  await page.locator('#leave-dialog').getByRole('button', { name: 'Discard changes' }).click();
   const rowB = page.getByTestId('instrument-row').filter({ hasText: nameB });
   await expect(rowB).toContainText(serialB);
 });
