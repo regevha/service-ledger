@@ -360,6 +360,7 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-186 | Photos decode shrunk first and stop at their own 25 MP pixel ceiling (code review finding 1) | backend-dev | 6 | | AC-23 | in-review |
 | SL-187 | Suggested photo tests from the test review: instrument delete, model copy hash, per-instrument photo count, sideways face | tester | 6 | | AC-10, AC-14, AC-28 | in-review |
 | SL-188 | Instrument Trend opens on the work dates, table under the chart, no switch (issue #449) | frontend-dev | 6 | | | in-review |
+| SL-189 | Browser tests: a large photo with GPS is sent and stored at 2000 px with no metadata; thumbnails only until a photo is opened | e2e-tester | 6 | | AC-19, AC-23, AC-25 | in-review |
 
 Unverified rows: SL-161 (Docker image build not run), SL-162 (the browser detector is first used on a screen in SL-168), SL-165 (the Azure commands were not run), SL-168 (components only until SL-170 puts them on the report page; no look in a browser yet, #521), SL-173 (the flows passed in CI Playwright; no look at the running app, since the build workspace has no browser). SL-170 (the strip and viewer passed in CI Playwright, SL-171, desktop and phone; no look at the running app yet, and the review screen's strip, AC-09, has no browser test).
 
