@@ -38,10 +38,13 @@ export default defineConfig({
         },
       }
     : undefined,
-  // Unit tests (npm test) for pure modules under src/. Playwright's testDirs all
-  // live under tests/, so the two runners never see each other's files.
+  // Unit tests (npm test) for pure modules under src/, and component tests
+  // (src/**/*.test.tsx) that render a component with Testing Library. Each
+  // component test opts in to jsdom with a `// @vitest-environment jsdom` first
+  // line, so the pure tests keep the faster node environment. Playwright's
+  // testDirs all live under tests/, so the two runners never see each other's files.
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
 })
