@@ -2,7 +2,6 @@ import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
 import { createNumericTemplate } from './numeric-fixture';
 import { seedReport, API_BASE } from './helpers/api';
-import { showTrendChart } from './helpers/ui';
 
 // The instrument detail page's trend chart (InstrumentTrendChart.tsx) — the
 // real, generalized version of docs/instrument-timeline-demo.html's
@@ -86,8 +85,13 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
   await expect(picker).toBeVisible();
   await expect(picker.locator('option', { hasText: 'Baseline CV (%)' })).toHaveCount(1);
   await expect(picker.locator('option', { hasText: 'Fluidics pressure (psi)' })).toHaveCount(1);
-  // Alphabetically first trendable field ("baseline_cv_percent") is selected by default.
-  await expect(picker).toHaveValue('baseline_cv_percent');
+  // The work dates come first even though the instrument has chartable fields (issue #449): the timeline and,
+  // just below it, its table, both at once, and no Table | Chart switch.
+  await expect(picker).toHaveValue('__work_dates__');
+  await expect(page.getByTestId('timeline-dot')).toHaveCount(4);
+  await expect(page.locator('.trend-table tbody tr')).toHaveCount(4);
+  await expect(page.locator('.trend-section .view-switch')).toHaveCount(0);
+  await picker.selectOption('baseline_cv_percent');
 
   // ---- Multi-series chart: legend, one entry per detector ----
   const legend = page.locator('.legend-row');
@@ -96,8 +100,6 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
   await expect(legend.locator('.legend-item', { hasText: 'detector 2' })).toBeVisible();
   await expect(legend.locator('.legend-item', { hasText: 'detector 3' })).toBeVisible();
 
-  // The trend opens as a table; switch to the chart for the chart checks.
-  await showTrendChart(page);
   const svg = page.locator('.trend-chart-wrap svg');
   await expect(svg).toHaveAttribute('aria-label', 'Baseline CV across 4 reports');
 
@@ -114,9 +116,10 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
   await expect(tooltip.locator('.trend-tooltip-row', { hasText: 'detector 2' })).toContainText('3.6%');
   await expect(tooltip.locator('.trend-tooltip-row', { hasText: 'detector 3' })).toContainText('1.7%');
 
-  // ---- Table view: same data, every row reachable without hovering ----
-  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  // ---- The table just below the chart: same data, every row reachable without hovering, no switch ----
+  await expect(page.locator('.trend-section .view-switch')).toHaveCount(0);
   const table = page.locator('.trend-table');
+  await expect(svg).toBeVisible();
   await expect(table.locator('th', { hasText: 'detector 1' })).toBeVisible();
   const julRow = table.locator('tr', { hasText: 'Jul 10' });
   await expect(julRow).toContainText('2.7%');
@@ -126,7 +129,6 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
   const scroller = page.getByRole('region', { name: 'Trend values, as a table' });
   await scroller.focus();
   await expect(scroller).toBeFocused();
-  await page.getByRole('button', { name: 'Chart', exact: true }).click();
 
   // ---- Switching to a flat "number" field: single series, no legend, a direct end-value label ----
   await picker.selectOption('fluidics_pressure_psi');
@@ -136,7 +138,6 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
 
   // Regression check: a whole-number reading (5.0) must not lose its
   // trailing zero next to 5.1/5.2 in the same column.
-  await page.getByRole('button', { name: 'Table', exact: true }).click();
   const marRow = page.locator('.trend-table tr', { hasText: 'Mar 10' });
   await expect(marRow).toContainText('5.0 psi');
   await expect(marRow).not.toContainText('5 psi');
@@ -156,6 +157,7 @@ test('trend chart: a single finalized report shows the "needs at least two" fall
   });
 
   await openInstrumentDetail(page, instrument.id);
+  await page.locator('[aria-label="Field to chart"]').selectOption('baseline_cv_percent');
 
   const single = page.locator('.trend-single-point');
   await expect(single).toBeVisible();
@@ -192,9 +194,9 @@ test('trend: "Work dates (timeline)" lists the dates of work as a table and draw
   }
 
   await openInstrumentDetail(page, instrument.id);
-  await page.locator('[aria-label="Field to chart"]').selectOption('__work_dates__');
+  await expect(page.locator('[aria-label="Field to chart"]')).toHaveValue('__work_dates__');
 
-  // It opens as a table, oldest first.
+  // The table under the timeline, oldest first.
   const rows = page.locator('.trend-table tbody tr');
   await expect(rows).toHaveCount(4);
   await expect(rows.first()).toContainText('Jan 10, 2026');
@@ -202,7 +204,6 @@ test('trend: "Work dates (timeline)" lists the dates of work as a table and draw
   await expect(rows.last()).toContainText('Jun 20, 2026');
 
   // One marker per report, two of them on the same day, and a legend entry per report type.
-  await page.getByRole('button', { name: 'Timeline', exact: true }).click();
   await expect(page.getByTestId('timeline-dot')).toHaveCount(4);
   await expect(page.locator('.legend-row .legend-item')).toHaveCount(3);
 });
@@ -219,8 +220,7 @@ test('timeline: ticks sit on round dates, and a dot opens a card with an Open li
   }
 
   await openInstrumentDetail(page, instrument.id);
-  await page.locator('[aria-label="Field to chart"]').selectOption('__work_dates__');
-  await page.getByRole('button', { name: 'Timeline', exact: true }).click();
+  await expect(page.locator('[aria-label="Field to chart"]')).toHaveValue('__work_dates__');
 
   // Regular, round labels (a year, or a month on a wide screen), never a day: the padded edge dates are gone.
   const ticks = page.getByTestId('timeline-tick');
@@ -253,8 +253,7 @@ test('timeline: zoom in separates close dots, and Reset brings every report back
   }
 
   await openInstrumentDetail(page, instrument.id);
-  await page.locator('[aria-label="Field to chart"]').selectOption('__work_dates__');
-  await page.getByRole('button', { name: 'Timeline', exact: true }).click();
+  await expect(page.locator('[aria-label="Field to chart"]')).toHaveValue('__work_dates__');
 
   const dots = page.getByTestId('timeline-dot');
   await expect(dots).toHaveCount(4);
@@ -287,8 +286,7 @@ test('reports list: a Trend link opens the instrument page with the Trend sectio
 
 async function openTimeline(page: import('@playwright/test').Page, instrumentId: string) {
   await openInstrumentDetail(page, instrumentId);
-  await page.locator('[aria-label="Field to chart"]').selectOption('__work_dates__');
-  await page.getByRole('button', { name: 'Timeline', exact: true }).click();
+  await expect(page.locator('[aria-label="Field to chart"]')).toHaveValue('__work_dates__');
   await expect(page.getByTestId('timeline-dot').first()).toBeVisible();
 }
 

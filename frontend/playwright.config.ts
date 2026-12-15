@@ -82,7 +82,7 @@ export default defineConfig({
   // change the viewport itself (to compare phone and wide layouts) still calls
   // page.setViewportSize.
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grepInvert: /@phone|@visual/ },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grepInvert: /@phone|@visual|@screens/ },
     {
       name: 'phone',
       use: { ...devices['Desktop Chrome'], ...chromiumLaunch, viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true },
@@ -97,6 +97,11 @@ export default defineConfig({
     // E2E_VISUAL=0 does not switch it off.
     ...(process.env.E2E_VISUAL === '1' || existsSync('tests/e2e/visual.spec.ts-snapshots')
       ? [{ name: 'visual', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grep: /@visual/ }]
+      : []),
+    // Screenshots of every screen for a UX review (screens.spec.ts), not a test: only with E2E_SCREENS=1, which the
+    // "Screenshots for UX review" workflow sets. It sets each viewport itself (desktop, iPad mini, phone).
+    ...(process.env.E2E_SCREENS === '1'
+      ? [{ name: 'screens', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grep: /@screens/, retries: 0 }]
       : []),
     // The same phone tests in WebKit, with an iPhone profile: Safari on iOS is the browser most phones
     // in a lab run, and it differs from Chromium in exactly the places the phone tests care about
