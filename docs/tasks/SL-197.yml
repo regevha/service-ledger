@@ -1,0 +1,23 @@
+id: SL-197
+title: Removing a template field can be undone (UX review D14)
+owner: frontend-dev
+branch: SL-197-undo-field-remove
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/template/FieldSchemaEditor.tsx
+- frontend/src/components/template/ItemSchemaEditor.tsx
+- frontend/src/components/template/FieldSchemaEditor.test.tsx
+- docs/tasks/SL-197.yml
+read_first:
+- UX review finding D14
+- frontend/src/components/template/FieldSchemaEditor.tsx
+- frontend/src/components/template/ItemSchemaEditor.tsx
+mode: direct
+ui: true
+acceptance: []
+# Issue #558, part 3 (edits thrown away). Owner, 2026-12-15: "There should be undo."
+# After Remove, the editor shows "Field removed. Undo" in place of the field; Undo puts the field back where it was,
+# with its options or table columns. The notice goes when another field is removed or the template is saved.
+# The translation check undo (finding B8) follows once the must-fix PRs are merged, since it touches IntakeFlow.
