@@ -218,6 +218,10 @@
     radial-gradient(farthest-side at 0 50%, var(--shadow-color), transparent) 0 0 / 10px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--shadow-color), transparent) 100% 0 / 10px 100% no-repeat scroll;
 }
+/* The Trend shows its chart and, just below it, the same values as a table (issue #449). */
+.trend-chart-wrap + .trend-table-wrap {
+  margin-top: 12px;
+}
 .trend-table-wrap:focus-visible {
   /* The wrapper is focusable so the keyboard can scroll it sideways; show where the focus is. */
   outline: 2px solid var(--accent);
