@@ -84,7 +84,7 @@ def switch_on(monkeypatch):
 
 @pytest.fixture
 def report_id(client, storage, switch_on) -> str:
-    resp = client.post("/reports", json={"technician_name": "Invented Technician"})
+    resp = client.post("/reports", json={})
     assert resp.status_code in (200, 201), resp.text
     return resp.json()["id"]
 

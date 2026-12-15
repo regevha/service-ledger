@@ -574,9 +574,10 @@ export interface paths {
          *
          *     `technician` is a case-insensitive partial match (ILIKE), not equality
          *     like the other filters — unlike instrument/report type/status, which
-         *     come from a fixed dropdown, `technician_name` is free text a technician
-         *     typed on intake (§4), so "smith" should find "Jane Smith" without the
-         *     caller needing the exact stored casing/spelling.
+         *     come from a fixed dropdown, the lab manager is free text typed on the
+         *     instrument (`instruments.lab_manager`), so "smith" should find "Jane
+         *     Smith" without the caller needing the exact stored casing/spelling. A
+         *     report with no instrument never matches.
          *
          *     `q` is free-text search (services/report_search.py): word-based, all words
          *     required, "quoted phrases" and -excluded words understood. It covers
@@ -2503,6 +2504,8 @@ export interface components {
             distributor?: string | null;
             /** Institution */
             institution?: string | null;
+            /** Lab Manager */
+            lab_manager?: string | null;
             /** Serial Number */
             serial_number: string;
             /** Location */
@@ -2667,6 +2670,8 @@ export interface components {
             distributor: string | null;
             /** Institution */
             institution: string | null;
+            /** Lab Manager */
+            lab_manager: string | null;
             /** Serial Number */
             serial_number: string;
             /** Location */
@@ -2758,6 +2763,8 @@ export interface components {
             distributor?: string | null;
             /** Institution */
             institution?: string | null;
+            /** Lab Manager */
+            lab_manager?: string | null;
             /** Serial Number */
             serial_number?: string | null;
             /** Location */
@@ -3409,25 +3416,23 @@ export interface components {
         };
         /**
          * ReportCreate
-         * @description §9: POST /reports starts a bare draft — no instrument or template yet.
+         * @description §9: POST /reports starts a bare draft — no instrument or template yet. The lab manager is not
+         *     taken here: it lives on the instrument (a `technician_name` key sent anyway is ignored).
          */
         ReportCreate: {
-            /** Technician Name */
-            technician_name?: string | null;
             /** Report Date */
             report_date?: string | null;
         };
         /**
          * ReportFieldsUpdate
-         * @description §9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP.
+         * @description §9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP. The lab manager is not
+         *     edited here: it lives on the instrument (a `technician_name` key sent anyway is ignored).
          */
         ReportFieldsUpdate: {
             /** Extracted Fields */
             extracted_fields?: {
                 [key: string]: unknown;
             } | null;
-            /** Technician Name */
-            technician_name?: string | null;
             /** Service Actions */
             service_actions?: string | null;
             /** Parts Replaced */
@@ -3510,7 +3515,7 @@ export interface components {
                 [key: string]: unknown;
             };
             /** Technician Name */
-            technician_name: string | null;
+            technician_name?: string | null;
             /** Issuer */
             issuer?: string | null;
             /** Report Type Note */
@@ -7324,7 +7329,7 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Only reports in this status; omitted = finalized only, 'all' = every status */
                 status?: string | null;
-                /** @description Lab manager contains this text (case-insensitive) */
+                /** @description The instrument's lab manager contains this text (case-insensitive) */
                 technician?: string | null;
                 /** @description Free-text search (finalized reports only), as on the Reports list */
                 q?: string | null;
@@ -7380,7 +7385,7 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Only reports in this status; omitted = finalized only, 'all' = every status */
                 status?: string | null;
-                /** @description Lab manager contains this text (case-insensitive) */
+                /** @description The instrument's lab manager contains this text (case-insensitive) */
                 technician?: string | null;
                 /** @description Free-text search (finalized reports only), as on the Reports list */
                 q?: string | null;
@@ -7440,7 +7445,7 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Only reports in this status; omitted = finalized only, 'all' = every status */
                 status?: string | null;
-                /** @description Lab manager contains this text (case-insensitive) */
+                /** @description The instrument's lab manager contains this text (case-insensitive) */
                 technician?: string | null;
                 /** @description Free-text search (finalized reports only), as on the Reports list */
                 q?: string | null;

@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import { test, expect } from './coverage';
 import { createNumericModel } from './numeric-fixture';
-import { API_BASE, okJson, seedReport } from './helpers/api';
+import { API_BASE, okJson, seedReport, setLabManager } from './helpers/api';
 import { openReviewFromList, showTrendChart } from './helpers/ui';
 
 // Screenshot comparisons of two places where a wrong pixel is a wrong answer: the trend chart and
@@ -14,7 +14,7 @@ const SHOT = { maxDiffPixelRatio: 0.01, animations: 'disabled' as const };
 
 // The same screens in the dark theme and at phone width, and the Reports list. Nothing in a picture may
 // change from one run to the next: dates are fixed, and the list is of one instrument that keeps the
-// same name (so it is looked up, and made only the first time) with fixed technician names.
+// same name (so it is looked up, and made only the first time) with a fixed lab manager, which every row shows.
 async function darkTheme(page: Page) {
   await page.addInitScript(() => localStorage.setItem('sl.theme', 'dark'));
 }
@@ -155,15 +155,12 @@ test('the review screen lays out its fields the same on a phone', { tag: '@visua
 for (const theme of ['light', 'dark'] as const) {
   test(`the Reports list draws the same (${theme})`, { tag: '@visual' }, async ({ page, request }) => {
     const instrumentId = await fixedListInstrument(request);
+    await setLabManager(request, instrumentId, 'Dana Example');
     const templates = await okJson<{ id: string }[]>(
       await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model: 'E2E-Visual-Fixed' } }),
       'list templates'
     );
-    const rows = [
-      { technician: 'Visual Tester A', reportDate: '2026-02-03' },
-      { technician: 'Visual Tester B', reportDate: '2026-04-17' },
-      { technician: 'Visual Tester C', reportDate: '2026-06-29' },
-    ];
+    const rows = [{ reportDate: '2026-02-03' }, { reportDate: '2026-04-17' }, { reportDate: '2026-06-29' }];
     for (const row of rows) {
       await seedReport(request, { model: 'E2E-Visual-Fixed', reportType: 'repair', instrumentId, templateId: templates[0]?.id, ...row, finalize: true });
     }

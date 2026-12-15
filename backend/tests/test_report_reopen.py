@@ -88,7 +88,7 @@ def test_reopen_of_an_unknown_report_is_404(client):
     "body",
     [
         {"extracted_fields": {"fault_description": "changed wording"}},
-        {"technician_name": "Someone Else"},
+        {"service_actions": "Someone else's wording"},
         # Invalid too: the finalized check comes first, so this is 409, not 422.
         {"extracted_fields": None},
     ],
@@ -103,7 +103,7 @@ def test_fields_patch_on_a_finalized_report_is_409_and_changes_nothing(client, d
 
 
 def test_fields_patch_on_an_unknown_report_is_still_404(client):
-    res = client.patch(f"/reports/{uuid.uuid4()}/fields", json={"technician_name": "Someone Else"})
+    res = client.patch(f"/reports/{uuid.uuid4()}/fields", json={"service_actions": "Someone else's wording"})
     assert res.status_code == 404
 
 

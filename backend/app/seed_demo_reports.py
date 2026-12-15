@@ -27,11 +27,21 @@ out of git the same way any uploaded attachment is). Each seeded report gets
 a small hand-generated placeholder PDF instead, so "View original scan"
 still opens something real rather than 404ing, with a note explaining why
 it isn't the actual scan.
+
+Idempotent: a demo report is found by its instrument (the model) and the
+placeholder file name its attachment gets, values this seed already writes,
+so a second run adds nothing. It writes no technician name. The instruments
+that get demo reports get an invented lab manager ("Dana Example", "Alex
+Example"), only where none is set; `seed_instruments` sets none, so the test
+fleet has no lab manager.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
+from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -50,9 +60,14 @@ from app.services.templates import resolve_template
 
 settings = get_settings()
 
-DEMO_REPORTS = [
+# The attachment file name every demo report of this seed gets; with the instrument it finds the report again.
+PLACEHOLDER_NAME = "demo_seed_placeholder.pdf"
+# Invented names only (public repository).
+DEMO_LAB_MANAGERS = ("Dana Example", "Alex Example")
+
+DEMO_REPORTS: list[dict[str, Any]] = [
     {
-        "technician_name": "Demo - FACSAria III repair (WO-91000004)",
+        "label": "Demo - FACSAria III repair (WO-91000004)",
         "instrument_model": "FACSAria III",
         "report_type": "repair",
         "classification": {
@@ -83,7 +98,7 @@ DEMO_REPORTS = [
         },
     },
     {
-        "technician_name": "Demo - LSRFortessa preventive maintenance (WO-91000006)",
+        "label": "Demo - LSRFortessa preventive maintenance (WO-91000006)",
         "instrument_model": "LSRFortessa",
         "report_type": "preventive_maintenance",
         "classification": {
@@ -118,7 +133,7 @@ DEMO_REPORTS = [
         },
     },
     {
-        "technician_name": "Demo - FACSDiscover S8 preventive maintenance (WO-91000003)",
+        "label": "Demo - FACSDiscover S8 preventive maintenance (WO-91000003)",
         "instrument_model": "FACSDiscover S8",
         "report_type": "preventive_maintenance",
         "classification": {
@@ -187,18 +202,39 @@ def _make_placeholder_pdf(lines: list[str]) -> bytes:
     return bytes(out)
 
 
+def give_demo_lab_managers(instruments: Iterable[Instrument]) -> None:
+    """Sets an invented lab manager on each instrument that has none (AC-14), taking the names in turn in the
+    order of the instruments' names, so a demo shows the lab manager. A lab manager already set is kept."""
+    unique = {instrument.id: instrument for instrument in instruments}.values()
+    for i, instrument in enumerate(sorted(unique, key=lambda x: (x.name, x.serial_number))):
+        if instrument.lab_manager is None:
+            instrument.lab_manager = DEMO_LAB_MANAGERS[i % len(DEMO_LAB_MANAGERS)]
+
+
+def find_demo_report(db: Session, spec: dict[str, Any]) -> Report | None:
+    """The report this seed made for `spec`, if any: on an instrument of its model, with the placeholder file."""
+    return db.scalars(
+        select(Report)
+        .join(Instrument, Report.instrument_id == Instrument.id)
+        .join(Attachment, Attachment.report_id == Report.id)
+        .where(Instrument.model == spec["instrument_model"], Attachment.original_filename == PLACEHOLDER_NAME)
+        .order_by(Report.created_at, Report.id)
+    ).first()
+
+
 def seed(db: Session) -> list[Report]:
     created = []
+    used: list[Instrument] = []
     for spec in DEMO_REPORTS:
-        existing = db.query(Report).filter(Report.technician_name == spec["technician_name"]).one_or_none()
-        if existing:
-            created.append(existing)
-            continue
-
         instrument = db.query(Instrument).filter(Instrument.model == spec["instrument_model"]).one_or_none()
         if instrument is None:
             # seed_instruments hasn't run yet — nothing to attach this demo
             # report to, so skip it rather than creating an orphaned report.
+            continue
+        existing = find_demo_report(db, spec)
+        if existing:
+            used.append(instrument)
+            created.append(existing)
             continue
         template = resolve_template(
             db, instrument_type=DEFAULT_INSTRUMENT_TYPE_KEY, report_type=spec["report_type"], model=spec["instrument_model"]
@@ -212,7 +248,6 @@ def seed(db: Session) -> list[Report]:
             template_id=template.id,
             status=ReportStatus.finalized,
             extracted_fields=spec["extracted_fields"],
-            technician_name=spec["technician_name"],
             finalized_at=now,
         )
         db.add(report)
@@ -222,7 +257,7 @@ def seed(db: Session) -> list[Report]:
             [
                 "Demo seed data",
                 "",
-                f"This is a placeholder for the real scan behind {spec['technician_name']!r}.",
+                f"This is a placeholder for the real scan behind {spec['label']!r}.",
                 "The original document is never committed to git (see .gitignore's",
                 "storage/attachments/** rule — it's a real third-party service record).",
                 "",
@@ -233,7 +268,7 @@ def seed(db: Session) -> list[Report]:
         )
         attachment_dir = settings.attachment_storage_path / str(report.id)
         attachment_dir.mkdir(parents=True, exist_ok=True)
-        pdf_path = attachment_dir / "demo_seed_placeholder.pdf"
+        pdf_path = attachment_dir / PLACEHOLDER_NAME
         pdf_path.write_bytes(pdf_bytes)
 
         attachment = Attachment(
@@ -266,8 +301,10 @@ def seed(db: Session) -> list[Report]:
                 completed_at=now,
             )
         )
+        used.append(instrument)
         created.append(report)
 
+    give_demo_lab_managers(used)
     db.commit()
     for row in created:
         db.refresh(row)
@@ -279,4 +316,5 @@ if __name__ == "__main__":
         rows = seed(session)
         print(f"Seeded/updated {len(rows)} demo reports:")
         for row in rows:
-            print(f"  - {row.technician_name}")
+            instrument = row.instrument
+            print(f"  - {instrument.model if instrument else '?'} (lab manager: {instrument.lab_manager if instrument else '-'})")

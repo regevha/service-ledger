@@ -180,7 +180,7 @@ PLACEHOLDER = b"%PDF-1.4 placeholder with no text"
 
 
 def _new_report(client) -> str:
-    return client.post("/reports", json={"technician_name": "R. Tester"}).json()["id"]
+    return client.post("/reports", json={}).json()["id"]
 
 
 def _upload(client, data: bytes, name="scan.pdf", report_id=None):
