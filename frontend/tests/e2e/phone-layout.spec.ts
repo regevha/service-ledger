@@ -154,7 +154,7 @@ test('a table that scrolls sideways shows soft edges (a hint that there is more)
   await seedFinalized(request, { instrumentId, model: marker, fields: { fluidics_pressure_psi: 6 }, reportDate: '2026-06-01' });
   await openInstrument(page, instrumentId);
   await openTrendFold(page);
-  // The trend opens as a table.
+  // The trend opens on the work dates, with their table under the timeline.
   const wrap = page.locator('.trend-table-wrap').first();
   await expect(wrap).toBeVisible();
   expect(await wrap.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('gradient');
