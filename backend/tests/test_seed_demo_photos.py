@@ -32,6 +32,11 @@ def demo_reports(seeded, storage):
     return reports
 
 
+def labels(db) -> dict:
+    """Report id -> the label of the demo report it is, found the way the photo seed finds it."""
+    return {seed_demo_photos.demo_report(db, label).id: label for label in EXPECTED}
+
+
 def photos(db) -> list[models.ReportPhoto]:
     db.expire_all()
     return list(db.scalars(select(models.ReportPhoto)).all())
@@ -42,10 +47,12 @@ def test_photos_go_on_the_demo_reports(seeded, demo_reports):
 
     assert len(result.added) == 4 and result.already_there == 0 and result.skipped == []
     rows = photos(seeded)
-    by_report = Counter(row.report.technician_name for row in rows)
+    label_of = labels(seeded)
+    assert len(label_of) == 3
+    by_report = Counter(label_of[row.report_id] for row in rows)
     assert by_report == EXPECTED
-    expected_captions = {(p.report_technician_name, p.caption) for p in seed_demo_photos.DEMO_PHOTOS}
-    assert {(row.report.technician_name, row.caption) for row in rows} == expected_captions
+    expected_captions = {(p.report_label, p.caption) for p in seed_demo_photos.DEMO_PHOTOS}
+    assert {(label_of[row.report_id], row.caption) for row in rows} == expected_captions
 
 
 def test_second_run_adds_nothing(seeded, demo_reports, storage):
@@ -140,9 +147,7 @@ def test_finalized_demo_reports_stay_finalized(seeded, demo_reports, monkeypatch
 
 def test_a_report_that_is_not_finalized_stays_as_it_is(seeded, demo_reports):
     seeded.expire_all()
-    fortessa = seeded.scalars(
-        select(models.Report).where(models.Report.technician_name == seed_demo_photos.FORTESSA)
-    ).one()
+    fortessa = seed_demo_photos.demo_report(seeded, seed_demo_photos.FORTESSA)
     fortessa.status, fortessa.finalized_at = models.ReportStatus.in_review, None
     seeded.commit()
 

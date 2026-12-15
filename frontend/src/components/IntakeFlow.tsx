@@ -98,7 +98,6 @@ export function IntakeFlow({
   const [resumeWaiting, setResumeWaiting] = useState(false);
   const promptReview = usePromptReview();
 
-  const [technicianName, setTechnicianName] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const file = files[0] ?? null;
 
@@ -138,7 +137,6 @@ export function IntakeFlow({
   function resetToIntake() {
     dispatchPhase({ type: 'reset' });
     submittedJobs.current.clear();
-    setTechnicianName('');
     setFiles([]);
     resetReview();
     setTranslation(null);
@@ -147,7 +145,7 @@ export function IntakeFlow({
   }
 
   const steps = useIntakeSteps({
-    phase, dispatchPhase, confirmLeave, files, technicianName, instruments,
+    phase, dispatchPhase, confirmLeave, files, instruments,
     classificationConfidenceThreshold, pickInstrumentId, pickReportType, setPickInstrumentId, setPickReportType,
     setSerialNotice, setUnitChosen, noteDuplicates, chooseAnotherFile, requestTemplate, resetToIntake,
     onCancel, onCreateTemplate, onInstrumentAdded, preserveExisting: !!resumeReportId,
@@ -301,8 +299,6 @@ export function IntakeFlow({
 
       {phase.name === 'intake' && (
         <IntakeScreen
-          technicianName={technicianName}
-          setTechnicianName={setTechnicianName}
           files={files}
           setFiles={setFiles}
           onStart={() => void handleStart()}
@@ -390,6 +386,7 @@ export function IntakeFlow({
           busy={saving}
           saveError={saveError?.message ?? null}
           instrumentLine={reviewInstrumentLine}
+          labManager={report?.technician_name ?? null}
           onChangeInstrument={classification ? backToClassification : undefined}
           onBack={classification ? backToClassification : undefined}
           onRetrySave={saveError ? () => void handleSaveFields(saveError.finalize) : undefined}

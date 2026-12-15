@@ -4,8 +4,8 @@ import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import { TIMEOUT } from './timeouts';
 import { finalizeFromReview } from './finalize-helper';
-import { API_BASE, seedReport } from './helpers/api';
-import { openReviewFromList } from './helpers/ui';
+import { API_BASE, listReportIds, seedReport } from './helpers/api';
+import { nextReportId, openReviewFromList } from './helpers/ui';
 
 // Things that go wrong when two requests, two pages or a slow worker are involved: a finalize sent
 // twice, a report finalized from two tabs, and an extraction that never finishes.
@@ -32,12 +32,13 @@ test('finalize sent twice at once: one wins, the other is refused, nothing break
 });
 
 test('a double click on Save & finalize in the intake flow makes one finalized report', async ({ page, request }) => {
-  const marker = `E2E-DoubleClick-${Date.now()}`;
+  const before = new Set(await listReportIds(request));
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
+  const made = nextReportId(page);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
   await page.click('button:has-text("Upload & classify")');
+  const reportId = await made;
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
 
   await page.locator(SAVE_AND_FINALIZE).dblclick();
@@ -47,10 +48,9 @@ test('a double click on Save & finalize in the intake flow makes one finalized r
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.getByTestId('intake-error')).toHaveCount(0);
 
-  const reports = await (await request.get(`${API_BASE}/reports`)).json();
-  const mine = (reports.items ?? reports).filter((r: { technician_name?: string }) => r.technician_name === marker);
-  expect(mine).toHaveLength(1);
-  expect(mine[0].status).toBe('finalized');
+  // The test made exactly one report, and it is finalized.
+  expect((await listReportIds(request)).filter((id) => !before.has(id))).toEqual([reportId]);
+  expect((await (await request.get(`${API_BASE}/reports/${reportId}`)).json()).status).toBe('finalized');
 });
 
 test('finalizing a report that another page already finalized succeeds quietly and keeps the first finalize time', async ({ browser, request }) => {

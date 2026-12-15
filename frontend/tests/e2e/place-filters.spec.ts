@@ -29,7 +29,6 @@ async function repair(request: APIRequestContext, model: string, instrumentId: s
     templateId,
     model,
     reportType: 'repair',
-    technician: 'Dana Levi',
     fields: { labor_hours: hours },
     // 1999: a year no other spec dates reports in. analytics-filters.spec.ts isolates its own reports by the
     // year 2001 and counts them, so these must stay out of it, whichever spec runs first.
