@@ -17,6 +17,8 @@
   .report-row-body > span[data-label='Status'] {
     grid-area: status;
     justify-self: end;
+    /* Wrapped pills stay on the right, under each other. */
+    justify-content: flex-end;
   }
   .report-row-body > span[data-label='Report type'] {
     grid-area: type;
