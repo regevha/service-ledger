@@ -79,6 +79,7 @@ export function InstrumentDetailScreen({
                 {instrument.institution ? ` · ${instrument.institution}` : ''}
                 {instrument.location ? ` · ${instrument.location}` : ''}
                 {instrument.distributor ? ` · Distributor: ${instrument.distributor}` : ''}
+                {instrument.lab_manager ? ` · Lab manager: ${instrument.lab_manager}` : ''}
               </div>
             </div>
             <span className="instrument-header-pills">

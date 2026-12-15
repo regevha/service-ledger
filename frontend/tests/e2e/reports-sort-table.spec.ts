@@ -1,15 +1,15 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
-import { API_BASE } from './helpers/api';
+import { seedReport } from './helpers/api';
 import { showFlatList } from './helpers/ui';
 
 // Sorting the Reports table by clicking a column header. The rules themselves
 // (blank cells last, status by progress, ties keep their order) are covered on
 // plain data in report-sort.spec.ts; this checks the table behaves.
 
+/** A report whose lab manager is `technician` (seedReport puts it on a throwaway unit with that lab manager). */
 async function reportFor(request: APIRequestContext, technician: string) {
-  const res = await request.post(`${API_BASE}/reports`, { data: { technician_name: technician } });
-  expect(res.status()).toBe(201);
+  await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician, extract: false });
 }
 
 /** The lab managers of the rows currently shown, top to bottom, reduced to their last letter. */

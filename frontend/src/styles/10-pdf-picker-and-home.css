@@ -434,12 +434,6 @@
 .batch-flag {
   color: var(--flag);
 }
-.batch-tech {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-}
 .batch-actions {
   display: flex;
   gap: 8px;

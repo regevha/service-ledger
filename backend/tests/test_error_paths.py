@@ -111,20 +111,19 @@ def test_confirm_template_422_on_bogus_ids(client):
 
 
 def test_update_fields_404_on_missing_report(client):
-    resp = client.patch(f"/reports/{uuid.uuid4()}/fields", json={"technician_name": "Nobody"})
+    resp = client.patch(f"/reports/{uuid.uuid4()}/fields", json={"service_actions": "Nothing"})
     assert resp.status_code == 404
 
 
 def test_update_fields_applies_top_level_columns_not_just_extracted_fields(client):
     """update_report_fields has two code paths: merge extracted_fields, and a
-    plain setattr loop for every other column (technician_name,
-    service_actions, parts_replaced, next_service_due, report_date). Every
+    plain setattr loop for every other column (service_actions,
+    parts_replaced, next_service_due, report_date). Every
     existing test only exercises the first — this covers the second."""
-    report = client.post("/reports", json={"technician_name": "Original Name"}).json()
+    report = client.post("/reports", json={}).json()
     resp = client.patch(
         f"/reports/{report['id']}/fields",
         json={
-            "technician_name": "R. Tester",
             "service_actions": "Replaced O-ring",
             "parts_replaced": "O-ring x1",
             "next_service_due": "2027-01-01",
@@ -133,7 +132,6 @@ def test_update_fields_applies_top_level_columns_not_just_extracted_fields(clien
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert body["technician_name"] == "R. Tester"
     assert body["service_actions"] == "Replaced O-ring"
     assert body["parts_replaced"] == "O-ring x1"
     assert body["next_service_due"] == "2027-01-01"
@@ -149,7 +147,7 @@ def test_update_fields_422_on_explicit_null_extracted_fields(client):
     permanently unreadable (every later GET 500s the same way). This must be
     rejected before it ever reaches the database, and the report must still
     be perfectly readable afterward."""
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
 
     resp = client.patch(f"/reports/{report['id']}/fields", json={"extracted_fields": None})
     assert resp.status_code == 422

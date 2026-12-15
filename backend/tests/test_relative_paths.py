@@ -33,7 +33,7 @@ def test_to_absolute_joins_the_root_and_refuses_to_climb_out_of_it(tmp_path):
 
 
 def test_the_database_holds_the_relative_path_and_the_model_gives_the_full_one(client, db_session):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     sent = client.post(f"/reports/{report['id']}/attachments", files={"file": ("a.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")})
     assert sent.status_code == 201
     stored = db_session.execute(text("SELECT file_path FROM attachments WHERE id = :i"), {"i": sent.json()["id"]}).scalar_one()
@@ -43,7 +43,7 @@ def test_the_database_holds_the_relative_path_and_the_model_gives_the_full_one(c
 
 
 def test_files_are_found_after_the_storage_moves_to_another_mount(client, monkeypatch, tmp_path):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     sent = client.post(f"/reports/{report['id']}/attachments", files={"file": ("a.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")})
     att = sent.json()["id"]
     old = Path(sent.json()["file_path"])
@@ -74,7 +74,7 @@ def test_the_path_migration_converts_rows_under_the_root_and_downgrade_restores_
         alembic("upgrade", "0015_indexes")
         rid, inside, outside = str(uuid.uuid4()), str(root / "r1" / "a.pdf"), "/elsewhere/b.pdf"
         with engine.begin() as conn:
-            conn.execute(text("INSERT INTO reports (id, status, technician_name, extracted_fields) VALUES (:i, 'draft', 'T', '{}')"), {"i": rid})
+            conn.execute(text("INSERT INTO reports (id, status, extracted_fields) VALUES (:i, 'draft', '{}')"), {"i": rid})
             for path in (inside, outside):
                 conn.execute(text("INSERT INTO attachments (id, report_id, file_path, file_type, page_count) VALUES (:i, :r, :p, 'application/pdf', 1)"),
                              {"i": str(uuid.uuid4()), "r": rid, "p": path})

@@ -12,7 +12,7 @@ import { TIMEOUT } from './timeouts';
 // the browser), the "Photos" strip, the full-size viewer, removing, the finalized lock, the 10-photo cap, the
 // download name, the reminder, the browser that cannot run the face step (no model, too slow, too old), the real
 // face model on the SL-161 face photos, the bytes the editor uploads, and the switch that turns photos off.
-// Every test makes its own report (a timestamped technician name); the coverage fixture deletes it, and its
+// Every test makes its own report (a timestamped lab manager marker); the coverage fixture deletes it, and its
 // photos go with it.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -46,7 +46,7 @@ const REMOVE_CONFIRM = 'Remove this photo from the report?'; // S-60 (start)
 /** The face model the browser loads before any photo can be checked (frontend/public/face-detector/). */
 const FACE_MODEL = '**/face-detector/face_detection_yunet_2023mar.onnx';
 
-/** A report on a seeded instrument, read by the stub worker and left in review (not finalized). */
+/** A report on a copy of a seeded instrument whose lab manager is `marker`, read by the stub worker and left in review. */
 async function seedPhotoReport(request: APIRequestContext, marker: string, reportDate?: string) {
   return seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, reportDate });
 }

@@ -81,10 +81,12 @@ Rebuilt by the audit of 2026-11-14; head re-checked 2026-12-12 on `main` @ 5b6c4
 
 | No. | Revision id (proposed) | Task | Wave |
 |---|---|---|---|
-| 0031 | `0031_report_photos` | SL-163 (report photos) | report photos wave 1 (next migration) |
-| 0032 | `0032_users` | SL-38 | C |
-| 0033 | `0033_audit_events` (pending CCR-03) | SL-44 | C |
-| 0034 | `0034_sign_in_failures` (pending CCR-05) | SL-49 | C |
+| 0031 | `0031_report_photos` | SL-163 (report photos) | merged (report photos wave 1) |
+| 0032 | `0032_instrument_lab_manager` | SL-177 (lab manager) | lab manager wave 1 (next migration) |
+| 0033 | `0033_drop_report_technician_name` (destructive, owner's yes on the PR) | SL-181 (lab manager) | lab manager wave 4 |
+| 0034 | `0034_users` | SL-38 | C |
+| 0035 | `0035_audit_events` (pending CCR-03) | SL-44 | C |
+| 0036 | `0036_sign_in_failures` (pending CCR-05) | SL-49 | C |
 
 The task rows of SL-38, SL-44 and SL-49 below still name their old numbers (0018 to 0020); this ledger wins.
 
@@ -92,7 +94,7 @@ The task rows of SL-38, SL-44 and SL-49 below still name their old numbers (0018
 
 Not reserved: SL-19 (its job is done by 0014; see What is really left, item 5). 3.2 retention, 3.6 pagination/aggregates and 3.7 page_count need no migration. If one turns out to, it takes the next free number at that time, and every later row moves up by one.
 
-Old numbers in the previous ledger, and what happened to them: `0014_query_indexes` became `0015_indexes` (merged); `0015_job_worker_id` became `0017_job_worker_id`, then `0030_job_worker_id` (open; 0017 was taken by `0017_report_intake_settings`); `0016_search_model_usage` was replaced by `0014_search_model_calls` (merged, the number is not reused); `0017_relative_attachment_paths` became `0016_relative_attachment_paths` (merged). Reserved rows 0018 to 0020 (users, audit events, sign-in failures) became 0031 to 0033, because 0017 to 0029 were used by merged feature work.
+Old numbers in the previous ledger, and what happened to them: `0014_query_indexes` became `0015_indexes` (merged); `0015_job_worker_id` became `0017_job_worker_id`, then `0030_job_worker_id` (open; 0017 was taken by `0017_report_intake_settings`); `0016_search_model_usage` was replaced by `0014_search_model_calls` (merged, the number is not reused); `0017_relative_attachment_paths` became `0016_relative_attachment_paths` (merged). Reserved rows 0018 to 0020 (users, audit events, sign-in failures) became 0031 to 0033, because 0017 to 0029 were used by merged feature work. They then became 0032 to 0034 when report photos took 0031, and 0034 to 0036 when the lab manager feature took 0032 and 0033 (checked 2026-12-15 on `main` @ 34ebc4b: the versions folder ends at `0031_report_photos`, and no open PR adds 0032 or later).
 
 Migration rules still apply: each new migration chains from the current head, one head before each merge, reversible, and no migration PR is open while another is.
 
@@ -362,3 +364,17 @@ Unverified rows: SL-161 (Docker image build not run), SL-162 (the browser detect
 Wave 6 (2026-12-14): SL-171 and SL-174 merged (#524, #529). SL-171's real-browser face test records one known miss: the browser leaves a face in the `screen.jpg` test image (a face on a monitor), and the server's own face check finds and blurs it. The owner decided this is not a showstopper for demo-ready; SL-176 is the fix. Blocked rows: SL-175 and SL-176 wait on issue #530 (the build workspace cannot reach the openly licensed photo source). The owner deferred both on 2026-12-14; they are not on the path to demo-ready.
 
 Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-173.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0030`; the ledger reserves `0031` to `0033`), and the lead adds its ledger row then. It took `0031_report_photos`; the reserved rows moved up by one.
+
+## Lab manager on the instrument
+
+Issue #450. The owner settled all six questions on 2026-12-15 ("keep it simple as much as possible"): the lab manager is plain text on the instrument, set only in the instrument editor; every report shows its instrument's current value, read-only; the per-report values (`reports.technician_name`) are dropped; nothing is read off forms. Brief and acceptance criteria: [PRODUCT](features/lab-manager/PRODUCT.md); contracts: [API](features/lab-manager/API.md), [data model](features/lab-manager/DATA_MODEL.md); screens: [DESIGN](features/lab-manager/DESIGN.md). Wire names stay as they are (`technician_name` on reports, the `technician` filter and saved-filter key, the CSV column), so saved filters keep working.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-177 | `instruments.lab_manager` (migration 0032) and demo seeds that stop using `technician_name` | db-engineer | 1 | | AC-12, AC-14 | todo |
+| SL-179 | Lab manager on the instrument editor and page, read-only on review, name boxes removed from intake | frontend-dev | 1 | | AC-01, AC-02, AC-05, AC-06 | todo |
+| SL-178 | Lab manager read from the instrument on the server: API, filters, CSV, PDF, generated types, tests | backend-dev | 2 | SL-177 | AC-01, AC-03 to AC-11 | todo |
+| SL-180 | Browser tests; e2e markers no longer use the per-report name | e2e-tester | 3 | SL-178, SL-179 | AC-01 to AC-08 | todo |
+| SL-181 | Drop `reports.technician_name` (migration 0033), **destructive: merges only after the owner's yes on its PR** | db-engineer | 4 | SL-180 | AC-13 | todo |
+
+Order: SL-177 and SL-179 run in parallel (disjoint files; the frontend builds against API.md). SL-177 merges on its own (adds a nullable column; nothing reads it yet). SL-178 starts after SL-177 is merged. SL-178, SL-179 and SL-180 ship in **one PR** on SL-180's branch, because the e2e specs use the per-report name as their marker and neither half passes the e2e suite alone (as SL-172 shipped in SL-173's PR); SL-180.yml therefore also lists SL-178's and SL-179's files, and SL-180 runs only after both are committed, so no two running tasks share a file. The real-app look for SL-179 happens on that branch. SL-181 comes last, after that PR is merged, and its PR waits for the owner's yes. Two migrations instead of one so that the destructive drop is a small PR of its own and never holds up the feature; the migration rules (one per wave, one open migration PR) hold. Specs: `docs/tasks/SL-177.yml` to `SL-181.yml`.
