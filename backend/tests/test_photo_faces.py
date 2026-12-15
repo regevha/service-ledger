@@ -236,4 +236,7 @@ def test_model_file_is_the_one_the_browser_uses() -> None:
     # must change both sides and this hash together.
     digest = hashlib.sha256(pf.MODEL_PATH.read_bytes()).hexdigest()
     assert digest == "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+    # The browser's own copy, served from frontend/public/, must be the same file (test review suggestion 7).
+    browser_copy = Path(__file__).resolve().parents[2] / "frontend" / "public" / "face-detector" / pf.MODEL_PATH.name
+    assert hashlib.sha256(browser_copy.read_bytes()).hexdigest() == digest
     assert (pf.MODEL_DIR / "LICENSE").read_text().startswith("MIT License")
