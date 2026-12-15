@@ -1,0 +1,20 @@
+id: SL-195
+title: Yes/no fields show "Not stated" when nothing was read, and a cleared per-detector number saves as empty (UX review B5)
+owner: frontend-dev
+branch: SL-195-not-stated
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/FieldEditor.tsx
+- frontend/src/components/FieldEditor.test.tsx
+- frontend/tests/e2e/not-stated.spec.ts
+- docs/tasks/SL-195.yml
+read_first:
+- UX review must-fix 3 and finding B5
+- frontend/src/components/FieldEditor.tsx
+mode: direct
+ui: true
+acceptance: []
+# Issue #554. Owner decided 2026-12-15 (UX review must-fix 3): a blank "Not stated" choice on yes/no fields, shown while no
+# value was read (null), in review and on the read-only report; clearing a per-detector number saves null, not 0.

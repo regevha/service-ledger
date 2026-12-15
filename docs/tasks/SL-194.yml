@@ -1,0 +1,28 @@
+id: SL-194
+title: Ask before leaving the template, instrument, model, maker, place and field alias forms with unsaved changes (UX review D1)
+owner: frontend-dev
+branch: SL-194-leave-without-saving
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/navigationGuard.ts
+- frontend/src/navigationGuard.test.ts
+- frontend/src/components/template/TemplateFormScreen.tsx
+- frontend/src/components/TemplateManager.tsx
+- frontend/src/components/InstrumentForm.tsx
+- frontend/src/components/ModelsManager.tsx
+- frontend/src/components/MakersManager.tsx
+- frontend/src/components/PlacesManager.tsx
+- frontend/src/components/FieldAliasManager.tsx
+- frontend/tests/e2e/leave-without-saving.spec.ts
+- docs/tasks/SL-194.yml
+read_first:
+- UX review must-fix 2 and finding D1
+- frontend/src/navigationGuard.ts, and how App.tsx line ~105 uses the guard scope
+mode: direct
+ui: true
+acceptance: []
+# Issue #554. Owner decided 2026-12-15 (UX review must-fix 2): the same "leave without saving?" question New report has, on
+# Back, Cancel, a tab change and browser Back, plus a beforeunload prompt for a reload. A new guard scope for
+# forms (any move loses the edits), so App.tsx needs no change.
