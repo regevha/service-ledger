@@ -4,6 +4,7 @@ import { ACCEPTED_TYPES } from '../uploadFiles';
 import { runItem } from '../batchRun';
 import { STATE_LABEL, WORKING_STATES, runPool, stateForReportStatus, summarize, type BatchItem } from '../batchState';
 import { REPORT_TYPE_LABEL } from '../labels';
+import { BATCH_KEEP_TAB_OPEN } from '../connectionWording';
 
 // How many files are read at once. The reading itself is queued on the server's worker; a few in flight keeps
 // the list moving without piling a whole folder of jobs onto it.
@@ -122,6 +123,11 @@ export function BatchIntake({
         <div>
           <h1 className="batch-title">Several PDFs</h1>
           <p className="batch-sub">Each file is read on its own. You check and approve each one on its report screen.</p>
+          {running && (
+            <p className="batch-sub" data-testid="batch-keep-open">
+              {BATCH_KEEP_TAB_OPEN}
+            </p>
+          )}
         </div>
         <button type="button" className="btn" onClick={onBack}>
           Back to New report
