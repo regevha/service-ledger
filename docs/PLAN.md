@@ -360,6 +360,8 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-184 | Say what happens when the connection drops during intake (issue #476, option a) | frontend-dev | 6 | | issue #476 | todo |
 | SL-185 | Component tests for the frontend (jsdom and Testing Library) (issue #512) | devops | 6 | | issue #512 | todo |
 | SL-190 | Screenshots of every screen for the UX review (desktop, iPad mini, phone), a manual CI workflow | devops | 6 | | | in-review |
+| SL-191 | Component tests for the photo strip, viewer and editor, and focus after Drop photo (#521) | frontend-dev | 6 | SL-185 | issue #521 | todo |
+| SL-192 | Report photos docs follow-ups from the wave 4 reviews (#521) | chore | 6 | | issue #521 | todo |
 | SL-193 | Continue an unfinished report, and reading keeps going when you switch tabs (UX review B1, C1) | frontend-dev | 7 | | issue #554 | todo |
 | SL-194 | Ask before leaving the template and other edit forms with unsaved changes (UX review D1) | frontend-dev | 7 | | issue #554 | todo |
 | SL-195 | Yes/no fields show "Not stated" when nothing was read; a cleared number saves empty (UX review B5) | frontend-dev | 7 | | issue #554 | todo |
