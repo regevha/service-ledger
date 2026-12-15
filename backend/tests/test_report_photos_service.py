@@ -167,6 +167,22 @@ def test_a_photo_over_the_pixel_ceiling_is_refused(db_session, storage, report, 
     assert stored_files(storage) == []
 
 
+def test_photos_have_their_own_lower_pixel_ceiling(db_session, storage, report, monkeypatch):
+    """Code review finding 1: a PNG or WebP decodes at full size, so photos stop at 25 MP by default, well under
+    the 100 MP ceiling for report scans. The lower of the two applies."""
+    defaults = Settings()
+    assert defaults.report_photos_max_pixels == 25_000_000 < defaults.max_image_pixels_total
+    monkeypatch.setattr(get_settings(), "report_photos_max_pixels", 400 * 300 - 1)
+    with pytest.raises(PhotoUnreadableError, match=r"400 x 300 pixels.*over 119,999 pixels"):
+        add_photo(db_session, report, picture(size=(400, 300), fmt="PNG"))
+    assert stored_files(storage) == []
+
+
+def test_the_photo_pixel_ceiling_must_be_positive():
+    with pytest.raises(ValueError, match="REPORT_PHOTOS_MAX_PIXELS"):
+        Settings(report_photos_max_pixels=0)
+
+
 def test_a_broken_photo_cannot_be_read(db_session, storage, report):
     with pytest.raises(PhotoUnreadableError, match="could not be read"):
         add_photo(db_session, report, b"\xff\xd8\xff\xe0" + b"\x00" * 200)
@@ -181,6 +197,31 @@ def test_a_large_photo_is_shrunk_to_2000_px(db_session, storage, report):
     assert (photo.width, photo.height) == (2000, 1000)
     with Image.open(photo.file_path) as stored:
         assert stored.size == (2000, 1000)
+
+
+def test_a_large_rotated_photo_is_shrunk_then_turned(db_session, storage, report):
+    # Shrinking now comes before the EXIF turn: the result must still be upright and at most 2000 px.
+    exif = Image.Exif()
+    exif[0x0112] = 6  # rotate 90 degrees clockwise to view
+    photo = add_photo(db_session, report, picture(size=(3000, 1500), exif=exif.tobytes()))
+    assert (photo.width, photo.height) == (1000, 2000)
+    with Image.open(photo.file_path) as stored:
+        assert stored.size == (1000, 2000)
+        assert stored.getexif().get(0x0112) is None
+
+
+def test_a_large_palette_png_with_transparency_is_shrunk_on_white(db_session, storage, report):
+    image = Image.new("P", (3000, 1500), 0)
+    image.putpalette([0, 0, 0, 200, 30, 30] + [0] * 762)
+    image.paste(1, (0, 0, 3000, 750))  # top half red, bottom half the transparent colour
+    out = io.BytesIO()
+    image.save(out, format="PNG", transparency=0)
+    photo = add_photo(db_session, report, out.getvalue())
+    assert (photo.width, photo.height) == (2000, 1000)
+    with Image.open(photo.file_path) as stored:
+        top, bottom = stored.getpixel((1000, 200)), stored.getpixel((1000, 800))
+    assert top[0] > 150 and top[1] < 80  # red stays red
+    assert min(bottom) > 240  # transparent parts become white
 
 
 def test_a_small_photo_is_not_refused_as_a_report_scan_would_be(db_session, storage, report):
