@@ -1,5 +1,5 @@
 id: SL-199
-title: Email intake is first in the Admin menu
+title: Email intake is first in the Admin menu, and Admin opens on it
 owner: frontend-dev
 branch: SL-199-admin-email-first
 wave: 7
@@ -8,6 +8,9 @@ migration: false
 files_touched:
 - frontend/src/components/AdminScreen.tsx
 - frontend/src/components/AdminScreen.test.tsx
+- frontend/tests/e2e/csv-export.spec.ts
+- frontend/tests/e2e/csv-export-content.spec.ts
+- frontend/tests/e2e/lab-manager.spec.ts
 - docs/tasks/SL-199.yml
 read_first:
 - frontend/src/components/AdminScreen.tsx
@@ -15,4 +18,5 @@ mode: direct
 ui: true
 acceptance: []
 # Issue #566. Owner, 2026-12-15: 'In admin screen, "email intake" should be the first'.
-# Lead decision: the menu order changes; opening Admin still shows Data export (bookmarks and #/admin links keep working).
+# Owner, 2026-12-15 (answer to the lead's question): "Open on Email intake". #/admin now opens Email intake; Data export
+# moves to #/admin/export. The e2e specs that went to Admin for the CSV export now click Data export first.

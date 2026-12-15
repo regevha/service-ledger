@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// SL-199 (issue #566): Email intake is the first item in the Admin menu; opening Admin still shows Data export.
+// SL-199 (issue #566): Email intake is the first item in the Admin menu and where Admin opens.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 
@@ -33,9 +33,18 @@ describe('AdminScreen menu (SL-199)', () => {
     ]);
   });
 
-  it('opening Admin with no section still shows Data export', () => {
+  it('opening Admin with no section shows Email intake', () => {
     render(<AdminScreen section="" onSection={() => {}} instruments={[]} />);
+    expect(screen.getByRole('button', { name: 'Email intake' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByTestId('admin-export-link')).toBeNull();
+  });
+
+  it('Data export has its own address, and its menu item goes there', () => {
+    const onSection = vi.fn();
+    render(<AdminScreen section="export" onSection={onSection} instruments={[]} />);
     expect(screen.getByRole('button', { name: 'Data export' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByTestId('admin-export-link')).toBeTruthy();
+    screen.getByRole('button', { name: 'Data export' }).click();
+    expect(onSection).toHaveBeenCalledWith('export');
   });
 });

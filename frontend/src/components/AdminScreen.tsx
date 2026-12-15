@@ -11,7 +11,7 @@ import { FieldAliasManagerScreen } from './FieldAliasManager';
 import { TranslationReviewSettings } from './TranslationReviewSettings';
 
 type Section = 'export' | 'aliases' | 'appearance' | 'accuracy' | 'email' | 'translation-review';
-const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy', 'translation-review', 'email'];
+const SECTIONS: Section[] = ['export', 'aliases', 'appearance', 'accuracy', 'translation-review', 'email'];
 
 /**
  * Admin: housekeeping that is not part of the daily flow. Data export (the CSV that used to sit on the
@@ -32,15 +32,16 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
     const hours = alwaysOnWarningHours(await getWorkerStatus().catch(() => null));
     if (!isCancelled()) setAlwaysOnHours(hours);
   }, [], '');
-  const current: Section = section === 'email' || section.startsWith('email/') ? 'email' : SECTIONS.find((s) => s === section) ?? 'export';
+  // Admin opens on Email intake (owner, #566); Data export has its own address, #/admin/export.
+  const current: Section = section === '' || section === 'email' || section.startsWith('email/') ? 'email' : SECTIONS.find((s) => s === section) ?? 'email';
   return (
     <div className="admin-screen" data-testid="admin-screen">
       <nav className="admin-nav" aria-label="Admin sections">
-        {/* Email intake comes first (owner, #566); opening Admin still shows Data export. */}
+        {/* Email intake comes first and is where Admin opens (owner, #566). */}
         <button type="button" className={`admin-nav-item ${current === 'email' ? 'active' : ''}`} aria-current={current === 'email' ? 'page' : undefined} onClick={() => onSection('email')}>
           Email intake{heldCount ? <><span className="status-pill ei-count" aria-hidden="true">{heldCount}</span><span className="sr-only"> ({heldCount} files to check)</span></> : null}
         </button>
-        <button type="button" className={`admin-nav-item ${current === 'export' ? 'active' : ''}`} aria-current={current === 'export' ? 'page' : undefined} onClick={() => onSection('')}>
+        <button type="button" className={`admin-nav-item ${current === 'export' ? 'active' : ''}`} aria-current={current === 'export' ? 'page' : undefined} onClick={() => onSection('export')}>
           Data export
         </button>
         <button type="button" className={`admin-nav-item ${current === 'accuracy' ? 'active' : ''}`} aria-current={current === 'accuracy' ? 'page' : undefined} onClick={() => onSection('accuracy')}>
@@ -65,7 +66,7 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
         {current === 'email' ? (
           <EmailIntakeScreen section={section} onHeldCount={setHeldCount} />
         ) : current === 'aliases' ? (
-          <FieldAliasManagerScreen onBack={() => onSection('')} />
+          <FieldAliasManagerScreen onBack={() => onSection('export')} />
         ) : current === 'appearance' ? (
           <Appearance />
         ) : current === 'translation-review' ? (
