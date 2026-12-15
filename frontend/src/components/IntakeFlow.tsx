@@ -3,13 +3,13 @@ import { getIntakeState } from '../api/emailIntake';
 import { ApiError, getReport, getReportTemplate, getTranslation, PollAborted } from '../api';
 import { SourceLine } from './email/SourceLine';
 import { intakeResumeStep, manualClassification } from './intake/intakeResume';
-import { useEffect, useReducer, useState } from 'react';
+import { useContext, useEffect, useReducer, useRef, useState } from 'react';
 import { PromptReview } from './PromptReview';
 import { attachmentFileUrl, reportPdfUrl, type Instrument, type ReportTemplate } from '../api';
 import { REPORT_TYPE_LABEL } from '../labels';
 import type { TemplateRequest } from '../templateRequest';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
-import { useConfirmLeave, useNavigationGuard } from '../navigationGuard';
+import { NavigationGuardContext, useConfirmLeave } from '../navigationGuard';
 import { reviewSnapshot } from '../reviewSnapshot';
 import { sameDowntime, downtimeOf } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
@@ -46,6 +46,8 @@ import { STEP_FAILED, phaseReducer, templateApplies, type Phase } from './intake
 
 export function IntakeFlow({
   resumeReportId,
+  active = true,
+  onReset,
   instruments,
   instrumentsError,
   fieldConfidenceThreshold,
@@ -61,6 +63,13 @@ export function IntakeFlow({
   templateCreated,
 }: {
   resumeReportId?: string;
+  /**
+   * False while another tab is shown. The flow stays mounted (hidden) so its reading goes on; while hidden it
+   * does not speak for the screen on show (the leave guard) and does not move the app to another screen.
+   */
+  active?: boolean;
+  /** Forget this flow without moving the app (a read report left behind, a continued report that is already read). */
+  onReset?: () => void;
   instruments: Instrument[];
   instrumentsError: string | null;
   fieldConfidenceThreshold: number;
@@ -96,6 +105,10 @@ export function IntakeFlow({
     pollJob,
   } = useIntakeJobs(resumeReportId);
   const [resumeWaiting, setResumeWaiting] = useState(false);
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  });
   const promptReview = usePromptReview();
 
   const [files, setFiles] = useState<File[]>([]);
@@ -135,6 +148,8 @@ export function IntakeFlow({
   }
 
   function resetToIntake() {
+    // The report the last attempt made is finished or already removed: a later Cancel must not touch it.
+    draftIdRef.current = null;
     dispatchPhase({ type: 'reset' });
     submittedJobs.current.clear();
     setFiles([]);
@@ -187,7 +202,12 @@ export function IntakeFlow({
         if (!alive()) return;
         setReport(current);
         const step = intakeResumeStep(state);
-        if (step === 'already-read') { onOpenReport?.(current.id); return; }
+        if (step === 'already-read') {
+          // Only the flow on show opens the report; a hidden one never pulls the person away from their screen.
+          if (activeRef.current) onOpenReport?.(current.id);
+          onReset?.();
+          return;
+        }
         if (step === 'waiting') { setResumeWaiting(true); return; }
         if (!state.attachment_id) throw new Error('This report has no scan to continue. Open New report to upload a scan.');
         const attId = state.attachment_id;
@@ -265,7 +285,26 @@ export function IntakeFlow({
   }, [templateCreated?.nonce]);
 
   // The app asks before a tab, the Back button or "Back to Classify" would throw unsaved edits away.
-  useNavigationGuard('new', dirty, () => handleSaveFields(false));
+  // Only the flow on show speaks for the screen: a hidden one would replace the guard of the screen on show.
+  const { setGuard } = useContext(NavigationGuardContext);
+  useEffect(() => {
+    if (!active) return;
+    setGuard({ scope: 'new', dirty, save: () => handleSaveFields(false) });
+    return () => setGuard(null);
+  });
+
+  // Leaving a report that is read (review, done) lets the flow go, as before: the report waits on Home and
+  // Reports, and New report shows a clean upload screen. A flow still reading, or waiting for a choice or
+  // for a template being made for it, is kept. A report whose reading ends while hidden is kept too, so it
+  // is there when the person comes back.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    const left = wasActive.current && !active;
+    wasActive.current = active;
+    if (!left || (phase.name !== 'review' && phase.name !== 'done') || waitingRef.current) return;
+    if (resumeReportId) onReset?.();
+    else resetToIntake();
+  });
 
   // Which unit the report is on and how it was found, shown under the Review heading during intake.
   const matchedBySerial = classification?.serial_match === 'matched';
@@ -440,7 +479,8 @@ export function IntakeFlow({
             </details>
           )}
           <div className="cta-row">
-            <button className="btn" onClick={resumeReportId ? () => onCancel?.() : resetToIntake}>
+            {/* A continued report is kept; a new upload's draft is removed, as Cancel does. */}
+            <button className="btn" data-testid="intake-start-over" onClick={resumeReportId ? () => onCancel?.() : () => void handleCancel()}>
               Start over
             </button>
             {phase.action && (
