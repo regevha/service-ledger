@@ -9,6 +9,8 @@ files_touched:
 - frontend/src/components/FieldEditor.tsx
 - frontend/src/components/FieldEditor.test.tsx
 - frontend/tests/e2e/not-stated.spec.ts
+- backend/app/services/pdf_report.py
+- backend/tests/test_pdf_report.py
 - docs/tasks/SL-195.yml
 read_first:
 - UX review must-fix 3 and finding B5
@@ -18,3 +20,5 @@ ui: true
 acceptance: []
 # Issue #554. Owner decided 2026-12-15 (UX review must-fix 3): a blank "Not stated" choice on yes/no fields, shown while no
 # value was read (null), in review and on the read-only report; clearing a per-detector number saves null, not 0.
+# Added during the build: the report PDF skips a cleared (null) per-detector or per-laser entry instead of
+# printing "None".
