@@ -355,6 +355,7 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-176 | Browser face passes match the server (full-size 640 px tiles), measured before and after | frontend-dev | 6 | SL-175 | AC-11, AC-11b, AC-16 | blocked |
 | SL-182 | Instrument page report history shows the whole photo count pill (issue #535) | frontend-dev | 6 | | AC-10 | todo |
 | SL-183 | Reopen prompt keeps space between its buttons and opens in view (issue #538) | frontend-dev | 6 | | AC-02a | todo |
+| SL-184 | Say what happens when the connection drops during intake (issue #476, option a) | frontend-dev | 6 | | issue #476 | todo |
 | SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | done |
 | SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | unverified |
 
