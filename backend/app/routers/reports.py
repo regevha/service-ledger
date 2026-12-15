@@ -20,7 +20,7 @@ from app.services import downtime, report_filters, report_search
 from app.services.duplicates import find_saved_duplicates
 from app.services.pdf_report import render_report_pdf
 from app.services.report_deletion import count_in_flight_jobs, remove_report_files
-from app.services.report_views import list_item
+from app.services.report_views import lab_manager, list_item
 
 router = APIRouter(tags=["reports"])
 
@@ -70,8 +70,8 @@ def _filtered_reports_query(
     pulled out so export_reports' own docstring promise ("exporting always
     matches what's on screen") is enforced by construction instead of by
     remembering to edit both call sites identically. `technician` is a
-    case-insensitive partial match (ILIKE), not equality like the other
-    filters — see search_reports' docstring for why."""
+    case-insensitive partial match (ILIKE) on the instrument's lab manager,
+    not equality like the other filters — see search_reports' docstring."""
     return report_filters.apply_report_filters(
         db.query(models.Report),
         instrument_id=instrument_id,
@@ -97,7 +97,7 @@ def create_report(payload: schemas.ReportCreate, db: Session = Depends(get_db)):
     db.add(report)
     db.commit()
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 MAX_PAGE_SIZE = 500
@@ -128,8 +128,9 @@ def _list_items(db: Session, reports: list[models.Report]) -> list[schemas.Repor
 
 
 def _report_out(db: Session, report: models.Report) -> schemas.ReportOut:
-    """ReportOut for one report, with its photo count (AC-10)."""
+    """ReportOut for one report, with its photo count (AC-10) and its instrument's lab manager."""
     out = schemas.ReportOut.model_validate(report)
+    out.technician_name = lab_manager(report)
     out.photo_count = photo_counts(db, [report.id]).get(report.id, 0)
     return out
 
@@ -170,9 +171,10 @@ def search_reports(
 
     `technician` is a case-insensitive partial match (ILIKE), not equality
     like the other filters — unlike instrument/report type/status, which
-    come from a fixed dropdown, `technician_name` is free text a technician
-    typed on intake (§4), so "smith" should find "Jane Smith" without the
-    caller needing the exact stored casing/spelling.
+    come from a fixed dropdown, the lab manager is free text typed on the
+    instrument (`instruments.lab_manager`), so "smith" should find "Jane
+    Smith" without the caller needing the exact stored casing/spelling. A
+    report with no instrument never matches.
 
     `q` is free-text search (services/report_search.py): word-based, all words
     required, "quoted phrases" and -excluded words understood. It covers
@@ -302,7 +304,7 @@ def export_reports(
             report.instrument.model if report.instrument else "",
             report.instrument.serial_number if report.instrument else "",
             report.applied_template.report_type.value if report.applied_template else "",
-            report.technician_name or "",
+            lab_manager(report) or "",
             report.report_date.isoformat() if report.report_date else "",
             report.finalized_at.isoformat() if report.finalized_at else "",
             report.fault_noticed_date.isoformat() if report.fault_noticed_date else "",

@@ -29,7 +29,6 @@ export function BatchIntake({
   onBack: () => void;
 }) {
   const [items, setItems] = useState<BatchItem[]>([]);
-  const [technician, setTechnician] = useState('');
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -76,7 +75,7 @@ export function BatchIntake({
         patch(item.id, { state: 'failed', message: 'Stopped before it started.' });
         return;
       }
-      await runItem(item.file, technician.trim() || null, (change) => patch(item.id, change), controller.signal);
+      await runItem(item.file, (change) => patch(item.id, change), controller.signal);
     });
     abort.current = null;
     setRunning(false);
@@ -166,10 +165,6 @@ export function BatchIntake({
               <span>{counts.approved} approved</span>
               {counts.stopped > 0 && <span className="batch-flag">{counts.stopped} need you</span>}
             </div>
-            <label className="batch-tech">
-              <span>Technician</span>
-              <input value={technician} onChange={(e) => setTechnician(e.target.value)} disabled={running} aria-label="Technician name" placeholder="Optional" />
-            </label>
             <div className="batch-actions">
               {idle && (
                 <button type="button" className="btn primary" data-testid="batch-start" onClick={() => void start()}>

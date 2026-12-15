@@ -44,9 +44,9 @@ class AttachmentOut(BaseModel):
 
 
 class ReportCreate(BaseModel):
-    """§9: POST /reports starts a bare draft — no instrument or template yet."""
+    """§9: POST /reports starts a bare draft — no instrument or template yet. The lab manager is not
+    taken here: it lives on the instrument (a `technician_name` key sent anyway is ignored)."""
 
-    technician_name: str | None = None
     report_date: date | None = None
 
 
@@ -91,7 +91,9 @@ class ReportOut(BaseModel):
     applied_template: ReportTemplateOut | None = None
     status: ReportStatus
     extracted_fields: dict
-    technician_name: str | None
+    # The current lab manager of the report's instrument (instruments.lab_manager); None with no instrument or
+    # none set. Set by the routers (app/routers/reports.py), never read from a report column.
+    technician_name: str | None = None
     # Who issued the form and a second report type, when classification read
     # them off the document (see ClassificationResult).
     issuer: str | None = None
@@ -145,6 +147,7 @@ class ReportListItemOut(BaseModel):
     instrument_model: str | None
     instrument_serial_number: str | None
     report_type: ReportType | None
+    # The current lab manager of the report's instrument, as on ReportOut (set by report_views.list_item).
     technician_name: str | None
     report_date: date | None
     fault_noticed_date: date | None = None
@@ -175,10 +178,10 @@ class DuplicateReportOut(ReportListItemOut):
 
 
 class ReportFieldsUpdate(BaseModel):
-    """§9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP."""
+    """§9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP. The lab manager is not
+    edited here: it lives on the instrument (a `technician_name` key sent anyway is ignored)."""
 
     extracted_fields: dict | None = None
-    technician_name: str | None = None
     service_actions: str | None = None
     parts_replaced: str | None = None
     next_service_due: date | None = None

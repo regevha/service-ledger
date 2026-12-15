@@ -34,6 +34,8 @@ export interface Instrument {
   manufacturer: string | null;
   /** The local seller / service company when it is not the maker (e.g. "Omega Distribution"). */
   distributor: string | null;
+  /** The instrument's lab manager; every report of the instrument shows it (as `technician_name`). */
+  lab_manager: string | null;
   /** The university or company the unit belongs to (e.g. "Alpha University"). */
   institution: string | null;
   serial_number: string;
@@ -61,6 +63,8 @@ export interface InstrumentCreatePayload {
   manufacturer: string;
   /** Optional: the local seller / service company, if it is not the maker. */
   distributor?: string | null;
+  /** Optional: the lab manager; blank or spaces only is stored as null. */
+  lab_manager?: string | null;
   /** Optional: the university or company the unit belongs to. */
   institution?: string | null;
   serial_number: string;
@@ -82,6 +86,8 @@ export interface InstrumentUpdatePayload {
   model?: string;
   manufacturer?: string | null;
   distributor?: string | null;
+  /** Sent: set (trimmed; blank or null clears it). Not sent: unchanged. */
+  lab_manager?: string | null;
   institution?: string | null;
   serial_number?: string;
   location?: string | null;
@@ -159,6 +165,7 @@ export interface Report {
   applied_template?: ReportTemplate | null;
   status: ReportStatus;
   extracted_fields: Record<string, unknown>;
+  /** The lab manager of the report's instrument (read-only); null with no instrument or none set. */
   technician_name: string | null;
   /** Who issued the form (often a distributor), when classification read one. */
   issuer?: string | null;

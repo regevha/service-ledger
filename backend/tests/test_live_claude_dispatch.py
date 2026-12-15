@@ -62,7 +62,7 @@ def test_use_live_claude_true_routes_classify_and_extract_through_the_live_path(
     )
     monkeypatch.setattr(classification, "_get_client", lambda: fake_classify_client)
 
-    report = client.post("/reports", json={"technician_name": "Live Dispatch Test"}).json()
+    report = client.post("/reports", json={}).json()
     upload = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("live_repair_scan.pdf", b"%PDF-1.4 fake live scan", "application/pdf")},
