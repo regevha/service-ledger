@@ -19,7 +19,7 @@ from app.services.translation import hebrew_share, identifier_check, identifiers
 
 
 def _upload(client, filename: str, body: bytes = b"%PDF-1.4 fake scan") -> dict:
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     upload = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": (filename, body, "application/pdf")},

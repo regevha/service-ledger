@@ -21,7 +21,7 @@ def _pdf(width_pt: float, height_pt: float) -> bytes:
 
 
 def _upload(client, data: bytes) -> str:
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     r = client.post(f"/reports/{report['id']}/attachments", files={"file": ("a.pdf", data, "application/pdf")})
     assert r.status_code == 201
     return r.json()["id"]
