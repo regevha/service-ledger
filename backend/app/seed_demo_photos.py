@@ -11,7 +11,7 @@ metadata removal, the face check, re-encoding and a thumbnail, files under `<sto
 The pictures are drawn so the face check finds nothing (`server_blurred` stays false; the tests check it).
 
 Run it by hand against your own dev database, after the report seed (it adds photos only to reports that seed
-made, matched by their technician_name):
+made, found the way that seed finds them again: `seed_demo_reports.find_demo_report`):
 
     python -m app.seed_instruments
     python -m app.seed_templates
@@ -35,7 +35,7 @@ from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import models
+from app import models, seed_demo_reports
 from app.config import get_settings
 from app.db import SessionLocal
 from app.services.report_photos import (
@@ -160,7 +160,7 @@ def png_bytes(image: Image.Image) -> bytes:
 
 @dataclass(frozen=True)
 class DemoPhoto:
-    report_technician_name: str  # the demo report it goes on, as seed_demo_reports names it
+    report_label: str  # the demo report it goes on, by its label in seed_demo_reports.DEMO_REPORTS
     caption: str  # also the key that makes the seed idempotent
     draw: Callable[[], Image.Image]
 
@@ -177,6 +177,12 @@ DEMO_PHOTOS: list[DemoPhoto] = [
 ]
 
 
+def demo_report(db: Session, label: str) -> models.Report | None:
+    """The report seed_demo_reports made for the demo report with this label, if it ran."""
+    spec = next(spec for spec in seed_demo_reports.DEMO_REPORTS if spec["label"] == label)
+    return seed_demo_reports.find_demo_report(db, spec)
+
+
 @dataclass
 class SeedResult:
     added: list[models.ReportPhoto]
@@ -188,11 +194,9 @@ def seed(db: Session) -> SeedResult:
     """Add each photo of DEMO_PHOTOS that its report does not have yet (matched by caption)."""
     result = SeedResult(added=[], already_there=0, skipped=[])
     for spec in DEMO_PHOTOS:
-        report = db.scalars(
-            select(models.Report).where(models.Report.technician_name == spec.report_technician_name)
-        ).first()
+        report = demo_report(db, spec.report_label)
         if report is None:
-            result.skipped.append(f"{spec.caption}: no report {spec.report_technician_name!r} (run seed_demo_reports)")
+            result.skipped.append(f"{spec.caption}: no report {spec.report_label!r} (run seed_demo_reports)")
             continue
         exists = db.scalar(
             select(models.ReportPhoto.id).where(

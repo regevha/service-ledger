@@ -16,14 +16,17 @@ visit so the chart has a visible trend to point at. Synthetic, not from a real
 document; safe to invent because this is presentation data, not something
 anyone will read as a real service record.
 
-Idempotent the same way the other seed_* scripts are: keyed on
-`technician_name`, so re-running this after it already ran is a no-op rather
-than a pile of duplicate reports.
+Idempotent: a trend report is found by its instrument, its report date and
+the placeholder file name its attachment gets (values this seed already
+writes), so re-running this after it already ran is a no-op rather than a pile
+of duplicate reports. It writes no technician name. The instrument gets an
+invented lab manager where none is set (`seed_demo_reports.give_demo_lab_managers`).
 """
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -38,11 +41,14 @@ from app.models import (
     Report,
     ReportStatus,
 )
+from app.seed_demo_reports import give_demo_lab_managers
 from app.services.templates import resolve_template
 
 settings = get_settings()
 
 INSTRUMENT_MODEL = "FACSAria III"
+# The attachment file name every trend report gets; with the instrument and the date it finds the report again.
+PLACEHOLDER_NAME = "trend_seed_placeholder.pdf"
 
 # (report_date, labor_hours)
 TREND_POINTS: list[tuple[date, float]] = [
@@ -56,8 +62,8 @@ TREND_POINTS: list[tuple[date, float]] = [
 
 def _make_placeholder_pdf(lines: list[str]) -> bytes:
     """Same minimal single-page PDF builder as `seed_demo_reports.py` —
-    duplicated rather than imported so this script has no dependency on that
-    one and can be run/deleted independently."""
+    duplicated rather than imported (this script imports only the lab manager
+    helper from that one)."""
     text_ops = ["BT", "/F1 12 Tf", "50 740 Td", "14 TL"]
     for i, line in enumerate(lines):
         ascii_line = line.encode("latin-1", errors="replace").decode("latin-1")
@@ -91,6 +97,20 @@ def _make_placeholder_pdf(lines: list[str]) -> bytes:
     return bytes(out)
 
 
+def find_trend_report(db: Session, instrument: Instrument, report_date: date) -> Report | None:
+    """The trend report this seed made on `instrument` for `report_date`, if any."""
+    return db.scalars(
+        select(Report)
+        .join(Attachment, Attachment.report_id == Report.id)
+        .where(
+            Report.instrument_id == instrument.id,
+            Report.report_date == report_date,
+            Attachment.original_filename == PLACEHOLDER_NAME,
+        )
+        .order_by(Report.created_at, Report.id)
+    ).first()
+
+
 def seed(db: Session) -> list[Report]:
     instrument = db.query(Instrument).filter(Instrument.model == INSTRUMENT_MODEL).one_or_none()
     if instrument is None:
@@ -104,8 +124,7 @@ def seed(db: Session) -> list[Report]:
 
     created = []
     for report_date, hours in TREND_POINTS:
-        technician_name = f"Demo - FACSAria III PM ({report_date.isoformat()})"
-        existing = db.query(Report).filter(Report.technician_name == technician_name).one_or_none()
+        existing = find_trend_report(db, instrument, report_date)
         if existing:
             created.append(existing)
             continue
@@ -119,7 +138,6 @@ def seed(db: Session) -> list[Report]:
             template_id=template.id,
             status=ReportStatus.finalized,
             extracted_fields=extracted_fields,
-            technician_name=technician_name,
             report_date=report_date,
             finalized_at=now,
         )
@@ -138,7 +156,7 @@ def seed(db: Session) -> list[Report]:
         )
         attachment_dir = settings.attachment_storage_path / str(report.id)
         attachment_dir.mkdir(parents=True, exist_ok=True)
-        pdf_path = attachment_dir / "trend_seed_placeholder.pdf"
+        pdf_path = attachment_dir / PLACEHOLDER_NAME
         pdf_path.write_bytes(pdf_bytes)
 
         attachment = Attachment(
@@ -176,6 +194,7 @@ def seed(db: Session) -> list[Report]:
         )
         created.append(report)
 
+    give_demo_lab_managers([instrument])
     db.commit()
     for row in created:
         db.refresh(row)
@@ -187,4 +206,4 @@ if __name__ == "__main__":
         rows = seed(session)
         print(f"Seeded/updated {len(rows)} PM reports for {INSTRUMENT_MODEL}:")
         for row in rows:
-            print(f"  - {row.technician_name}")
+            print(f"  - {row.report_date}")
