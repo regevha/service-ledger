@@ -8,10 +8,12 @@ Contract for issue #450 ([brief](PRODUCT.md), [API](API.md)). Two migrations, be
 |---|---|---|---|
 | `lab_manager` | `String` (VARCHAR, no length, like `distributor`) | yes | Free text, the instrument's current lab manager. NULL means none. The API stores it trimmed, blank as NULL. No index (the only query is `ILIKE '%text%'` over a small table). No foreign key, no lab managers table, no history. |
 
-Model: `Instrument.lab_manager: Mapped[str | None] = mapped_column(String, nullable=True)` in `backend/app/models/instruments.py`, beside `distributor`.
+Model: `Instrument.lab_manager: Mapped[str | None] = mapped_column(String, nullable=True, comment=LAB_MANAGER_COMMENT, info={"sensitive": True})` in `backend/app/models/instruments.py`, beside `distributor`.
+
+Sensitive tag (owner, 2026-12-15): the column holds a person's name, so it is tagged as possibly sensitive in two places: the database column comment `Possibly sensitive: a person's name (issue #450)` and the SQLAlchemy `info={"sensitive": True}` flag. Nothing reads the tag yet; it marks the column for later access or export rules.
 
 Migration `0032_instrument_lab_manager`, `down_revision = "0031_report_photos"`:
-- upgrade: `op.add_column("instruments", sa.Column("lab_manager", sa.String(), nullable=True))`. No data is copied (owner: no lab manager was ever entered on a report).
+- upgrade: `op.add_column("instruments", sa.Column("lab_manager", sa.String(), nullable=True, comment="Possibly sensitive: a person's name (issue #450)"))`. No data is copied (owner: no lab manager was ever entered on a report).
 - downgrade: `op.drop_column("instruments", "lab_manager")`. Values entered since are lost; say so in the docstring.
 
 ## `reports.technician_name` (dropped, SL-181) — DESTRUCTIVE
