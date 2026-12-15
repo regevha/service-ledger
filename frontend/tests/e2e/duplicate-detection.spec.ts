@@ -1,6 +1,6 @@
 import { test, expect } from './coverage';
 import { TIMEOUT } from './timeouts';
-import { API_BASE, waitForExtraction } from './helpers/api';
+import { API_BASE, listReportIds, markerInstrument, waitForExtraction } from './helpers/api';
 
 // A document that is already on file is flagged (backend/app/services/duplicates.py),
 // and the exact same file as a report that was already read is refused and
@@ -17,7 +17,6 @@ async function uploadAndClassify(page: import('@playwright/test').Page, name: st
   // Same address as the last call is only a hash change; reload so each upload starts from a fresh screen.
   await page.reload();
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Duplicate');
   await page.locator('input[type="file"]').setInputFiles({
     name,
     mimeType: 'application/pdf',
@@ -33,8 +32,14 @@ test('the same file as a report that was never read is flagged, not refused', as
   const marker = Date.now();
   const bytes = `%PDF-1.4 duplicate bytes ${marker}`;
 
-  // A first report that only has the file attached (never classified or read).
-  const first = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: 'E2E Duplicate' } })).json();
+  // A first report that only has the file attached (confirmed to a unit, never read). The unit is a throwaway
+  // one whose lab manager is the name the notice names.
+  const first = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
+  const unit = await markerInstrument(request, { model: 'LSRFortessa', labManager: 'E2E Duplicate' });
+  const repairTemplates = await (
+    await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model: 'LSRFortessa' } })
+  ).json();
+  await request.patch(`${API_BASE}/reports/${first.id}/template`, { data: { instrument_id: unit, template_id: repairTemplates[0].id } });
   await request.post(`${API_BASE}/reports/${first.id}/attachments`, {
     multipart: { file: { name: `first_${marker}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(bytes) } },
   });
@@ -47,12 +52,11 @@ test('the same file as a report that was never read is flagged, not refused', as
 test('the same file as a report that was already read is refused and opens the existing report', async ({ page, request }) => {
   const marker = Date.now();
   const bytes = `%PDF-1.4 read bytes ${marker}`;
-  const technician = `E2E-Redirect-${marker}`;
 
   // A first report taken through classify-confirm and extract, so it counts as read.
-  const first = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: technician } })).json();
+  const first = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
   const instruments = await (await request.get(`${API_BASE}/instruments`)).json();
-  const instrument = instruments.find((i: { model: string }) => i.model === 'LSRFortessa');
+  const instrument = instruments.find((i: { model: string; lab_manager: string | null }) => i.model === 'LSRFortessa' && !i.lab_manager);
   const templates = await (
     await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model: 'LSRFortessa' } })
   ).json();
@@ -69,9 +73,9 @@ test('the same file as a report that was already read is refused and opens the e
   expect((await (await request.get(`${API_BASE}/reports/${first.id}`)).json()).status).toBe('extracted');
 
   // Loading the same bytes again through the UI is turned away…
+  const before = new Set(await listReportIds(request));
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Second Try');
   await page.locator('input[type="file"]').setInputFiles({
     name: `again_${marker}.pdf`,
     mimeType: 'application/pdf',
@@ -81,8 +85,7 @@ test('the same file as a report that was already read is refused and opens the e
   await expect(page.locator('#already-on-file-notice')).toBeVisible({ timeout: TIMEOUT.flow });
 
   // …and leaves no empty draft behind from the refused attempt.
-  const mine = await (await request.get(`${API_BASE}/reports`, { params: { technician: 'E2E Second Try' } })).json();
-  expect(mine.filter((r: { status: string }) => r.status === 'draft')).toHaveLength(0);
+  await expect.poll(async () => (await listReportIds(request)).filter((id) => !before.has(id)), { timeout: TIMEOUT.ui }).toEqual([]);
 
   // The button opens the report that already holds the file.
   await page.click('button:has-text("Open existing report")');

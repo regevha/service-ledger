@@ -148,7 +148,7 @@ def test_no_work_order_read_is_none(tmp_path, monkeypatch, answered):
 
 
 def _new_report(client) -> str:
-    return client.post("/reports", json={"technician_name": "R. Tester"}).json()["id"]
+    return client.post("/reports", json={}).json()["id"]
 
 
 def _upload(client, report_id: str, name: str, data: bytes = PDF):

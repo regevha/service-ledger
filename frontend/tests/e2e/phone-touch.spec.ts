@@ -31,7 +31,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
 
   test('buttons, selects and text boxes are at least 44px high on every tab', async ({ page, request }) => {
     // A report in the list, so the sort buttons above the cards are measured too.
-    await request.post(`${API_BASE}/reports`, { data: { technician_name: `E2E-Touch-${Date.now()}` } });
+    await request.post(`${API_BASE}/reports`, { data: {} });
     await page.goto('/#/new');
     for (const tab of TABS) {
       if (BEHIND_MORE.includes(tab)) {

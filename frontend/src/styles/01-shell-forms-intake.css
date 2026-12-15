@@ -658,19 +658,6 @@ textarea {
   margin: var(--space-1) 0 var(--space-5, 20px);
   color: var(--text-muted);
 }
-.intake-name {
-  display: grid;
-  gap: 6px;
-  max-width: 460px;
-  margin-top: var(--space-5, 20px);
-}
-.intake-name label {
-  font-weight: 600;
-}
-.intake-name-optional {
-  font-weight: 400;
-  color: var(--text-muted);
-}
 
 /* Reading: what has happened and what comes next. */
 .working-steps {

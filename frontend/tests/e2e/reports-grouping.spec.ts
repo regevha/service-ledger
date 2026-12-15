@@ -42,18 +42,19 @@ test('Group: Model puts the reports of every unit of one model in one card, and 
   const stamp = Date.now();
   const model = `E2E-GM-${stamp}`;
   const units: { id: string; serial: string }[] = [];
+  // Each unit's lab manager is a marker its report shows.
+  const tags = [`E2E-GM1-${stamp}`, `E2E-GM2-${stamp}`];
   for (const n of [1, 2]) {
     const made = await request.post(`${API_BASE}/instruments`, {
-      data: { name: `E2E GM ${n}`, model, manufacturer: 'E2E Maker', serial_number: `SN-GM-${stamp}-${n}` },
+      data: { name: `E2E GM ${n}`, model, manufacturer: 'E2E Maker', serial_number: `SN-GM-${stamp}-${n}`, lab_manager: tags[n - 1] },
     });
     expect(made.ok()).toBeTruthy();
     const body = await made.json();
     units.push({ id: body.id, serial: body.serial_number });
   }
   const templates = await (await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model } })).json();
-  const tags = [`E2E-GM1-${stamp}`, `E2E-GM2-${stamp}`];
-  for (const [i, unit] of units.entries()) {
-    await seedReport(request, { instrumentId: unit.id, templateId: templates[0].id, model, reportType: 'repair', technician: tags[i], finalize: true });
+  for (const unit of units) {
+    await seedReport(request, { instrumentId: unit.id, templateId: templates[0].id, model, reportType: 'repair', finalize: true });
   }
 
   await page.setViewportSize({ width: 1300, height: 900 });
@@ -92,14 +93,14 @@ test('Group: Model puts the reports of every unit of one model in one card, and 
 test('Group: Model for a single unit says "1 instrument", and the card fits a phone screen', async ({ page, request }) => {
   const stamp = Date.now();
   const model = `E2E-GM1-${stamp}`;
+  const tag = `E2E-GM1T-${stamp}`;
   const made = await request.post(`${API_BASE}/instruments`, {
-    data: { name: 'E2E GM solo', model, manufacturer: 'E2E Maker', serial_number: `SN-GM1-${stamp}` },
+    data: { name: 'E2E GM solo', model, manufacturer: 'E2E Maker', serial_number: `SN-GM1-${stamp}`, lab_manager: tag },
   });
   expect(made.ok()).toBeTruthy();
   const unit = await made.json();
   const templates = await (await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model } })).json();
-  const tag = `E2E-GM1T-${stamp}`;
-  await seedReport(request, { instrumentId: unit.id, templateId: templates[0].id, model, reportType: 'repair', technician: tag, finalize: true });
+  await seedReport(request, { instrumentId: unit.id, templateId: templates[0].id, model, reportType: 'repair', finalize: true });
 
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/#/reports');
@@ -119,35 +120,37 @@ for (const grouping of ['model', 'instrument'] as const) {
   test(`Group: ${grouping} can be sorted, and the sort orders the rows inside each card`, async ({ page, request }) => {
     const stamp = Date.now();
     const model = `E2E-GS-${stamp}`;
-    // One unit, so that both groupings give a single card holding all three reports.
+    // One unit, so that both groupings give a single card holding all three reports. Its reports all show its
+    // lab manager, so they are told apart (and sorted) by their report dates.
+    const marker = `E2E-GS-${stamp}`;
     const made = await request.post(`${API_BASE}/instruments`, {
-      data: { name: 'E2E GS', model, manufacturer: 'E2E Maker', serial_number: `SN-GS-${stamp}` },
+      data: { name: 'E2E GS', model, manufacturer: 'E2E Maker', serial_number: `SN-GS-${stamp}`, lab_manager: marker },
     });
     expect(made.ok()).toBeTruthy();
     const unit = await made.json();
     const templates = await (await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model } })).json();
-    const names = [`E2E-GS-B-${stamp}`, `E2E-GS-C-${stamp}`, `E2E-GS-A-${stamp}`];
-    for (const technician of names) {
-      await seedReport(request, { instrumentId: unit.id, templateId: templates[0].id, model, reportType: 'repair', technician, finalize: true });
+    const dates = ['2026-02-03', '2026-03-04', '2026-01-02'];
+    for (const reportDate of dates) {
+      await seedReport(request, { instrumentId: unit.id, templateId: templates[0].id, model, reportType: 'repair', reportDate, finalize: true });
     }
 
     await page.setViewportSize({ width: 1300, height: 900 });
     await page.goto('/#/reports');
     await page.getByTestId('group-select').selectOption(grouping);
-    const card = page.getByTestId('report-group').filter({ has: page.getByTestId('report-row').filter({ hasText: names[0] }) });
+    const card = page.getByTestId('report-group').filter({ has: page.getByTestId('report-row').filter({ hasText: marker }) });
     await expect(card).toHaveCount(1);
-    const managers = () => card.locator('[data-testid="report-row"] [data-label="Lab manager"]').allTextContents();
+    const shown = () => card.locator('[data-testid="report-row"] [data-label="Report date"]').allTextContents();
 
-    await page.getByTestId('sort-select').selectOption('lab_manager:asc');
+    await page.getByTestId('sort-select').selectOption('date:asc');
     await expect(page.getByTestId('report-groups'), 'still grouped after sorting').toBeVisible();
-    await expect.poll(managers).toEqual([names[2], names[0], names[1]]);
-    await expect(page.getByTestId('result-count')).toContainText('sorted by lab manager');
+    await expect.poll(shown).toEqual([dates[2], dates[0], dates[1]]);
+    await expect(page.getByTestId('result-count')).toContainText('sorted by report date');
 
-    await page.getByTestId('sort-select').selectOption('lab_manager:desc');
-    await expect.poll(managers).toEqual([names[1], names[0], names[2]]);
+    await page.getByTestId('sort-select').selectOption('date:desc');
+    await expect.poll(shown).toEqual([dates[1], dates[0], dates[2]]);
 
     await page.getByTestId('sort-select').selectOption('');
     await expect(page.getByTestId('result-count')).not.toContainText('sorted by');
-    expect(await managers()).toHaveLength(3);
+    expect(await shown()).toHaveLength(3);
   });
 }

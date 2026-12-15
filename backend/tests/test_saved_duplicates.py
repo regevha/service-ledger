@@ -20,8 +20,8 @@ def _instrument(db, serial: str, model: str = "LSRFortessa") -> Instrument:
 
 
 def _report(db, *, instrument=None, work_order: str | None = None, sha: str | None = None,
-            status=ReportStatus.finalized, technician="T. Tech") -> Report:
-    report = Report(instrument_id=instrument.id if instrument else None, status=status, technician_name=technician)
+            status=ReportStatus.finalized) -> Report:
+    report = Report(instrument_id=instrument.id if instrument else None, status=status)
     db.add(report)
     db.commit()
     if work_order is not None or sha is not None:
@@ -47,14 +47,15 @@ def test_a_report_with_no_scan_has_no_duplicates(client, db_session):
 
 def test_the_same_work_order_on_the_same_instrument_is_flagged_from_both_sides(client, db_session):
     inst = _instrument(db_session, "DUP-1")
-    first = _report(db_session, instrument=inst, work_order="91000001", technician="First")
-    second = _report(db_session, instrument=inst, work_order="91000001", technician="Second")
+    inst.lab_manager = "Dana Example"
+    first = _report(db_session, instrument=inst, work_order="91000001")
+    second = _report(db_session, instrument=inst, work_order="91000001")
 
     from_second = _duplicates(client, second)
     assert [d["id"] for d in from_second] == [str(first.id)]
     assert from_second[0]["reason"] == "same_work_order"
     assert from_second[0]["work_order_number"] == "91000001"
-    assert from_second[0]["status"] == "finalized" and from_second[0]["technician_name"] == "First"
+    assert from_second[0]["status"] == "finalized" and from_second[0]["technician_name"] == "Dana Example"
     assert from_second[0]["instrument_serial_number"] == "DUP-1"  # list-item shape, ready to open
 
     assert [d["id"] for d in _duplicates(client, first)] == [str(second.id)]  # symmetric
