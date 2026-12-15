@@ -805,6 +805,15 @@ function PhotoWorkspace({
     onSave();
   };
 
+  /**
+   * Drop photo turns disabled on a photo that stays shown (the last open one, #521), so focus goes to
+   * the status ("Photo n dropped.") first. When another photo is shown next, its status takes focus anyway.
+   */
+  const drop = () => {
+    focusStatus();
+    onDrop();
+  };
+
   const setModeTo = (m: Mode) => {
     setSelected(-1);
     setPending(null);
@@ -1173,7 +1182,7 @@ function PhotoWorkspace({
       </div>
 
       <div className="photo-editor-actions">
-        <button type="button" className="btn" onClick={onDrop} disabled={item.state === 'saving' || isDone(item.state)}>
+        <button type="button" className="btn" onClick={drop} disabled={item.state === 'saving' || isDone(item.state)}>
           Drop photo
         </button>
         <button type="button" className="btn primary" onClick={save} disabled={!canSave}>
