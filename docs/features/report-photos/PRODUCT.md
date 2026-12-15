@@ -75,7 +75,7 @@ The user: "I'm sure that faces should not be stored." The rule is that no stored
 
 ### US-6 Limits (must)
 - AC-22 (must): JPEG, PNG and WebP are taken. iPhone photos are taken as the browser hands them over (Safari converts HEIC to JPEG on upload). Anything else is refused, judged from the file's bytes, not its name, as attachments are today (`services/attachment_types.py`).
-- AC-23 (must): Each photo is shrunk in the browser to at most 2000 px on its long side and saved as JPEG, using the same code as New report (`frontend/src/imageUpload.ts`). The server refuses a photo over 5 MB after shrinking (the current `max_image_upload_bytes`) or over the existing pixel ceiling.
+- AC-23 (must): Each photo is shrunk in the browser to at most 2000 px on its long side and saved as JPEG, using the same code as New report (`frontend/src/imageUpload.ts`). The server refuses a photo over 5 MB after shrinking (the current `max_image_upload_bytes`) or over the photo pixel ceiling (`report_photos_max_pixels`, 25 MP, lower than the scan ceiling `max_image_pixels_total`; owner decision 2026-12-15, code review finding 1).
 - AC-24 (must): At most 10 photos per report, and at most 10 MB of stored photos per report, counted as the sum of the stored photos' sizes (thumbnails not counted). Whichever limit is reached first applies: a photo that would take the report over the total is refused with a message that says so. The total is a setting in the backend env file (`REPORT_PHOTOS_MAX_TOTAL_BYTES`, default 10 MB) (R-5).
 - AC-25 (must): A thumbnail (about 320 px) is made on the server from the stored photo and kept beside it. Report pages load thumbnails; the full photo loads only when opened.
 

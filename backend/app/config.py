@@ -174,12 +174,23 @@ class Settings(BaseSettings):
     # Most bytes of stored photos on one report: the sum of the stored (re-encoded) photos, thumbnails not counted.
     # A photo that would take a report over it is refused with 409 (AC-24). Default 10 MB.
     report_photos_max_total_bytes: int = 10 * 1024 * 1024
+    # Most pixels a photo may have before it is decoded (width x height, read from the header). Lower than
+    # max_image_pixels_total because a PNG or WebP decodes at full size: 25 MP keeps one upload's memory near
+    # 100 MB. The browser always sends 2000 px or less (4 MP). The lower of the two limits applies. Default 25 MP.
+    report_photos_max_pixels: int = 25_000_000
 
     @field_validator("report_photos_max_total_bytes")
     @classmethod
     def _positive_photo_total(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("REPORT_PHOTOS_MAX_TOTAL_BYTES must be positive")
+        return value
+
+    @field_validator("report_photos_max_pixels")
+    @classmethod
+    def _positive_photo_pixels(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("REPORT_PHOTOS_MAX_PIXELS must be at least 1 pixel")
         return value
 
     # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than

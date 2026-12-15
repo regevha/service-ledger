@@ -1,4 +1,5 @@
 import { plainMessage } from '../../plainMessages';
+import { browserOnline, intakeConnectionLost, isUnreachable } from '../../connectionWording';
 import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
 import { NOT_A_SERVICE_REPORT, REPORT_TYPE_LABEL } from '../../labels';
 import { showToast } from '../../toast';
@@ -113,7 +114,8 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
   function failPhase(message: string, retry: () => void, action?: { label: string; run: () => void }, retryLabel?: string) {
     if (cancelledRef.current) return;
     // The step that was running stays the one the step bar shows, and names what failed.
-    const plain = plainMessage(message);
+    // Connection lost once the draft exists: say the report may keep reading on the server (#476).
+    const plain = isUnreachable(message) && draftIdRef.current ? intakeConnectionLost(browserOnline()) : plainMessage(message);
     dispatchPhase({
       type: 'fail',
       message: plain,
