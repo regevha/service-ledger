@@ -32,10 +32,18 @@ export function ItemSchemaEditor({
   if (removed && (removed.columnsAfter !== columns || columns.some((c) => c.name === removed.column.name))) setRemoved(null);
   const undoButton = useRef<HTMLButtonElement>(null);
   const focusUndo = useRef(false);
+  // After Undo the Undo button goes too, so focus moves to the restored column.
+  const editorRoot = useRef<HTMLDivElement>(null);
+  const focusRestored = useRef<number | null>(null);
   useEffect(() => {
     if (focusUndo.current && undoButton.current) {
       undoButton.current.focus();
       focusUndo.current = false;
+    }
+    if (focusRestored.current !== null) {
+      const row = editorRoot.current?.querySelectorAll<HTMLElement>('[data-column-row]')[focusRestored.current];
+      (row?.querySelector<HTMLElement>('input') ?? row?.querySelector<HTMLElement>('select, button:not(:disabled)'))?.focus();
+      focusRestored.current = null;
     }
   });
 
@@ -78,6 +86,7 @@ export function ItemSchemaEditor({
     const { column, index } = removed;
     onChange([...columns.slice(0, index), column, ...columns.slice(index)]);
     setRemoved(null);
+    focusRestored.current = index;
   }
   function addColumn() {
     const existingNames = new Set(columns.map((c) => c.name));
@@ -96,13 +105,13 @@ export function ItemSchemaEditor({
   );
 
   return (
-    <div className="schema-field-extra">
+    <div className="schema-field-extra" ref={editorRoot}>
       <span className="schema-field-extra-label">Table columns</span>
       {columns.length === 0 && !removed && <div className="empty-hint">No columns yet.</div>}
       {columns.map((c, i) => (
         <Fragment key={c.name}>
           {removed && removed.index === i && notice}
-          <div className="item-schema-row">
+          <div className="item-schema-row" data-column-row="">
             <input
               type="text"
               className="text-input"

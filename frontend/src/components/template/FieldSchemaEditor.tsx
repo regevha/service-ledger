@@ -33,10 +33,18 @@ export function FieldSchemaEditor({ fields, onChange }: { fields: TemplateField[
   // falling back to the page.
   const undoButton = useRef<HTMLButtonElement>(null);
   const focusUndo = useRef(false);
+  // After Undo the Undo button goes too, so focus moves to the restored field.
+  const editorRoot = useRef<HTMLDivElement>(null);
+  const focusRestored = useRef<number | null>(null);
   useEffect(() => {
     if (focusUndo.current && undoButton.current) {
       undoButton.current.focus();
       focusUndo.current = false;
+    }
+    if (focusRestored.current !== null) {
+      const row = editorRoot.current?.querySelectorAll<HTMLElement>('[data-field-row]')[focusRestored.current];
+      (row?.querySelector<HTMLElement>('input') ?? row?.querySelector<HTMLElement>('select, button:not(:disabled)'))?.focus();
+      focusRestored.current = null;
     }
   });
 
@@ -65,6 +73,7 @@ export function FieldSchemaEditor({ fields, onChange }: { fields: TemplateField[
     const next = [...fields.slice(0, index), field, ...fields.slice(index)];
     onChange(next);
     setRemoved(null);
+    focusRestored.current = index;
     setFieldKeys((prev) => [...prev.slice(0, index), key, ...prev.slice(index)]);
   }
   function moveField(i: number, dir: -1 | 1) {
@@ -96,12 +105,12 @@ export function FieldSchemaEditor({ fields, onChange }: { fields: TemplateField[
   );
 
   return (
-    <div className="schema-editor">
+    <div className="schema-editor" ref={editorRoot}>
       {fields.length === 0 && !removed && <div className="empty-hint">No fields yet — add the first one below.</div>}
       {fields.map((field, i) => (
         <Fragment key={fieldKeys[i] ?? i}>
           {removed && removed.index === i && notice}
-          <div className="schema-field-row">
+          <div className="schema-field-row" data-field-row="">
             <div className="schema-field-main">
               <div className="schema-field-order">
                 <button type="button" className="btn small" disabled={i === 0} onClick={() => moveField(i, -1)} aria-label="Move field up">

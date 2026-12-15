@@ -107,6 +107,13 @@ describe('FieldSchemaEditor: undo a removed field', () => {
     expect(lastValue(onChange).map((f) => f.name)).toEqual(['pump_model', 'valve_position', 'lamp_hours', 'filters']);
   });
 
+  it('after Undo, focus moves to the restored field instead of falling back to the page', () => {
+    renderEditor();
+    fireEvent.click(fieldRemoveButtons()[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(document.activeElement).toBe(screen.getAllByLabelText('Field name')[1]);
+  });
+
   it('the last field removed comes back at the end', () => {
     const { onChange } = renderEditor();
     fireEvent.click(fieldRemoveButtons()[3]);
@@ -145,6 +152,13 @@ describe('ItemSchemaEditor: undo a removed table column', () => {
     expect(lastValue(onChange)[3].item_schema).toEqual(FIELDS[3].item_schema);
     expect(columnNames()).toEqual(['slot', 'wavelength', 'checked_on']);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('after Undo, focus moves to the restored column', () => {
+    renderEditor();
+    fireEvent.click(columnRemoveButtons()[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(document.activeElement).toBe(screen.getAllByLabelText('Column name')[1]);
   });
 
   it('removing a second column replaces the notice: only the last removal can be undone', () => {
