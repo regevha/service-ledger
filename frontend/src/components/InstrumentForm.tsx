@@ -14,6 +14,7 @@ import {
   type Place,
 } from '../api';
 import { INSTRUMENT_STATUS_LABEL } from '../labels';
+import { useFormLeaveGuard } from '../navigationGuard';
 import { matchTypedPlaces, typedPlaceHint } from '../placeUtils';
 import { useMakerNames } from './MakerSuggestions';
 import { SuggestInput } from './SuggestInput';
@@ -29,15 +30,29 @@ export function InstrumentFormScreen({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(existing?.name ?? '');
-  const [model, setModel] = useState(existing?.model ?? '');
-  const [manufacturer, setManufacturer] = useState(existing?.manufacturer ?? '');
-  const [distributor, setDistributor] = useState(existing?.distributor ?? '');
-  const [labManager, setLabManager] = useState(existing?.lab_manager ?? '');
-  const [institution, setInstitution] = useState(existing?.institution ?? '');
-  const [serialNumber, setSerialNumber] = useState(existing?.serial_number ?? '');
-  const [location, setLocation] = useState(existing?.location ?? '');
-  const [status, setStatus] = useState<InstrumentStatus>(existing?.status ?? 'active');
+  // What the form opened with: it has unsaved edits while it differs from this.
+  const [opened] = useState(() => ({
+    name: existing?.name ?? '',
+    model: existing?.model ?? '',
+    manufacturer: existing?.manufacturer ?? '',
+    distributor: existing?.distributor ?? '',
+    labManager: existing?.lab_manager ?? '',
+    institution: existing?.institution ?? '',
+    serialNumber: existing?.serial_number ?? '',
+    location: existing?.location ?? '',
+    status: existing?.status ?? ('active' as InstrumentStatus),
+  }));
+  const [name, setName] = useState(opened.name);
+  const [model, setModel] = useState(opened.model);
+  const [manufacturer, setManufacturer] = useState(opened.manufacturer);
+  const [distributor, setDistributor] = useState(opened.distributor);
+  const [labManager, setLabManager] = useState(opened.labManager);
+  const [institution, setInstitution] = useState(opened.institution);
+  const [serialNumber, setSerialNumber] = useState(opened.serialNumber);
+  const [location, setLocation] = useState(opened.location);
+  const [status, setStatus] = useState<InstrumentStatus>(opened.status);
+  // The type picked by hand (a new instrument's type otherwise comes from the default or the model).
+  const [typePicked, setTypePicked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [types, setTypes] = useState<InstrumentType[]>([]);
@@ -96,7 +111,7 @@ export function InstrumentFormScreen({
     }
   }
 
-  async function handleSave() {
+  async function handleSave(): Promise<boolean> {
     setSaving(true);
     setError(null);
     try {
@@ -127,8 +142,10 @@ export function InstrumentFormScreen({
         });
       }
       onSaved();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save this instrument.');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -143,9 +160,30 @@ export function InstrumentFormScreen({
   const roomWithoutInstitution = location.trim() !== '' && institution.trim() === '';
   const canSave = missing.length === 0 && !roomWithoutInstitution && !saving;
 
+  const dirty =
+    name !== opened.name ||
+    model !== opened.model ||
+    manufacturer !== opened.manufacturer ||
+    distributor !== opened.distributor ||
+    labManager !== opened.labManager ||
+    institution !== opened.institution ||
+    serialNumber !== opened.serialNumber ||
+    location !== opened.location ||
+    status !== opened.status ||
+    typePicked ||
+    (newTypeName ?? '').trim() !== '';
+  const leave = useFormLeaveGuard(dirty, async () => {
+    if (saving) return false;
+    if (!canSave) {
+      setError(roomWithoutInstitution ? 'Not saved: a room needs an institute.' : `Not saved: still needed: ${missing.join(', ')}.`);
+      return false;
+    }
+    return handleSave();
+  });
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
         ← Back to instruments
       </button>
 
@@ -160,7 +198,10 @@ export function InstrumentFormScreen({
             id="instrument-type"
             value={typeKey}
             disabled={existing !== undefined}
-            onChange={(e) => setTypeKey(e.target.value)}
+            onChange={(e) => {
+              setTypeKey(e.target.value);
+              setTypePicked(true);
+            }}
           >
             {types.length === 0 && <option value={typeKey}>{typeKey}</option>}
             {types.map((t) => (
@@ -338,7 +379,7 @@ export function InstrumentFormScreen({
         </p>
       )}
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={() => void handleSave()} disabled={!canSave}>

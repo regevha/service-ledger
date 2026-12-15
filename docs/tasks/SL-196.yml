@@ -1,0 +1,31 @@
+id: SL-196
+title: A failed load says so with Try again on the Reports list, saved filters and the instrument page (UX review C4, C11 in part, C22)
+owner: frontend-dev
+branch: SL-196-failed-loads-part-1
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/ReportsListScreen.tsx
+- frontend/src/components/SavedFilters.tsx
+- frontend/src/components/ReportFilterBar.tsx
+- frontend/src/components/InstrumentDetailScreen.tsx
+- frontend/src/components/FailedLoads.test.tsx
+- docs/tasks/SL-196.yml
+read_first:
+- UX review findings C4, C11, C22
+- frontend/src/components/LoadError.tsx
+- frontend/src/hooks/useAsyncEffect.ts
+mode: direct
+ui: true
+acceptance: []
+# Issue #555, part 2 (failed loads look like empty data). Owner decided 2026-12-15: fix it, after the must-fix items.
+# This part covers only screens no open PR touches. Home, the report page, Models, Makers, Places and the trend
+# section follow once the must-fix PRs (#561-#563) and #547 are merged, to avoid conflicts.
+# Reports list: while the load failed, show only the LoadError (no "No reports match these filters", no old rows);
+# a report link that fails for a reason other than not found shows "Could not open this report" with Try again.
+# Saved filters: show the load error with Try again next to the select. Instrument page: LoadError with Try again
+# in place of the raw banner.
+# Lead decision 2026-12-15: when the Reports list and the saved filters both fail (the server is down), the page
+# shows one notice and one Try again, which loads both again; the saved filters row adds its own only when it
+# alone failed. ReportFilterBar passes the two values on.
