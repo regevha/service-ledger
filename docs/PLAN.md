@@ -365,6 +365,7 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-196 | A failed load says so with Try again: Reports list, saved filters, instrument page (UX review C4, C11, C22) | frontend-dev | 7 | | issue #555 | todo |
 | SL-197 | Removing a template field can be undone (UX review D14) | frontend-dev | 7 | | issue #558 | todo |
 | SL-198 | Translate again and Include page can be undone on the translation check (UX review B8) | frontend-dev | 7 | | issue #558 | todo |
+| SL-199 | Email intake is first in the Admin menu | frontend-dev | 7 | | issue #566 | todo |
 | SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | done |
 | SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | unverified |
 | SL-186 | Photos decode shrunk first and stop at their own 25 MP pixel ceiling (code review finding 1) | backend-dev | 6 | | AC-23 | in-review |
