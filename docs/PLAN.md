@@ -360,6 +360,8 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-184 | Say what happens when the connection drops during intake (issue #476, option a) | frontend-dev | 6 | | issue #476 | todo |
 | SL-185 | Component tests for the frontend (jsdom and Testing Library) (issue #512) | devops | 6 | | issue #512 | todo |
 | SL-190 | Screenshots of every screen for the UX review (desktop, iPad mini, phone), a manual CI workflow | devops | 6 | | | in-review |
+| SL-191 | Component tests for the photo strip, viewer and editor, and focus after Drop photo (#521) | frontend-dev | 6 | SL-185 | issue #521 | todo |
+| SL-192 | Report photos docs follow-ups from the wave 4 reviews (#521) | chore | 6 | | issue #521 | todo |
 | SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | done |
 | SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | unverified |
 | SL-186 | Photos decode shrunk first and stop at their own 25 MP pixel ceiling (code review finding 1) | backend-dev | 6 | | AC-23 | in-review |
