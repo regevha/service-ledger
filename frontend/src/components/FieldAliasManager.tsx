@@ -7,6 +7,7 @@ import {
   replaceFieldAliasGroup,
   type FieldAliasGroup,
 } from '../api';
+import { useFormLeaveGuard } from '../navigationGuard';
 
 /**
  * Field aliases: sets of field names that mean the same thing under different
@@ -25,15 +26,17 @@ function GroupForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [label, setLabel] = useState(group?.label ?? '');
-  const [names, setNames] = useState<string[]>(group?.names ?? ['', '']);
+  // What the form opened with: it has unsaved edits while it differs from this.
+  const [opened] = useState(() => ({ label: group?.label ?? '', names: group?.names ?? ['', ''] }));
+  const [label, setLabel] = useState(opened.label);
+  const [names, setNames] = useState<string[]>(opened.names);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const filled = names.map((n) => n.trim()).filter(Boolean);
   const canSave = filled.length >= 2 && !saving;
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setSaving(true);
     setError(null);
     const payload = { label: label.trim() ? label.trim() : null, names: filled };
@@ -41,16 +44,28 @@ function GroupForm({
       if (group) await replaceFieldAliasGroup(group.id, payload);
       else await createFieldAliasGroup(payload);
       onSaved();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save this group.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  const dirty = label !== opened.label || JSON.stringify(names) !== JSON.stringify(opened.names);
+  const leave = useFormLeaveGuard(dirty, async () => {
+    if (saving) return false;
+    if (!canSave) {
+      setError('Not saved: a group needs at least two field names.');
+      return false;
+    }
+    return save();
+  });
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
         ← Back to field aliases
       </button>
       <div className="section-title">{group ? 'Edit alias group' : 'New alias group'}</div>
@@ -102,7 +117,7 @@ function GroupForm({
       </div>
 
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={() => void save()} disabled={!canSave}>

@@ -34,7 +34,8 @@ export function WorkingPanel({
           <li className="now">{label.replace(/[….]+$/, '')}</li>
           <li>You check the result</li>
         </ul>
-        <div className="working-detail">You can leave this tab; the report keeps reading in the background.</div>
+        {/* True since the intake flow stays mounted while another tab is shown (SL-193). */}
+        <div className="working-detail" data-testid="intake-working-leave">You can go to another part of the app meanwhile; the report keeps reading and is here when you come back to New report.</div>
       </div>
       {onCancel && (
         <button type="button" className="btn small" data-testid="intake-cancel" onClick={onCancel}>
