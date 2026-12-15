@@ -20,6 +20,7 @@ files_touched:
 - frontend/src/components/BatchIntake.tsx
 - frontend/src/styles/01-shell-forms-intake.css
 - frontend/src/styles/10-pdf-picker-and-home.css
+- frontend/src/styles/07-report-page-and-phone.css
 - docs/tasks/SL-179.yml
 read_first:
 - docs/features/lab-manager/DESIGN.md
