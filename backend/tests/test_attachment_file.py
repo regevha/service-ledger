@@ -15,7 +15,7 @@ from app import models
 
 
 def test_downloaded_file_matches_the_uploaded_bytes_and_content_type(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     original_bytes = b"%PDF-1.4 fake scan bytes for download test"
 
     upload = client.post(
@@ -37,7 +37,7 @@ def test_downloaded_file_matches_the_uploaded_bytes_and_content_type(client):
 def test_the_file_is_an_attachment_by_default_and_inline_when_asked_for_display(client):
     # An <iframe> stays blank for an attachment response, so the translation
     # review asks for ?inline=1 (found 2026-10-16 with the Cytek PDF).
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     original_bytes = b"%PDF-1.4 fake scan bytes for inline test"
     attachment = client.post(
         f"/reports/{report['id']}/attachments",
@@ -68,7 +68,7 @@ def test_downloading_a_nonexistent_attachment_returns_404(client):
 def test_downloading_when_the_file_is_missing_from_disk_returns_404(client):
     """A stale attachment row (file deleted or moved out from under it)
     should be a clean 404, not a 500."""
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     upload = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("will_be_deleted.pdf", b"%PDF-1.4 short-lived", "application/pdf")},
@@ -97,7 +97,7 @@ def test_uploading_a_filename_with_a_slash_no_longer_500s_and_stays_inside_repor
     the filename happens to turn a leading ".." into a literal, nonexistent
     directory name rather than the real parent reference) — but crashing on
     an ordinary-looking upload is a real bug on its own, independent of that."""
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
 
     upload = client.post(
         f"/reports/{report['id']}/attachments",
@@ -121,7 +121,7 @@ def test_uploading_a_filename_with_a_slash_no_longer_500s_and_stays_inside_repor
 
 
 def test_uploading_a_traversal_looking_filename_stays_inside_report_dir(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
 
     upload = client.post(
         f"/reports/{report['id']}/attachments",
@@ -142,7 +142,7 @@ def test_uploading_with_no_usable_filename_falls_back_to_a_fixed_name(client):
     returns "" for both of the latter — has no real basename to keep; falls
     back to a fixed name rather than producing a stray "<uuid>_" file or
     crashing."""
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
 
     upload = client.post(
         f"/reports/{report['id']}/attachments",
@@ -155,7 +155,7 @@ def test_uploading_with_no_usable_filename_falls_back_to_a_fixed_name(client):
 
 
 def test_report_detail_lists_its_attachments(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     upload = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("scan.pdf", b"%PDF-1.4 x", "application/pdf")},
@@ -169,7 +169,7 @@ def test_report_detail_lists_its_attachments(client):
 
 
 def _upload(client, name: str, data: bytes = b"%PDF-1.4 name test") -> dict:
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     response = client.post(f"/reports/{report['id']}/attachments", files={"file": (name, data, "application/pdf")})
     assert response.status_code == 201
     return response.json()
@@ -218,7 +218,7 @@ def test_control_and_bidi_override_characters_are_removed_from_the_name(client):
 
 
 def test_two_uploads_with_the_same_name_do_not_overwrite_each_other(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     paths = set()
     for body in (b"%PDF-1.4 first", b"%PDF-1.4 second"):
         r = client.post(f"/reports/{report['id']}/attachments", files={"file": ("scan.pdf", body, "application/pdf")})
@@ -228,7 +228,7 @@ def test_two_uploads_with_the_same_name_do_not_overwrite_each_other(client):
 
 def test_an_image_gets_the_extension_of_its_detected_type_not_the_uploaded_one(client):
     png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     attachment = client.post(
         f"/reports/{report['id']}/attachments", files={"file": ("photo.pdf", png, "application/pdf")}
     ).json()
@@ -237,7 +237,7 @@ def test_an_image_gets_the_extension_of_its_detected_type_not_the_uploaded_one(c
 
 
 def test_a_row_from_before_the_column_still_downloads_under_its_original_name(client, db_session):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     legacy = Path(f"/tmp/{uuid.uuid4()}_שירות.pdf")
     legacy.write_bytes(b"%PDF-1.4 legacy")
     row = models.Attachment(report_id=uuid.UUID(report["id"]), file_path=str(legacy), file_type="application/pdf", page_count=1)

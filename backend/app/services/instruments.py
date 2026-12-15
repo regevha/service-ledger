@@ -90,7 +90,7 @@ def update_instrument(db: Session, instrument_id: uuid.UUID, payload: schemas.In
         if conflict:
             raise InvalidError(conflict)
 
-    for field in ("name", "model", "manufacturer", "distributor", "institution", "serial_number", "location", "status"):
+    for field in ("name", "model", "manufacturer", "distributor", "institution", "lab_manager", "serial_number", "location", "status"):
         if field in provided:
             setattr(instrument, field, getattr(payload, field))
     lock_manufacturer(db, instrument)

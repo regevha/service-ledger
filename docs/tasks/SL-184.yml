@@ -1,0 +1,27 @@
+id: SL-184
+title: Say what happens when the connection drops during intake (issue #476, option a)
+owner: frontend-dev
+branch: SL-184-offline-wording
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/connectionWording.ts
+- frontend/src/connectionWording.test.ts
+- frontend/src/components/intake/useIntakeSteps.ts
+- frontend/src/batchRun.ts
+- frontend/src/components/BatchIntake.tsx
+- frontend/tests/e2e/offline-wording.spec.ts
+- docs/tasks/SL-184.yml
+read_first:
+- frontend/src/api/http.ts (the error thrown when a request never reaches the server)
+- frontend/src/components/intake/useIntakeSteps.ts (failPhase)
+- frontend/src/batchRun.ts (runItem's last catch)
+mode: direct
+ui: true
+acceptance: []
+# Issue #476, owner chose option (a) on 2026-12-15: wording only, no pause and resume. New report: once the
+# draft exists, a request that never reached the server says "You're offline" (or that the server cannot be
+# reached), that the report may keep reading on the server, and to press Try again or look in Reports later.
+# Several PDFs: the cut-off file says so and can be tried again; while files are read, a line says to keep the
+# tab open. Tests send a real request while the browser is offline (Playwright setOffline).

@@ -61,6 +61,7 @@ export function ReviewScreen({
   saveError = null,
   onRetrySave,
   instrumentLine,
+  labManager = null,
   onChangeInstrument,
   onBack,
   photos,
@@ -128,6 +129,8 @@ export function ReviewScreen({
   onRetrySave?: () => void;
   /** Intake only: which unit the report is on and how it was found, with a way back to change it. */
   instrumentLine?: string;
+  /** The lab manager of the report's instrument (report.technician_name): shown as plain text, never edited here. */
+  labManager?: string | null;
   onChangeInstrument?: () => void;
   /** Intake only: back to the Classify step. Shown in the heading row. */
   onBack?: () => void;
@@ -253,6 +256,7 @@ export function ReviewScreen({
         meta={meta}
         extractionSeconds={extractionSeconds}
         instrumentLine={instrumentLine}
+        labManager={labManager}
         onChangeInstrument={onChangeInstrument}
         onBack={onBack}
         search={search}

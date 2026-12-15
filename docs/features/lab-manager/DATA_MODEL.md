@@ -37,6 +37,12 @@ Model: remove `Report.technician_name` from `backend/app/models/reports.py`. SL-
 
 Four demo seeds used `technician_name` as a demo label and as their "already seeded?" key: `seed_demo_reports.py`, `seed_trend_demo.py`, `seed_accuracy_demo.py` and `seed_demo_photos.py` (which finds the demo reports by that label). SL-177 stops writing it and keys each seed on values the seed already writes (for example the instrument plus the report date, or a fixed text in `extracted_fields`; never a new column), keeping every seed idempotent. The demo-report seeds set an invented lab manager ("Dana Example", "Alex Example") on the instruments they put reports on, only where none is set. `seed_instruments.py` (run by the tests and the e2e server) sets none, so the test fleet has no lab manager.
 
+Keys as built (SL-177), each the file name of the placeholder attachment the seed already writes, so a dev database seeded before this change is found too:
+- `seed_demo_reports`: instrument model plus attachment `demo_seed_placeholder.pdf` (`find_demo_report`; `seed_demo_photos` uses the same function, by the demo report's label in `DEMO_REPORTS`).
+- `seed_trend_demo`: instrument plus `report_date` plus attachment `trend_seed_placeholder.pdf`.
+- `seed_accuracy_demo`: any attachment `accuracy_demo.pdf` means it already ran.
+- The lab manager: `seed_demo_reports.give_demo_lab_managers`, used by all three, sets "Dana Example" and "Alex Example" in turn (instruments ordered by name) on the instruments that have demo reports, only where none is set.
+
 ## Ledger
 
 Checked 2026-12-15 on `main` @ 34ebc4b: `backend/alembic/versions/` ends at `0031_report_photos` (one head, the `down_revision` of `0031` is `0030_job_worker_id`); no open PR adds a 0032 or later (open PRs #371 and #305 carry stale `0017_*` files and renumber when they merge). The ledger in `docs/PLAN.md` reserved 0032 to 0034 for SL-38, SL-44 and SL-49 (wave C, not started); by the ledger's own rule ("takes the next free number at that time, and every later row moves up by one", as report photos did with 0031), this feature takes 0032 and 0033 and those rows move to 0034 to 0036.

@@ -180,6 +180,33 @@ test('Edit on a finalized report asks to reopen it; Cancel and Escape leave it l
   expect(reopens).toBe(0);
 });
 
+test('the reopen prompt opens in view above the action bar, with space between its buttons (issue #538)', async ({ page, request }) => {
+  const marker = `E2E-EditConfirmLayout-${Date.now()}`;
+  await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
+  // A short window, so the form scrolls and the action bar sticks to the bottom of the window.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openReviewFromList(page, marker);
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  await page.click('.review-actions button:has-text("Edit")');
+  const confirm = page.locator('#edit-confirm');
+  const reopen = confirm.getByRole('button', { name: 'Reopen' });
+  const cancel = confirm.getByRole('button', { name: 'Cancel' });
+  await expect(reopen).toBeFocused();
+
+  const [reopenBox, cancelBox] = await Promise.all([reopen.boundingBox(), cancel.boundingBox()]);
+  expect(cancelBox!.x - (reopenBox!.x + reopenBox!.width), 'space between Reopen and Cancel').toBeGreaterThanOrEqual(8);
+
+  // The prompt ends above the sticky action bar once its scroll settles, so the bar does not cover it.
+  const bar = page.locator('.review-actions');
+  await expect
+    .poll(async () => {
+      const [c, b] = await Promise.all([confirm.boundingBox(), bar.boundingBox()]);
+      return c!.y + c!.height <= b!.y;
+    }, { message: 'the prompt is above the action bar', timeout: TIMEOUT.ui })
+    .toBe(true);
+});
+
 test('a failed reopen shows the reason and leaves the report finalized', async ({ page, request }) => {
   const marker = `E2E-ReopenFail-${Date.now()}`;
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
