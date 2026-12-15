@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { APIRequestContext, Page } from '@playwright/test';
@@ -72,6 +72,15 @@ async function shot(page: Page, size: string, name: string): Promise<void> {
   await page.screenshot({ path: path.join(OUT, size, `${name}.png`), fullPage: true });
 }
 
+/** One screen, best effort: a screen that fails is noted and the rest still get their pictures. */
+async function screen(missed: string[], label: string, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    missed.push(`${label}: ${String(err).split('\n')[0]}`);
+  }
+}
+
 async function go(page: Page, hash: string, ready?: string): Promise<void> {
   await page.goto(`/${hash}`);
   if (ready) await expect(page.locator(ready).first()).toBeVisible({ timeout: TIMEOUT.ui });
@@ -81,70 +90,64 @@ test('screenshots of every screen at desktop, iPad mini and phone widths', { tag
   test.setTimeout(10 * 60_000);
   const s = await seed(request);
 
+  const missed: string[] = [];
+
   for (const size of SIZES) {
     await page.setViewportSize({ width: size.width, height: size.height });
     const n = size.name;
+    const at = (label: string, fn: () => Promise<void>) => screen(missed, `${n} ${label}`, fn);
 
-    await go(page, '#/home');
-    await shot(page, n, '01-home');
-
-    await go(page, '#/new');
-    await shot(page, n, '02-new-report');
-
-    await go(page, '#/batch');
-    await shot(page, n, '03-several-pdfs');
-
-    await go(page, '#/reports', '[data-testid="report-group"], .report-table, .empty-hint');
-    await shot(page, n, '04-reports-list');
-
-    await go(page, `#/reports/${s.reviewId}`, '[data-testid="field-list"]');
-    await shot(page, n, '05-report-in-review');
-
-    const tile = page.getByTestId('photo-tile').first();
-    if (await tile.count()) {
-      await tile.click();
+    await at('home', async () => { await go(page, '#/home'); await shot(page, n, '01-home'); });
+    await at('new report', async () => { await go(page, '#/new'); await shot(page, n, '02-new-report'); });
+    await at('several pdfs', async () => { await go(page, '#/batch'); await shot(page, n, '03-several-pdfs'); });
+    await at('reports list', async () => {
+      await go(page, '#/reports', '[data-testid="report-group"], .report-table, .empty-hint');
+      await shot(page, n, '04-reports-list');
+    });
+    await at('report in review', async () => {
+      await go(page, `#/reports/${s.reviewId}`, '[data-testid="field-list"]');
+      await shot(page, n, '05-report-in-review');
+    });
+    await at('photo viewer', async () => {
+      await page.getByTestId('photo-tile').first().click({ timeout: TIMEOUT.ui });
       await expect(page.locator('.photo-viewer-img.is-loaded')).toBeVisible({ timeout: TIMEOUT.ui });
       await shot(page, n, '06-photo-viewer');
       await page.keyboard.press('Escape');
-    }
-
-    await go(page, `#/reports/${s.finalizedId}`, '[data-testid="field-list"]');
-    await shot(page, n, '07-report-finalized');
-
-    await go(page, `#/reports/instrument/${s.trendInstrumentId}`, '[data-testid="trend-section"]');
-    const toggle = page.locator('.trend-section .trend-toggle');
-    if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
-    await shot(page, n, '08-instrument-trend-work-dates');
-    const picker = page.locator('[aria-label="Field to chart"]');
-    if (await picker.count()) {
-      await picker.selectOption('baseline_cv_percent');
-      await expect(page.locator('.trend-chart-wrap svg[role="img"]')).toBeVisible({ timeout: TIMEOUT.ui });
+    });
+    await at('finalized report', async () => {
+      await go(page, `#/reports/${s.finalizedId}`, '[data-testid="field-list"]');
+      await shot(page, n, '07-report-finalized');
+    });
+    await at('instrument trend', async () => {
+      await go(page, `#/reports/instrument/${s.trendInstrumentId}`, '[data-testid="trend-section"]');
+      const toggle = page.locator('.trend-section .trend-toggle');
+      if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+      await shot(page, n, '08-instrument-trend-work-dates');
+      await page.locator('[aria-label="Field to chart"]').selectOption('baseline_cv_percent', { timeout: TIMEOUT.ui });
+      // Before #449 the chart hides behind a Chart/Table switch; after it both show together.
+      const chartButton = page.locator('.trend-section').getByRole('button', { name: 'Chart', exact: true });
+      if (await chartButton.count()) await chartButton.click();
       await shot(page, n, '09-instrument-trend-field');
-    }
-
-    await go(page, '#/analytics');
-    await shot(page, n, '10-analytics');
-
-    await go(page, '#/instruments');
-    await shot(page, n, '11-instruments');
-    const tabs = page.getByRole('tablist', { name: 'Instruments, models, makers or places' }).getByRole('tab');
-    for (const [label, file] of [['Models', '12-models'], ['Makers', '13-makers'], ['Places', '14-places']] as const) {
-      const tab = tabs.filter({ hasText: label });
-      if (await tab.count()) {
-        await tab.first().click();
+    });
+    await at('analytics', async () => { await go(page, '#/analytics'); await shot(page, n, '10-analytics'); });
+    await at('instruments', async () => {
+      await go(page, '#/instruments');
+      await shot(page, n, '11-instruments');
+      const tabs = page.getByRole('tablist', { name: 'Instruments, models, makers or places' }).getByRole('tab');
+      for (const [label, file] of [['Models', '12-models'], ['Makers', '13-makers'], ['Places', '14-places']] as const) {
+        await tabs.filter({ hasText: label }).first().click({ timeout: TIMEOUT.ui });
         await shot(page, n, file);
       }
-    }
-
-    await go(page, '#/templates');
-    await shot(page, n, '15-templates');
-
+    });
+    await at('templates', async () => { await go(page, '#/templates'); await shot(page, n, '15-templates'); });
     for (const section of ['export', 'aliases', 'appearance', 'accuracy', 'translation-review', 'email']) {
-      await go(page, `#/admin/${section}`);
-      await shot(page, n, `16-admin-${section}`);
+      await at(`admin ${section}`, async () => { await go(page, `#/admin/${section}`); await shot(page, n, `16-admin-${section}`); });
     }
-
-    await go(page, '#/more');
-    await shot(page, n, '17-more');
+    await at('more', async () => { await go(page, '#/more'); await shot(page, n, '17-more'); });
   }
+
+  // Every picture that could be taken is saved; the run still goes red if any screen was missed, with the list.
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(path.join(OUT, 'MISSED.txt'), missed.length ? `${missed.join('\n')}\n` : 'none\n');
+  expect(missed, 'screens without a picture').toEqual([]);
 });

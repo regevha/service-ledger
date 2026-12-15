@@ -101,7 +101,7 @@ export default defineConfig({
     // Screenshots of every screen for a UX review (screens.spec.ts), not a test: only with E2E_SCREENS=1, which the
     // "Screenshots for UX review" workflow sets. It sets each viewport itself (desktop, iPad mini, phone).
     ...(process.env.E2E_SCREENS === '1'
-      ? [{ name: 'screens', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grep: /@screens/ }]
+      ? [{ name: 'screens', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grep: /@screens/, retries: 0 }]
       : []),
     // The same phone tests in WebKit, with an iPhone profile: Safari on iOS is the browser most phones
     // in a lab run, and it differs from Chromium in exactly the places the phone tests care about
