@@ -15,6 +15,7 @@ files_touched:
 - frontend/src/components/MakersManager.tsx
 - frontend/src/components/PlacesManager.tsx
 - frontend/src/components/FieldAliasManager.tsx
+- frontend/src/components/InstrumentManager.tsx
 - frontend/tests/e2e/leave-without-saving.spec.ts
 - docs/tasks/SL-194.yml
 read_first:
