@@ -17,6 +17,7 @@ files_touched:
 - frontend/src/components/FieldAliasManager.tsx
 - frontend/src/components/InstrumentManager.tsx
 - frontend/tests/e2e/leave-without-saving.spec.ts
+- frontend/tests/e2e/number-condition.spec.ts
 - docs/tasks/SL-194.yml
 read_first:
 - UX review must-fix 2 and finding D1
@@ -27,3 +28,6 @@ acceptance: []
 # Issue #554. Owner decided 2026-12-15 (UX review must-fix 2): the same "leave without saving?" question New report has, on
 # Back, Cancel, a tab change and browser Back, plus a beforeunload prompt for a reload. A new guard scope for
 # forms (any move loses the edits), so App.tsx needs no change.
+# Lead decision 2026-12-15: number-condition.spec.ts moves to the shared ./coverage test fixture, so the units
+# it makes are deleted after each test. Without that, a later intake spec in the same shard finds several
+# units of one model and stops at the manual instrument pick (seen in #562 and #563 shard 4).
