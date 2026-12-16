@@ -19,6 +19,7 @@ them (AC-23, R-10).
 """
 from __future__ import annotations
 
+import math
 import re
 import uuid
 from datetime import date
@@ -91,27 +92,29 @@ def _tidy(text: str) -> str:
 class _Cleaner:
     """Scrubs free text again and removes the given words (other institutes' serial numbers and names),
     whole value, case ignored, and the listed reports' own people as whole words: the technician's and lab
-    manager's names whole and each part of 3 or more letters, an email sender's label and address whole.
+    manager's names whole (case ignored) and each part of 3 or more letters as written, an email sender's
+    label and address whole (case ignored).
     A value that ends up empty is None."""
 
     def __init__(self, hidden: set[str], people: set[str] | None = None, phrases: set[str] | None = None):
         words = sorted({w.strip() for w in hidden if w and w.strip()}, key=len, reverse=True)
         self._pattern = re.compile("|".join(re.escape(w) for w in words), re.IGNORECASE) if words else None
-        # A person's name goes whole and part by part; a phrase (an email sender's label or address) only whole,
-        # so a label like "Service desk" does not take the plain words out of every row.
-        names = {p.strip() for p in phrases or set() if p and p.strip()}
+        # A person's whole name, an email sender's label and address: whole words, case ignored. A single part
+        # of a name (3 or more letters): only as written in the name, so "Black" goes but "black" in "Display
+        # black" stays, and a label like "Service desk" does not take the plain words out of every row.
+        whole = {p.strip() for p in phrases or set() if p and p.strip()}
+        parts: set[str] = set()
         for person in people or set():
             person = person.strip()
             if not person:
                 continue
-            names.add(person)
-            names |= {part for part in re.split(r"[\s,.;]+", person) if len(part) >= 3}
-        ordered = sorted(names, key=len, reverse=True)
-        self._people = (
-            re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in ordered) + r")(?!\w)", re.IGNORECASE)
-            if ordered
-            else None
-        )
+            whole.add(person)
+            parts |= {part for part in re.split(r"[\s,.;]+", person) if len(part) >= 3}
+        self._people = [
+            re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(group, key=len, reverse=True)) + r")(?!\w)", flags)
+            for group, flags in ((whole, re.IGNORECASE), (parts - whole, 0))
+            if group
+        ]
 
     def __call__(self, value: object) -> str | None:
         if isinstance(value, bool) or value is None:
@@ -121,8 +124,8 @@ class _Cleaner:
         out = scrub_text(str(value))
         if self._pattern is not None:
             out = _tidy(self._pattern.sub("", out))
-        if self._people is not None:
-            out = _tidy(self._people.sub("", out))
+        for pattern in self._people:
+            out = _tidy(pattern.sub("", out))
         return out.strip() or None
 
 
@@ -130,12 +133,16 @@ def _qty(value: object) -> int | float | None:
     """A parts row's quantity as a number, or None when it is not one."""
     if isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
+    if isinstance(value, int):
         return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
     if isinstance(value, str):
         try:
             number = float(value.strip())
         except ValueError:
+            return None
+        if not math.isfinite(number):
             return None
         return int(number) if number.is_integer() else number
     return None

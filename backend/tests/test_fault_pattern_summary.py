@@ -348,12 +348,12 @@ def test_the_listed_reports_own_people_are_removed_from_free_text_without_a_role
     t = _template(client)
     _report(
         db_session, a, t, 30,
-        {"fault_category": ["Laser"], "fault_description": "Talvo Imagin swapped the board, Brisa Nonreal agreed"},
-        technician_name="Talvo Imagin",
+        {"fault_category": ["Laser"], "fault_description": "Talvo Black swapped the board, Brisa Nonreal agreed; display black"},
+        technician_name="Talvo Black",
     )
     second = _report(
         db_session, b, t, 12,
-        {"fault_category": ["Laser"], "fault_description": "Reported by the Madeupco inbox; nonreal fault seen"},
+        {"fault_category": ["Laser"], "fault_description": "Reported by the MADEUPCO inbox; Nonreal saw it"},
     )
     db_session.add(
         models.ReportSource(
@@ -369,10 +369,16 @@ def test_the_listed_reports_own_people_are_removed_from_free_text_without_a_role
 
     preview, pdf, csv_text = _all_three(client, _model_id(client), pattern="category:Laser")
     descriptions = [r["fault_description"] for r in preview["rows"]]
-    assert descriptions == ["swapped the board, agreed", "Reported by the inbox; fault seen"]
+    assert descriptions == ["swapped the board, agreed; display black", "Reported by the inbox; saw it"]
     for text in (json.dumps(preview), pdf, csv_text):
-        for absent in ("Talvo", "Imagin", "Brisa", "Nonreal", "nonreal", "Madeupco", "madeupco"):
+        for absent in ("Talvo", "Black", "Brisa", "Nonreal", "Madeupco", "MADEUPCO"):
             assert absent not in text, absent
+
+
+def test_a_quantity_that_is_not_a_finite_number_is_left_out():
+    from app.services.fault_pattern_summary import _qty
+
+    assert [_qty(v) for v in ("2", "1.5", 3, "nan", "inf", float("nan"), "x", True)] == [2, 1.5, 3, None, None, None, None, None]
 
 
 def test_csv_cells_are_guarded_against_formulas(client, db_session):
