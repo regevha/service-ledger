@@ -1,0 +1,35 @@
+id: SL-207
+title: 'Vendor summary: preview, PDF and CSV for one institute, privacy tests'
+owner: backend-dev
+branch: SL-207-fault-pattern-vendor-summary
+wave: 2
+depends_on: [SL-206]
+migration: false
+files_touched:
+- backend/app/services/fault_pattern_summary.py
+- backend/app/services/fault_patterns.py
+- backend/app/schemas/fault_patterns.py
+- backend/app/routers/instrument_models.py
+- frontend/src/generated/api-schema.ts
+- backend/tests/test_fault_pattern_summary.py
+- docs/tasks/SL-207.yml
+- docs/tasks/SL-207.md
+read_first:
+- docs/features/fleet-fault-patterns/API.md (Vendor summary)
+- docs/PLAN.md#fleet-fault-patterns (Decisions D-4, D-9 to D-11; Known limits)
+- docs/tasks/SL-206.md
+- backend/app/services/fault_patterns.py
+- backend/app/services/privacy.py (scrub_text)
+- backend/app/services/pdf_report.py (styles, _safe, how the PDF is built)
+- backend/app/routers/reports.py (_csv_cell and the CSV and PDF responses)
+mode: team
+ui: false
+acceptance: [AC-16, AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-23]
+# Backend only (D-1): AC-16 is met by the preview endpoint, which uses the same builder as the files.
+# Tests: preview, PDF text (read back with pypdf) and CSV rows hold the same values, each checked against the
+# invented reports they list (AC-20); a pattern across two invented institutions: the second one's serial numbers,
+# dates and name are absent from the first one's summary, and units_elsewhere counts them (AC-23); invented report
+# text with an engineer name after a role label, an e-mail address and a contract number, and a lab manager,
+# technician name and email source (lab manager on the instrument, the others on the report): none of them in the preview, the PDF or the CSV, nor any report id
+# or app link (AC-18); a cell starting with "=" is guarded in the CSV; every row of the error table in API.md, in
+# order; no database row is added or changed by a download (AC-19). Run the CI codegen step to refresh api-schema.ts.
