@@ -1,15 +1,15 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
-import { clearSavedFilters, API_BASE } from './helpers/api';
+import { clearSavedFilters, API_BASE, seedReport } from './helpers/api';
 import { openReports } from './helpers/ui';
 
 // Saved filters on the Reports list: a short global list (at most five) of named
 // combinations of the six filters. The list is shared by every spec in this
 // run, so each test clears it first and leaves it empty.
 
+/** A report whose lab manager is `technician` (seedReport puts it on a throwaway unit with that lab manager). */
 async function reportFor(request: APIRequestContext, technician: string) {
-  const res = await request.post(`${API_BASE}/reports`, { data: { technician_name: technician } });
-  expect(res.status()).toBe(201);
+  await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician, extract: false });
 }
 
 async function saveCurrent(page: Page, name: string) {

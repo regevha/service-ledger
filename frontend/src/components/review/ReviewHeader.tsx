@@ -2,19 +2,20 @@ import type { ReactNode } from 'react';
 import { ScanToggleButton, type useScanPreview } from '../ScanPreview';
 import type { useReviewSearch } from '../../hooks/useReviewSearch';
 
-/** "Extracted in 14.2 s": how long reading the document took. Under a tenth of a second (the demo reader) says so. */
+/** "Read in 14.2 s": how long reading the document took. Under a tenth of a second (the demo reader) says so. */
 function extractionTimeText(seconds: number): string {
-  return seconds < 0.05 ? 'Extracted in under 0.1 s' : `Extracted in ${seconds.toFixed(1)} s`;
+  return seconds < 0.05 ? 'Read in under 0.1 s' : `Read in ${seconds.toFixed(1)} s`;
 }
 
 /** The heading row of the review screen: title, unit line, extraction time and the buttons beside it. */
 export function ReviewHeader({
-  heading, meta, extractionSeconds, instrumentLine, onChangeInstrument, onBack, search, preview, originalScanUrl, pdfUrl, linksInMenu,
+  heading, meta, extractionSeconds, instrumentLine, labManager, onChangeInstrument, onBack, search, preview, originalScanUrl, pdfUrl, linksInMenu,
 }: {
   heading: string;
   meta: ReactNode;
   extractionSeconds?: number | null;
   instrumentLine?: string;
+  labManager?: string | null;
   onChangeInstrument?: () => void;
   onBack?: () => void;
   search: ReturnType<typeof useReviewSearch>;
@@ -38,6 +39,12 @@ export function ReviewHeader({
             )}
           </div>
         )}
+        {/* The instrument's lab manager, as plain text: it is set on the instrument, never here. */}
+        {labManager && (
+          <div className="report-lab-manager" data-testid="review-lab-manager">
+            Lab manager: {labManager}
+          </div>
+        )}
         {(meta || extractionSeconds != null) && (
           <div className="report-heading-meta">
             {meta}
@@ -55,7 +62,7 @@ export function ReviewHeader({
             title="Change the instrument or report type. Reading the document again replaces edits made here."
             onClick={onBack}
           >
-            ← Back to Classify
+            ← Back to report type
           </button>
         )}
         {!(phone && phoneScan) && (

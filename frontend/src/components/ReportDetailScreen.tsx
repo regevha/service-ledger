@@ -1,3 +1,5 @@
+import { formatDate } from '../dates';
+import { SourceLine } from './email/SourceLine';
 import { showToast } from '../toast';
 import { useEffect, useState } from 'react';
 import {
@@ -7,9 +9,10 @@ import {
   finalizeReport,
   getReport,
   getReportDuplicates,
-  getReportTemplate,
+  reopenReport,
   reportPdfUrl,
   updateReportFields,
+  useReportPhotosEnabled,
   type Instrument,
   type Report,
   type ReportDuplicate,
@@ -23,15 +26,19 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useConfirmLeave, useNavigationGuard } from '../navigationGuard';
 import { reviewSnapshot } from '../reviewSnapshot';
+import { downtimeOf, downtimePayload, EMPTY_DOWNTIME, sameDowntime, type DowntimeEntry } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
 import { RowMenu } from './RowMenu';
+import { PhotoStrip } from './photos/PhotoStrip';
+import { reportDeleteText } from '../photoStrip';
 import { SearchMatches } from './SearchMatches';
+import { LoadError } from './LoadError';
 
 function describeDuplicate(d: ReportDuplicate): string {
-  const article = /^[aeiou]/i.test(d.status) ? 'an' : 'a';
   const type = d.report_type ? `${REPORT_TYPE_LABEL[d.report_type].toLowerCase()} ` : '';
-  const who = d.technician_name ? ` by ${d.technician_name}` : '';
-  return `${article} ${d.status} ${type}report${who} from ${d.report_date ?? d.created_at.slice(0, 10)}`;
+  const article = /^[aeiou]/i.test(type) ? 'an' : 'a';
+  const who = d.technician_name ? `, lab manager ${d.technician_name}` : '';
+  return `${article} ${type}report from ${formatDate(d.report_date ?? d.created_at)} (${STATUS_LABEL[d.status]}${who})`;
 }
 
 /**
@@ -46,15 +53,19 @@ export function ReportDetailScreen({
   item,
   instruments,
   onBack,
+  backLabel = 'Back to reports',
   onDeleted,
   onOpenReport,
   onViewInstrument,
   fieldConfidenceThreshold,
   highlight,
+  onContinue,
 }: {
   item: ReportListItem;
   instruments: Instrument[];
   onBack: () => void;
+  /** Where Back goes, in words: the Reports list, the instrument page, Home or Instruments. */
+  backLabel?: string;
   /** Called after the report has been deleted, instead of onBack, so the caller can refresh its list. */
   onDeleted: () => void;
   /** Open another report (the duplicate banner's "Open" button). */
@@ -63,11 +74,14 @@ export function ReportDetailScreen({
   fieldConfidenceThreshold: number;
   /** The free-text search this report was opened from; its matches are shown highlighted above the fields. */
   highlight?: string;
+  onContinue?: (reportId: string) => void;
 }) {
+  const [reload, setReload] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [template, setTemplate] = useState<ReportTemplate | null>(null);
   const [fields, setFields] = useState<Record<string, unknown>>({});
   const [reportDate, setReportDate] = useState<string | null>(null);
+  const [downtime, setDowntime] = useState<DowntimeEntry>(EMPTY_DOWNTIME);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const phone = useMediaQuery('(max-width: 620px)');
@@ -76,16 +90,18 @@ export function ReportDetailScreen({
   const [duplicates, setDuplicates] = useState<ReportDuplicate[]>([]);
   const [duplicatesNonce, setDuplicatesNonce] = useState(0);
   const [highlightOn, setHighlightOn] = useState(true);
-  // A finalized report opens read-only; Edit unlocks it, and saving locks it again.
-  const [editing, setEditing] = useState(false);
   // What the form held when it was loaded or last saved; the form differs from it exactly when there
   // are unsaved edits (see reviewSnapshot).
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
-  // A save or finalize request in flight, and why the last one failed. Both are shown on the review
+  // A save, finalize or reopen request in flight, and why the last one failed. Both are shown on the review
   // screen itself, so a failure keeps the form and the scan view where they were.
-  const [saving, setSaving] = useState<'save' | 'finalize' | null>(null);
-  const [saveError, setSaveError] = useState<{ message: string; finalize: boolean } | null>(null);
-  const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate) !== savedSnapshot;
+  const [saving, setSaving] = useState<'save' | 'finalize' | 'reopen' | null>(null);
+  const [saveError, setSaveError] = useState<{ message: string; retry: 'save' | 'finalize' | 'reopen' } | null>(null);
+  // Report photos (AC-07, AC-27a): the switch, and the count as the strip last saw it (the delete confirm names the photos).
+  const photosEnabled = useReportPhotosEnabled();
+  const [photoCount, setPhotoCount] = useState<{ reportId: string; count: number } | null>(null);
+  const isRepair = template?.report_type === 'repair';
+  const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
   const confirmLeave = useConfirmLeave();
 
@@ -103,36 +119,22 @@ export function ReportDetailScreen({
     };
   }, [item.id, duplicatesNonce]);
 
-  // `setError` is reused below by handleDelete — a failure deleting lands in
-  // this same banner. A failed save is shown on the review screen instead.
-  const { loading, error, setError } = useAsyncEffect(
+  // A failed load shows the plain notice with Try again. A failed delete has its own banner (deleteError
+  // below), and a failed save is shown on the review screen instead.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       const r = await getReport(item.id);
       if (isCancelled()) return;
       setReport(r);
       setFields(r.extracted_fields ?? {});
       setReportDate(r.report_date);
-      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date));
-      // Fetch the report's own template_id directly (GET /report-templates/
-      // {id}), not re-resolve "the" template for its instrument model +
-      // report type (findTemplate) the way this used to. resolve_template's
-      // model/report_type match can point at a *different* template than
-      // the one this report was actually confirmed against — a new
-      // model-specific template added after this report was finalized, or
-      // the instrument being renamed to a different model, would both
-      // change what findTemplate(model, reportType) returns without ever
-      // changing this report's own template_id. Rendering that
-      // newly-resolved template's field_schema against this report's
-      // already-saved extracted_fields silently showed the wrong fields —
-      // and since PATCH /reports/{id}/fields is a merge-overlay allowed even
-      // on a finalized report, saving corrections from here could
-      // permanently write the wrong template's field keys into it.
-      if (r.template_id) {
-        const tpl = await getReportTemplate(r.template_id);
-        if (!isCancelled()) setTemplate(tpl);
-      }
+      setDowntime(downtimeOf(r));
+      const repair = r.applied_template?.report_type === 'repair';
+      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date, repair ? downtimeOf(r) : undefined));
+      setTemplate(r.applied_template ?? null);
     },
-    [item],
+    [item, reload],
     'Could not load report.'
   );
 
@@ -141,19 +143,45 @@ export function ReportDetailScreen({
     setSaving(finalize ? 'finalize' : 'save');
     setSaveError(null);
     // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
-    const sent = reviewSnapshot(fields, reportDate);
+    const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
     try {
-      const updated = await updateReportFields(report.id, { extracted_fields: fields, report_date: reportDate });
+      // Finalizing with nothing changed since the last load or save skips the field save: the server already
+      // holds these values, and a page left open on a report that someone else finalized meanwhile then
+      // finalizes quietly (finalize is idempotent) instead of meeting the finalized lock (issue #504).
+      // A page with changes still saves first, so changes to a finalized report are refused.
+      const unchanged = savedSnapshot !== null && sent === savedSnapshot;
+      const updated =
+        finalize && unchanged
+          ? report
+          : await updateReportFields(report.id, {
+              extracted_fields: fields,
+              report_date: reportDate,
+              ...(isRepair ? downtimePayload(downtime) : {}),
+            });
       setSavedSnapshot(sent);
       const final = finalize ? await finalizeReport(report.id) : updated;
       setReport(final);
-      setEditing(false);
       setDuplicatesNonce((n) => n + 1); // a save can change what matches
       showToast(finalize ? 'Saved and finalized' : 'Saved');
       return true;
     } catch (e) {
-      setSaveError({ message: e instanceof ApiError ? e.message : 'Saving failed unexpectedly.', finalize });
+      setSaveError({ message: e instanceof ApiError ? e.message : 'Saving failed unexpectedly.', retry: finalize ? 'finalize' : 'save' });
       return false;
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  // A finalized report is never changed in place (issue #504): Edit moves it back to in review first, and it
+  // stays there until it is finalized again. A failure leaves it finalized and says why.
+  async function handleReopen() {
+    if (!report || saving) return;
+    setSaving('reopen');
+    setSaveError(null);
+    try {
+      setReport(await reopenReport(report.id));
+    } catch (e) {
+      setSaveError({ message: e instanceof ApiError ? e.message : 'Reopening failed unexpectedly.', retry: 'reopen' });
     } finally {
       setSaving(null);
     }
@@ -165,6 +193,7 @@ export function ReportDetailScreen({
   async function handleDelete() {
     if (!report) return;
     setBusyLabel('Deleting report…');
+    setDeleteError(null);
     try {
       // A finalized report is service history; the confirm text below says so,
       // and confirming sends force.
@@ -172,10 +201,20 @@ export function ReportDetailScreen({
       onDeleted();
     } catch (e) {
       setConfirmingDelete(false);
-      setError(e instanceof ApiError ? e.message : 'Could not delete this report.');
+      setDeleteError(e instanceof ApiError ? e.message : 'Could not delete this report.');
       setBusyLabel(null);
     }
   }
+
+  // Not read to the end yet: a draft or a classified report with no fields. One received by email is always
+  // shown as such. One uploaded in the app (SL-193) is too when it has no template to show its form with;
+  // with a template its empty form stays (fields can be typed in) and a note above it offers Continue.
+  // Continue needs the scan.
+  const unread =
+    !!report && (report.status === 'draft' || report.status === 'classified') && Object.keys(report.extracted_fields ?? {}).length === 0;
+  const fromEmail = report?.source?.channel === 'email';
+  const hasScan = !!report?.attachments[0];
+  const continueReport = onContinue && report && hasScan ? () => confirmLeave(() => onContinue(report.id)) : undefined;
 
   // report.instrument_id (raw ReportOut, §9) rather than item's own
   // instrument_model/instrument_serial_number — those are already resolved
@@ -184,10 +223,11 @@ export function ReportDetailScreen({
 
   return (
     <div className="section">
+      {report && <SourceLine report={report} />}
       <div className="detail-nav-row">
         <div className="detail-nav-links">
           <button className="btn small back-link" onClick={() => confirmLeave(onBack)}>
-            ← Back to reports
+            ← {backLabel}
           </button>
           {instrument && !phone && (
             <button className="btn small" onClick={() => confirmLeave(() => onViewInstrument(instrument.id))}>
@@ -217,10 +257,11 @@ export function ReportDetailScreen({
       {report && confirmingDelete && (
         <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete">
           <div>
-            {report.status === 'finalized'
-              ? 'This report is finalized. Deleting it permanently removes it and its scan from the service history.'
-              : 'Delete this report and its scan permanently?'}{' '}
-            This cannot be undone.
+            {reportDeleteText(
+              report.status === 'finalized',
+              photoCount?.reportId === report.id ? photoCount.count : report.photo_count,
+              photosEnabled === true,
+            )}
           </div>
           <button className="btn small danger solid" onClick={() => void handleDelete()}>
             Confirm delete
@@ -256,15 +297,49 @@ export function ReportDetailScreen({
         </div>
       )}
 
-      {error && <div className="banner banner-warn">{error}</div>}
+      {error && <LoadError message={error} onRetry={retry} />}
+      {deleteError && <div className="banner banner-warn">{deleteError}</div>}
 
       {loading || busyLabel ? (
         <div className="working-panel">
           <div className="spinner" />
           <div>{busyLabel ?? 'Loading report…'}</div>
         </div>
+      ) : error ? null : report && unread && !fromEmail && !template && hasScan ? (
+        // A draft with no scan has nothing to continue: it keeps the plain hint below, as before (owner's
+        // decision covers drafts that have a document).
+        <div className="unread-panel" data-testid="unread-panel">
+          <h2 className="section-title">Not read yet</h2>
+          <div id="unread-explanation" className="banner banner-info">
+            <strong>Not finished.</strong> This report was uploaded in the app, but reading it stopped before it was done. Choose Continue to read it now.
+          </div>
+          <div className="ei-actions">
+            {continueReport && <button className="btn primary" data-testid="report-continue" aria-describedby="unread-explanation" onClick={continueReport}>Continue</button>}
+            <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>
+          </div>
+        </div>
+      ) : report && unread && fromEmail ? (
+        <div className="unread-panel">
+          <h2 className="section-title">Not read yet</h2>
+          <div id="unread-explanation" className="banner banner-info">
+            {report.source?.read_state === 'waiting_for_limit' ? <><strong>Waiting for the daily limit.</strong> The app has read as many reports today as it may. This report will be read after the limit resets. Nothing for you to do.</>
+              : report.source?.read_state === 'queued' ? <><strong>Being read now.</strong> This usually takes under a minute. <button className="btn small" onClick={() => setReload((value) => value + 1)}>Check again</button></>
+              : report.source?.needs_report_type ? <><strong>Needs a report type.</strong> The app did not recognise this kind of report, so it has not read it. Choose Continue to pick the instrument and report type. If there is no form for it yet, you can make one from this report.</>
+              : <><strong>Not read yet.</strong> The app could not finish reading this report on its own. Choose Continue to check the instrument and report type, then read it.</>}
+          </div>
+          <div className="ei-actions">
+            {onContinue && !['waiting_for_limit', 'queued'].includes(report.source?.read_state ?? '') && <button className="btn primary" aria-describedby="unread-explanation" onClick={() => confirmLeave(() => onContinue(report.id))}>Continue</button>}
+            {report.attachments[0] && <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>}
+          </div>
+        </div>
       ) : report && template ? (
         <>
+          {unread && continueReport && (
+            <div className="banner banner-info" data-testid="unread-note">
+              <span id="unread-note-text"><strong>Not read yet.</strong> Reading this report stopped before its fields were read. Choose Continue to read them now, or type them in below.</span>{' '}
+              <button className="btn small" data-testid="report-continue" aria-describedby="unread-note-text" onClick={continueReport}>Continue</button>
+            </div>
+          )}
           {highlight && highlightOn && (
             <SearchMatches
               query={highlight}
@@ -277,7 +352,12 @@ export function ReportDetailScreen({
           fields={fields}
           reportDate={reportDate}
           onReportDateChange={setReportDate}
+          downtime={isRepair ? downtime : undefined}
+          onDowntimeChange={setDowntime}
+          downtimeDays={report.downtime_working_days ?? null}
+          downtimeSaved={report.report_date === reportDate && sameDowntime(downtimeOf(report), downtime)}
           fieldConfidences={{}}
+          labManager={report.technician_name}
           fieldConfidenceThreshold={fieldConfidenceThreshold}
           onChange={(name, value) => setFields((prev) => ({ ...prev, [name]: value }))}
           onSave={() => void handleSave(false)}
@@ -287,7 +367,7 @@ export function ReportDetailScreen({
           title={`${REPORT_TYPE_LABEL[template.report_type]}${instrument ? ` · ${instrument.name}` : ''}`}
           titleMeta={
             <>
-              {`${report.report_date ?? 'No report date'} · ${STATUS_LABEL[report.status]}`}
+              {`${report.report_date ? formatDate(report.report_date) : 'No report date'} · ${STATUS_LABEL[report.status]}`}
               {instrument && phone && (
                 <>
                   {' · '}
@@ -305,19 +385,25 @@ export function ReportDetailScreen({
           pdfUrl={reportPdfUrl(report.id)}
           scanAttachmentId={report.attachments[0]?.id}
           linksInMenu
-          readOnly={report.status === 'finalized' && !editing}
+          readOnly={report.status === 'finalized'}
           busy={saving}
           saveError={saveError?.message ?? null}
-          onRetrySave={saveError ? () => void handleSave(saveError.finalize) : undefined}
-          onEdit={() => setEditing(true)}
-          onCancelEdit={
-            report.status === 'finalized' && editing
-              ? () => {
-                  setFields(report.extracted_fields ?? {});
-                  setReportDate(report.report_date);
-                  setEditing(false);
-                }
+          onRetrySave={
+            saveError
+              ? () => void (saveError.retry === 'reopen' ? handleReopen() : handleSave(saveError.retry === 'finalize'))
               : undefined
+          }
+          onEdit={() => void handleReopen()}
+          photos={
+            photosEnabled === true ? (
+              <PhotoStrip
+                key={report.id}
+                reportId={report.id}
+                photoCount={report.photo_count}
+                locked={report.status === 'finalized'}
+                onCountChange={(count) => setPhotoCount({ reportId: report.id, count })}
+              />
+            ) : undefined
           }
         />
         </>

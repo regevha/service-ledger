@@ -1,0 +1,98 @@
+id: SL-178
+title: Lab manager read from the instrument on the server (API, filters, CSV, PDF, tests)
+owner: backend-dev
+branch: SL-178-lab-manager-server
+wave: 2
+depends_on:
+- SL-177
+migration: false
+files_touched:
+- backend/app/schemas/instruments.py
+- backend/app/services/instruments.py
+- backend/app/schemas/reports.py
+- backend/app/routers/reports.py
+- backend/app/routers/analytics.py
+- backend/app/services/report_views.py
+- backend/app/services/report_filters.py
+- backend/app/services/pdf_report.py
+- backend/README.md
+- backend/tests/test_lab_manager.py
+- backend/tests/test_instruments.py
+- backend/tests/test_analytics.py
+- backend/tests/test_attachment_file.py
+- backend/tests/test_attachment_pages.py
+- backend/tests/test_cancel_job.py
+- backend/tests/test_delete_instrument.py
+- backend/tests/test_delete_report.py
+- backend/tests/test_document_first_flow.py
+- backend/tests/test_error_paths.py
+- backend/tests/test_hebrew_translation.py
+- backend/tests/test_installation_upgrade_type.py
+- backend/tests/test_job_cap_model_calls.py
+- backend/tests/test_live_claude_dispatch.py
+- backend/tests/test_live_claude_failures.py
+- backend/tests/test_page_words.py
+- backend/tests/test_prompt_preview.py
+- backend/tests/test_regressions.py
+- backend/tests/test_relative_paths.py
+- backend/tests/test_report_intake_improvements.py
+- backend/tests/test_report_pdf.py
+- backend/tests/test_report_photos_privacy.py
+- backend/tests/test_report_query_model.py
+- backend/tests/test_report_query_parse.py
+- backend/tests/test_report_reopen.py
+- backend/tests/test_report_search.py
+- backend/tests/test_reports_search_export.py
+- backend/tests/test_reread_baseline.py
+- backend/tests/test_saved_duplicates.py
+- backend/tests/test_saved_filters.py
+- backend/tests/test_stability_quick_fixes.py
+- backend/tests/test_text_reader.py
+- backend/tests/test_worker_on_demand.py
+- backend/mypy-baseline.txt
+- frontend/src/generated/api-schema.ts
+- docs/tasks/SL-178.yml
+read_first:
+- docs/features/lab-manager/API.md
+- docs/features/lab-manager/PRODUCT.md#acceptance-criteria (AC-03 to AC-11)
+- docs/tasks/SL-177.md
+- backend/app/schemas/instruments.py (InstrumentCreate, InstrumentUpdate, InstrumentOut: the distributor field)
+- backend/app/services/instruments.py (update_instrument's setattr loop)
+- backend/app/services/report_filters.py (the model_id and technician filters)
+- backend/app/services/report_views.py
+- backend/app/routers/reports.py (_report_out, the CSV writer, the fields PATCH, the duplicates builder)
+- backend/app/services/pdf_report.py (the "Lab manager" meta row)
+mode: team
+ui: false
+acceptance:
+- AC-01
+- AC-03
+- AC-04
+- AC-05
+- AC-06
+- AC-07
+- AC-08
+- AC-09
+- AC-10
+- AC-11
+# Ships in one PR with SL-179 and SL-180 (branch SL-180-...): the e2e suite cannot pass with the server half alone,
+# because the e2e specs use the per-report name as their marker (as SL-172 shipped inside SL-173's PR).
+# 1. Instrument: lab_manager on InstrumentCreate/InstrumentUpdate/InstrumentOut, trimmed, blank -> None, exactly
+#    like distributor; add it to update_instrument's setattr loop.
+# 2. Reports: technician_name leaves ReportCreate and ReportFieldsUpdate (and the fields PATCH loop); unknown keys
+#    stay ignored. ReportOut/ReportListItemOut keep technician_name (default None), set explicitly from
+#    report.instrument.lab_manager in _report_out, report_views.list_item and the duplicates builder; never read
+#    from the report column. CSV keeps the technician_name column, from the instrument. PDF "Lab manager" line
+#    from the instrument, "—" when none.
+# 3. Filter technician: reports whose instrument's lab_manager ILIKE %text% (subquery like model_id). Analytics and
+#    saved filters go through the same function; the analytics query description may say "instrument's lab manager".
+# 4. Leave no read or write of the reports.technician_name column anywhere in backend/ (app, tests, raw SQL such as
+#    test_relative_paths.py): SL-181 drops it with no other change. Tests that build Report(technician_name=...)
+#    put the name on the instrument instead. POST /reports bodies that only carry {"technician_name": ...} may
+#    stay (the API ignores them); test_lab_manager.py has one test that shows it is ignored.
+# 5. Decision 6 needs no code change (prompts already leave the name out; the stub reader has no such rule). Do not
+#    touch the prompts, privacy.py or the debug log. test_lab_manager.py checks AC-10 and AC-11: a report read from a
+#    document shows only its instrument's value, and an instrument's lab manager is not in the prompt preview.
+# 6. Regenerate frontend/src/generated/api-schema.ts (export_openapi + npm run codegen); no other frontend file.
+# Invented names only in tests ("Dana Example"). Checks: CI's backend pytest command with coverage, ruff, mypy
+# (update mypy-baseline.txt only if it is line-based and lines moved), the schema diff check.

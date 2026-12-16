@@ -13,6 +13,8 @@ import type { ReportTemplate } from '../api';
 import { AttentionStrip } from './review/AttentionStrip';
 import { EditConfirm, FinalizeConfirm } from './review/ConfirmBanners';
 import { ReportDateField } from './review/ReportDateField';
+import { DowntimeFields } from './review/DowntimeFields';
+import type { DowntimeEntry } from '../downtime';
 import { ReviewActions } from './review/ReviewActions';
 import { ReviewField } from './review/ReviewField';
 import { ReviewHeader } from './review/ReviewHeader';
@@ -35,6 +37,10 @@ export function ReviewScreen({
   fields,
   reportDate,
   onReportDateChange,
+  downtime,
+  onDowntimeChange,
+  downtimeDays = null,
+  downtimeSaved = true,
   fieldConfidences,
   fieldConfidenceThreshold,
   placeholderValues = false,
@@ -49,15 +55,16 @@ export function ReviewScreen({
   scanAttachmentId,
   readOnly = false,
   onEdit,
-  onCancelEdit,
   linksInMenu = false,
   extractionSeconds,
   busy = null,
   saveError = null,
   onRetrySave,
   instrumentLine,
+  labManager = null,
   onChangeInstrument,
   onBack,
+  photos,
 }: {
   template: ReportTemplate;
   fields: Record<string, unknown>;
@@ -68,6 +75,11 @@ export function ReviewScreen({
   // reserves, so it can't clash with a template field). YYYY-MM-DD or null.
   reportDate: string | null;
   onReportDateChange: (value: string | null) => void;
+  // Repair reports only (undefined otherwise): the fault date and halves, and the server's number of working days.
+  downtime?: DowntimeEntry;
+  onDowntimeChange?: (value: DowntimeEntry) => void;
+  downtimeDays?: number | null;
+  downtimeSaved?: boolean;
   fieldConfidences: Record<string, number>;
   fieldConfidenceThreshold: number;
   // True when extraction ran without an API key: the values and their
@@ -101,31 +113,37 @@ export function ReviewScreen({
   scanInlineUrl?: string;
   // The scan's attachment id, for the phone's Fields | Scan switch (page images).
   scanAttachmentId?: string;
-  // A finalized report opens read-only: its fields can't be typed into until Edit is pressed.
+  // A finalized report opens read-only: its fields can't be typed into until Edit is pressed and the
+  // confirm's Reopen moves it back to in review (onEdit).
   readOnly?: boolean;
   onEdit?: () => void;
-  // Shown while a finalized report is being edited: throws the changes away.
-  onCancelEdit?: () => void;
   // On a phone the report screen's "⋯" menu carries these two links instead.
   linksInMenu?: boolean;
   // How long reading the document into these fields took, in seconds. Null or undefined: nothing to say.
   extractionSeconds?: number | null;
   // A save or finalize request is in flight. The screen stays where it is (so the scan view, the
   // "checked" marks and the scroll position survive); the buttons just show the progress and wait.
-  busy?: 'save' | 'finalize' | null;
+  busy?: 'save' | 'finalize' | 'reopen' | null;
   // Why the last save or finalize failed. Shown on this screen with a retry; nothing typed is lost.
   saveError?: string | null;
   onRetrySave?: () => void;
   /** Intake only: which unit the report is on and how it was found, with a way back to change it. */
   instrumentLine?: string;
+  /** The lab manager of the report's instrument (report.technician_name): shown as plain text, never edited here. */
+  labManager?: string | null;
   onChangeInstrument?: () => void;
   /** Intake only: back to the Classify step. Shown in the heading row. */
   onBack?: () => void;
+  /**
+   * A saved report's photo block (report photos AC-07, AC-09), shown first in the fields column. It sits
+   * outside the fields' fieldset, so `readOnly` does not disable the thumbnails of a finalized report.
+   */
+  photos?: ReactNode;
 }) {
   // A low-confidence field stays flagged until the technician explicitly marks it checked.
   // Editing the value does not count: they may have typed over it without looking at the scan.
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
-  // A finalized report is the record; opening it for changes asks first.
+  // A finalized report is the record; reopening it for changes asks first.
   const [confirmingEdit, setConfirmingEdit] = useState(false);
   const markChecked = (name: string) => {
     setChecked((prev) => new Set(prev).add(name));
@@ -238,6 +256,7 @@ export function ReviewScreen({
         meta={meta}
         extractionSeconds={extractionSeconds}
         instrumentLine={instrumentLine}
+        labManager={labManager}
         onChangeInstrument={onChangeInstrument}
         onBack={onBack}
         search={search}
@@ -262,8 +281,7 @@ export function ReviewScreen({
 
       {placeholderValues && (
         <Notice tone="warn" id="placeholder-notice">
-          No API key is set, so these values are placeholders, not read from the document. Check every field against the
-          scan.
+          Sample values for the demo, not read from the document. Check each one against the scan.
         </Notice>
       )}
 
@@ -310,6 +328,7 @@ export function ReviewScreen({
           <ReviewRail template={template} reportDateFlagged={reportDateFlagged} isFlagged={isFlagged} readOnly={readOnly} onGo={goToField} />
         }
       >
+      {photos}
       <fieldset className="review-fieldset" disabled={readOnly}>
       <ReadOnlyContext.Provider value={readOnly}>
       <div
@@ -340,6 +359,9 @@ export function ReviewScreen({
           onChange={onReportDateChange}
           onMarkChecked={() => markChecked('report_date')}
         />
+        {downtime && onDowntimeChange && (
+          <DowntimeFields value={downtime} onChange={onDowntimeChange} days={downtimeDays} saved={downtimeSaved} readOnly={readOnly} />
+        )}
         {template.field_schema.fields.map((field, i) => (
           <ReviewField
             key={field.name}
@@ -362,7 +384,7 @@ export function ReviewScreen({
       </fieldset>
 
       {confirmingEdit && onEdit && readOnly && (
-        <EditConfirm onEdit={() => { setConfirmingEdit(false); onEdit(); }} onClose={() => setConfirmingEdit(false)} />
+        <EditConfirm onReopen={() => { setConfirmingEdit(false); onEdit(); }} onClose={() => setConfirmingEdit(false)} />
       )}
 
       {showFinalizeConfirm && (
@@ -383,7 +405,6 @@ export function ReviewScreen({
         confirmingEdit={confirmingEdit}
         onNext={goToNextFlagged}
         onAskEdit={onEdit ? () => setConfirmingEdit(true) : undefined}
-        onCancelEdit={onCancelEdit}
         onSave={onSave}
         onRequestFinalize={onFinalize ? requestFinalize : undefined}
       />

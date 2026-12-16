@@ -1,5 +1,6 @@
+import { formatDate } from '../dates';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ApiError, getHomeSummary, listReportsPage, type HomeSummary, type Instrument, type ReportFilters, type ReportListItem } from '../api';
+import { ApiError, getHomeSummary, getReport, listReportsPage, type HomeSummary, type Instrument, type ReportFilters, type ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { dueText, finalizedNote, instrumentLabel, keptAsReadPercent, maintenanceItems, MIN_FIELDS_FOR_PERCENT, waitingAge, waitingReports } from '../home';
 import { AskReportsBox } from './AskReportsBox';
@@ -13,8 +14,33 @@ interface Loaded {
   summary: HomeSummary;
 }
 
-function formatDay(iso: string): string {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+/** A report uploaded in the app that was left before it was read: it has its scan, so Continue can read it. */
+interface UnfinishedUpload {
+  id: string;
+  fileName: string | null;
+  createdAt: string;
+}
+
+/**
+ * Uploads in the app left before they were read (SL-193): drafts and classified reports, not received by email
+ * (those are in the summary's own list), with their scan and no fields yet. Newest first, at most `limit`.
+ * Advisory: a failure here shows no list rather than an error.
+ */
+async function loadUnfinishedUploads(limit: number): Promise<UnfinishedUpload[]> {
+  const [drafts, classified] = await Promise.all([
+    listReportsPage({ status: 'draft' }, limit, 0),
+    listReportsPage({ status: 'classified' }, limit, 0),
+  ]);
+  const candidates = [...drafts.items, ...classified.items]
+    .filter((r) => r.source_channel !== 'email')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, limit);
+  const reports = await Promise.all(candidates.map((r) => getReport(r.id).catch(() => null)));
+  return reports.flatMap((r) =>
+    r && r.attachments[0] && (r.status === 'draft' || r.status === 'classified') && Object.keys(r.extracted_fields ?? {}).length === 0
+      ? [{ id: r.id, fileName: r.source?.original_filename ?? r.attachments[0].original_filename ?? null, createdAt: r.created_at }]
+      : []
+  );
 }
 
 /**
@@ -26,7 +52,10 @@ function formatDay(iso: string): string {
 export function HomeScreen({
   instruments,
   instrumentsLoading,
+  instrumentsError = null,
+  onRetryInstruments,
   onOpenReport,
+  onContinueReport,
   onOpenInstrument,
   onNewReport,
   onOpenReports,
@@ -36,7 +65,12 @@ export function HomeScreen({
 }: {
   instruments: Instrument[];
   instrumentsLoading: boolean;
+  /** Why the instruments could not be loaded, if they could not; the maintenance figures then say nothing. */
+  instrumentsError?: string | null;
+  /** Loads the instruments again (the Try again button). */
+  onRetryInstruments?: () => void;
   onOpenReport: (reportId: string) => void;
+  onContinueReport: (reportId: string) => void;
   onOpenInstrument: (instrumentId: string) => void;
   onNewReport: () => void;
   onOpenReports: () => void;
@@ -48,6 +82,7 @@ export function HomeScreen({
 }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [unfinished, setUnfinished] = useState<UnfinishedUpload[]>([]);
   // Fixed for the life of the screen, so the lists do not shift if midnight passes while it is open.
   const [today] = useState(() => new Date());
   // True while files are being dragged over the page, so the drop box can show it will take them.
@@ -103,11 +138,26 @@ export function HomeScreen({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadUnfinishedUploads(SHOWN)
+      .then((items) => {
+        if (!cancelled) setUnfinished(items);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // A failed instruments load is not an empty list: the maintenance card and tile then show no figures.
+  const instrumentsFailed = !instrumentsLoading && !!instrumentsError;
   const maintenance = useMemo(() => maintenanceItems(instruments, today), [instruments, today]);
   const overdue = maintenance.filter((m) => m.overdue).length;
   const dueSoon = maintenance.length - overdue;
 
-  const heading = today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const heading = `${today.toLocaleDateString('en-US', { weekday: 'long' })}, ${formatDate(today)}`;
+  const emailDrafts = data?.summary.email_drafts;
 
   return (
     <div className="home" data-testid="home-screen">
@@ -116,15 +166,25 @@ export function HomeScreen({
         <span className="home-date">{heading}</span>
       </div>
 
-      {error && <LoadError message={error} onRetry={() => void load()} />}
+      {/* When both loads failed (the server is down), one notice and one Try again, which loads both again. */}
+      {error && (
+        <LoadError
+          message={error}
+          onRetry={() => {
+            setError(null);
+            void load();
+            if (instrumentsFailed) onRetryInstruments?.();
+          }}
+        />
+      )}
 
       <div className="home-ask" data-testid="home-ask">
         <AskReportsBox
           onApply={onAsk}
           showUnderstood={false}
-          label="Ask about your reports"
+          label="Search your reports"
           placeholder="PM reports on the FACSAria III in September"
-          submitLabel="Show reports"
+          submitLabel="Search"
         />
       </div>
 
@@ -175,12 +235,19 @@ export function HomeScreen({
                 ? 'Nothing is waiting for review'
                 : `Oldest has waited ${waitingAge(data.summary.waiting.oldest_created_at, today) ?? 'a while'}`}
           </span>
+          {!!emailDrafts?.count && <a className="home-tile-link" href="#home-email-drafts-title"
+            onClick={(event) => {
+              event.preventDefault();
+              document.getElementById('home-email-drafts-title')?.focus();
+            }}>
+            {emailDrafts.count} email {emailDrafts.count === 1 ? 'draft needs' : 'drafts need'} action
+          </a>}
         </div>
-        <div className={`stat-tile home-tile${overdue > 0 ? ' attention' : ''}`} data-testid="home-tile-overdue">
-          <span className="stat-value">{instrumentsLoading ? '–' : overdue}</span>
+        <div className={`stat-tile home-tile${!instrumentsFailed && overdue > 0 ? ' attention' : ''}`} data-testid="home-tile-overdue">
+          <span className="stat-value">{instrumentsLoading || instrumentsFailed ? '–' : overdue}</span>
           <span className="stat-label">Instruments overdue for maintenance</span>
           <span className="home-tile-note">
-            {instrumentsLoading
+            {instrumentsLoading || instrumentsFailed
               ? ' '
               : instruments.length === 0
                 ? 'Add instruments to track their service'
@@ -237,7 +304,7 @@ export function HomeScreen({
                   <div className="home-row-main">
                     <span className="home-row-title">{instrumentLabel(r.instrument_model, r.instrument_serial_number)}</span>
                     <span className="home-row-sub">
-                      {[r.report_type ? REPORT_TYPE_LABEL[r.report_type] : null, r.report_date ? formatDay(r.report_date) : null].filter(Boolean).join(' · ') || 'Date not read'}
+                      {[r.report_type ? REPORT_TYPE_LABEL[r.report_type] : null, r.report_date ? formatDate(r.report_date) : null].filter(Boolean).join(' · ') || 'Date not read'}
                     </span>
                   </div>
                   <span className={`status-pill status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
@@ -256,6 +323,38 @@ export function HomeScreen({
               </button>
             </div>
           )}
+          {!!emailDrafts?.count && <div className="home-email-drafts">
+            <h3 id="home-email-drafts-title" tabIndex={-1}>Email drafts that need action</h3>
+            <ul className="home-list">
+              {emailDrafts.items?.map((draft) => (
+                <li className="home-row" key={draft.id}>
+                  <div className="home-row-main">
+                    <span className="home-row-title">{draft.report_type ? REPORT_TYPE_LABEL[draft.report_type] : 'Email draft'}</span>
+                    <span className="home-row-sub">{draft.reason === 'needs_report_type' ? 'Choose the report type' : 'Reading needs attention'}
+                      {' · '}{formatDate(draft.received_at)}</span>
+                  </div>
+                  <button className="btn small" type="button" onClick={() => onContinueReport(draft.id)}>Continue</button>
+                </li>
+              ))}
+            </ul>
+            {emailDrafts.count > (emailDrafts.items?.length ?? 0) && <div className="home-more">
+              <button type="button" className="link-button" onClick={onOpenReports}>See all reports</button>
+            </div>}
+          </div>}
+          {unfinished.length > 0 && <div className="home-email-drafts" data-testid="home-unfinished">
+            <h3 id="home-unfinished-title">Uploads not finished</h3>
+            <ul className="home-list">
+              {unfinished.map((upload) => (
+                <li className="home-row" key={upload.id} data-testid="home-unfinished-row" data-report-id={upload.id}>
+                  <div className="home-row-main">
+                    <span className="home-row-title">{upload.fileName ?? 'Uploaded report'}</span>
+                    <span className="home-row-sub">Not read yet · uploaded {formatDate(upload.createdAt)}</span>
+                  </div>
+                  <button className="btn small" type="button" data-testid="home-unfinished-continue" onClick={() => onContinueReport(upload.id)}>Continue</button>
+                </li>
+              ))}
+            </ul>
+          </div>}
         </section>
 
         <section className="home-card" aria-labelledby="home-maintenance-title">
@@ -266,19 +365,20 @@ export function HomeScreen({
             </button>
           </div>
           {instrumentsLoading && <div className="home-empty">Loading…</div>}
-          {!instrumentsLoading && maintenance.length === 0 && (
+          {instrumentsFailed && !error && instrumentsError && <LoadError message={instrumentsError} onRetry={onRetryInstruments} />}
+          {!instrumentsLoading && !instrumentsFailed && maintenance.length === 0 && (
             <div className="home-empty" data-testid="home-maintenance-empty">
               No instrument is overdue or due soon.
             </div>
           )}
-          {maintenance.length > 0 && (
+          {!instrumentsFailed && maintenance.length > 0 && (
             <ul className="home-list" data-testid="home-maintenance">
               {maintenance.slice(0, SHOWN).map((m) => (
                 <li key={m.id}>
                   <button type="button" className="home-row home-row-button" data-testid="home-maintenance-row" onClick={() => onOpenInstrument(m.id)}>
                     <div className="home-row-main">
                       <span className="home-row-title">{m.label}</span>
-                      <span className="home-row-sub">{[m.place, `Due ${formatDay(m.dueDate)}`].filter(Boolean).join(' · ')}</span>
+                      <span className="home-row-sub">{[m.place, `Due ${formatDate(m.dueDate)}`].filter(Boolean).join(' · ')}</span>
                     </div>
                     <span className={`status-pill maintenance-${m.overdue ? 'overdue' : 'due_soon'}`}>{dueText(m.days)}</span>
                   </button>
@@ -286,7 +386,7 @@ export function HomeScreen({
               ))}
             </ul>
           )}
-          {maintenance.length > SHOWN && (
+          {!instrumentsFailed && maintenance.length > SHOWN && (
             <div className="home-more">
               {maintenance.length - SHOWN} more.{' '}
               <button type="button" className="link-button" onClick={onOpenInstruments}>

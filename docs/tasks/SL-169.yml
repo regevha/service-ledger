@@ -1,0 +1,28 @@
+id: SL-169
+title: 'Privacy acceptance suite: faces, metadata, logs, exports'
+owner: tester
+branch: SL-169-report-photos-privacy-tests
+wave: 4
+depends_on:
+- SL-166
+migration: false
+files_touched:
+- backend/tests/test_report_photos_privacy.py
+- docs/tasks/SL-169.yml
+read_first:
+- docs/features/report-photos/PRODUCT.md#privacy
+- docs/features/report-photos/API.md#logging
+- backend/tests/fixtures/photo_faces/LICENSES.md
+- docs/tasks/SL-166.md
+mode: team
+ui: false
+acceptance:
+- AC-06
+- AC-15
+- AC-21
+- AC-30
+- AC-31
+# Through the API: every test face blurred in the stored file and thumbnail (compare with the detector on the
+# stored bytes); GPS, camera model and date gone from file, thumbnail and download; captured logs hold no
+# caption or file name; report PDF, CSV export, vendor summary and a stubbed model prompt hold no photo; no
+# extraction job created and the daily cap unchanged.

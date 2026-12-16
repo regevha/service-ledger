@@ -147,10 +147,12 @@ def test_filter_goes_stale_when_its_instrument_is_deleted(client):
 
 def test_stored_filter_returns_the_same_rows_as_the_same_query_by_hand(client, db_session):
     inst_id = _instrument_id(client)
+    # The lab manager (the `technician` key) is matched against the instrument's.
+    client.patch(f"/instruments/{inst_id}", json={"lab_manager": "Dana Example"}).raise_for_status()
     db_session.add_all(
         [
-            models.Report(instrument_id=inst_id, status=models.ReportStatus.finalized, technician_name="Dana Levi"),
-            models.Report(instrument_id=inst_id, status=models.ReportStatus.draft, technician_name="Dana Levi"),
+            models.Report(instrument_id=inst_id, status=models.ReportStatus.finalized),
+            models.Report(instrument_id=inst_id, status=models.ReportStatus.draft),
         ]
     )
     db_session.commit()

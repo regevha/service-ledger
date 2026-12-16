@@ -4,6 +4,7 @@ import { ACCEPTED_TYPES } from '../uploadFiles';
 import { runItem } from '../batchRun';
 import { STATE_LABEL, WORKING_STATES, runPool, stateForReportStatus, summarize, type BatchItem } from '../batchState';
 import { REPORT_TYPE_LABEL } from '../labels';
+import { BATCH_KEEP_TAB_OPEN } from '../connectionWording';
 
 // How many files are read at once. The reading itself is queued on the server's worker; a few in flight keeps
 // the list moving without piling a whole folder of jobs onto it.
@@ -29,7 +30,6 @@ export function BatchIntake({
   onBack: () => void;
 }) {
   const [items, setItems] = useState<BatchItem[]>([]);
-  const [technician, setTechnician] = useState('');
   const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -76,7 +76,7 @@ export function BatchIntake({
         patch(item.id, { state: 'failed', message: 'Stopped before it started.' });
         return;
       }
-      await runItem(item.file, technician.trim() || null, (change) => patch(item.id, change), controller.signal);
+      await runItem(item.file, (change) => patch(item.id, change), controller.signal);
     });
     abort.current = null;
     setRunning(false);
@@ -121,7 +121,12 @@ export function BatchIntake({
       <div className="batch-head">
         <div>
           <h1 className="batch-title">Several PDFs</h1>
-          <p className="batch-sub">Each file is read on its own. You check and approve each one on its report screen.</p>
+          <p className="batch-sub">Each file is read on its own. You check and finalize each one on its report screen.</p>
+          {running && (
+            <p className="batch-sub" data-testid="batch-keep-open">
+              {BATCH_KEEP_TAB_OPEN}
+            </p>
+          )}
         </div>
         <button type="button" className="btn" onClick={onBack}>
           Back to New report
@@ -163,13 +168,9 @@ export function BatchIntake({
             <div className="batch-counts" data-testid="batch-counts" aria-live="polite">
               <span>{counts.total} files</span>
               <span>{counts.ready} ready to check</span>
-              <span>{counts.approved} approved</span>
+              <span>{counts.approved} finalized</span>
               {counts.stopped > 0 && <span className="batch-flag">{counts.stopped} need you</span>}
             </div>
-            <label className="batch-tech">
-              <span>Technician</span>
-              <input value={technician} onChange={(e) => setTechnician(e.target.value)} disabled={running} aria-label="Technician name" placeholder="Optional" />
-            </label>
             <div className="batch-actions">
               {idle && (
                 <button type="button" className="btn primary" data-testid="batch-start" onClick={() => void start()}>

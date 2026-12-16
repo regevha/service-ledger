@@ -72,7 +72,7 @@
 }
 .instrument-report-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 96px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 176px;
   gap: 10px;
   align-items: center;
   padding: 14px 20px;
@@ -98,6 +98,19 @@
 }
 .instrument-report-row-body:hover {
   background: var(--accent-soft);
+}
+
+/* The Status cell holds the status pill and, with photos, a photo count pill (issue #535). The column fits both
+   side by side; if they still don't fit they wrap onto a second line instead of running past the table's edge,
+   where overflow: hidden clipped them. */
+.instrument-report-row > span[data-label='Status'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.instrument-report-row > span[data-label='Status'] .photo-count-pill {
+  margin-left: 0;
 }
 
 @media (max-width: 620px) {
@@ -218,6 +231,10 @@
     radial-gradient(farthest-side at 0 50%, var(--shadow-color), transparent) 0 0 / 10px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--shadow-color), transparent) 100% 0 / 10px 100% no-repeat scroll;
 }
+/* The Trend shows its chart and, just below it, the same values as a table (issue #449). */
+.trend-chart-wrap + .trend-table-wrap {
+  margin-top: 12px;
+}
 .trend-table-wrap:focus-visible {
   /* The wrapper is focusable so the keyboard can scroll it sideways; show where the focus is. */
   outline: 2px solid var(--accent);
@@ -249,6 +266,60 @@
   letter-spacing: 0.05em;
   color: var(--text-faint);
   font-weight: 600;
+}
+
+/* Reports per instrument / model (Analytics): the trend table, with text columns that read left. */
+.count-view {
+  /* The columns depend on the room the section has, not the window: the fleet list takes part of it. */
+  container-type: inline-size;
+}
+.count-view > .view-switch {
+  /* The phone rule that pins the Fields | Scan switch must not pin this one over the rows. */
+  position: static;
+  width: fit-content;
+  margin-bottom: 8px;
+}
+.count-table th,
+.count-table td,
+.count-table th:first-child {
+  text-align: left;
+  font-family: var(--font-ui);
+  white-space: normal;
+}
+.count-table tbody th,
+.count-table tbody .count-wide {
+  /* A long name or serial wraps rather than pushing the count out of view. */
+  overflow-wrap: anywhere;
+}
+.count-table tbody th {
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text);
+  font-weight: 400;
+}
+.count-table .count-num {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.count-table tfoot th,
+.count-table tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+}
+.count-sub {
+  display: none;
+}
+@container (max-width: 700px) {
+  /* The name carries the model, institution and serial, so the count stays on screen. */
+  .count-table .count-wide {
+    display: none;
+  }
+  .count-sub {
+    display: block;
+    color: var(--text-muted);
+    font-size: 0.74rem;
+  }
 }
 
 .trend-single-point {

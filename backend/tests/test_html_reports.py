@@ -14,7 +14,7 @@ from app.services.report_keywords import check_service_report_text
 
 REPORT = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Service Report</title>
 <style>td{color:red}</style><script>alert(1)</script></head><body>
-<h1>Service report</h1><p>Work order: WO-04215114</p>
+<h1>Service report</h1><p>Work order: WO-04000099</p>
 <table><tr><td>Serial number</td><td>QQ12345</td></tr><tr><td>Labour hours</td><td>2.5</td></tr></table>
 <p>Work performed: replaced the pump. Parts replaced: seal kit. Visit date 2026-11-20. Technician A. Example.</p>
 <p>Instrument model: Test Cytometer. Fault: no flow. Repair completed.</p></body></html>""".encode()
@@ -157,7 +157,7 @@ def test_real_html_report_passes_the_gate(client, run_worker):
 # Near misses the first gate rejected: a real report may mention an error code, an invoice block or a
 # password reset below its heading, and Hebrew uses the definite article and abbreviations.
 REAL_WITH_NOISE = b"""<html><head><title>Field service report</title></head><body><h1>Field service report</h1>
-<p>Serial number: AB1234. Work order: WO-04215114. Technician: A. Example. Visit date: 2026-11-20.</p>
+<p>Serial number: AB1234. Work order: WO-04000099. Technician: A. Example. Visit date: 2026-11-20.</p>
 <p>Work performed: replaced the detector board; the instrument logged Error 404 not found on the board and Error 503.
 Parts replaced: board. Labour hours: 3. Invoice to: the customer account. Customer asked for a password reset on the PC.</p></body></html>"""
 HEBREW_VARIANTS = (

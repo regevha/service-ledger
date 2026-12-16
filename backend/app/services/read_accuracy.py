@@ -194,7 +194,7 @@ def read_accuracy(db: Session, today: date, days: int | None) -> schemas.ReadAcc
                         report_id=report.id,
                         finalized_at=report.finalized_at,
                         instrument=_instrument_name(report),
-                        form=_template_name(report.template),
+                        form=_template_name(report.applied_template),
                         field=key,
                         read=_show(read),
                         kept=_show(kept.get(key)),
@@ -220,7 +220,7 @@ def read_accuracy(db: Session, today: date, days: int | None) -> schemas.ReadAcc
             continue
         untouched = int(same == counted)
         from_reread += int(params.get("baseline") == "reread")
-        prompt = by_prompt.setdefault((*prompt_key, _template_name(report.template)), {"fields": 0, "unchanged": 0, "reports": 0})
+        prompt = by_prompt.setdefault((*prompt_key, _template_name(report.applied_template)), {"fields": 0, "unchanged": 0, "reports": 0})
         prompt["fields"] += counted
         prompt["unchanged"] += same
         prompt["reports"] += 1
@@ -236,7 +236,7 @@ def read_accuracy(db: Session, today: date, days: int | None) -> schemas.ReadAcc
             week["reports"] += 1
             week["untouched"] += untouched
         form_key = str(report.template_id) if report.template_id else "none"
-        form = by_form.setdefault(form_key, {"template_id": report.template_id, "form": _template_name(report.template), "fields": 0, "unchanged": 0, "reports": 0, "untouched": 0})
+        form = by_form.setdefault(form_key, {"template_id": report.template_id, "form": _template_name(report.applied_template), "fields": 0, "unchanged": 0, "reports": 0, "untouched": 0})
         form["fields"] += counted
         form["unchanged"] += same
         form["reports"] += 1

@@ -48,7 +48,11 @@ def numeric_field_names(session) -> list[str]:
     """The names of the fields that hold numbers in any template (plain, per laser or per detector), sorted,
     so a plain-words search can be told which fields a condition may name. Table columns inside a list are not included."""
     names: set[str] = set()
-    for (schema,) in session.query(models.ReportTemplate.field_schema).all():
+    schema = models.Report.template_snapshot["field_schema"]
+    definitions = session.query(models.ReportTemplate.field_schema).union(
+        session.query(schema).filter(models.Report.template_snapshot.is_not(None))
+    )
+    for (schema,) in definitions:
         fields = schema.get("fields") if isinstance(schema, dict) else schema
         for item in fields or []:
             if isinstance(item, dict) and item.get("type") in NUMERIC_FIELD_TYPES and isinstance(item.get("name"), str):
@@ -89,7 +93,8 @@ def apply_report_filters(
 ) -> Query:
     """Narrow a query on Report. `model_id` keeps the reports of every instrument of that model
     record (instrument_models.id); with `instrument_id` too, both must hold. `technician` is a
-    case-insensitive partial match (ILIKE); `q` is the word-based free-text search, which covers
+    case-insensitive partial match (ILIKE, trimmed) on the lab manager of the report's instrument, so a report
+    with no instrument never matches; `q` is the word-based free-text search, which covers
     finalized reports only (services/report_search.py), so combined with another status it is
     simply empty. `number_field`, `number_op` and `number_value` together are a condition on a number in the report's fields
     ("laser delay above 29"); like `q` it covers finalized reports only (values still being checked can change)."""
@@ -102,15 +107,20 @@ def apply_report_filters(
     if place_id:
         query = query.filter(models.Report.instrument_id.in_(select(models.Instrument.id).where(models.Instrument.place_id.in_(_place_ids(query, place_id)))))
     if report_type:
-        query = query.join(models.ReportTemplate).filter(models.ReportTemplate.report_type == report_type)
+        query = query.filter(models.Report.template_snapshot["report_type"].astext == report_type.value)
     if date_from:
         query = query.filter(models.Report.report_date >= date_from)
     if date_to:
         query = query.filter(models.Report.report_date <= date_to)
     if status:
         query = query.filter(models.Report.status == status)
+    technician = (technician or "").strip()
     if technician:
-        query = query.filter(models.Report.technician_name.ilike(f"%{technician}%"))
+        query = query.filter(
+            models.Report.instrument_id.in_(
+                select(models.Instrument.id).where(models.Instrument.lab_manager.ilike(f"%{technician}%"))
+            )
+        )
     if q:
         match, _rank = report_search.match_expressions(q)
         query = query.filter(report_search.finalized_only(), match)

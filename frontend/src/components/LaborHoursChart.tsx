@@ -1,7 +1,7 @@
 import type { InstrumentRollup } from '../api';
 import { HorizontalBarChart } from './HorizontalBarChart';
 
-/** Work hours per instrument, most hours first, as horizontal bars. */
+/** Labor hours per instrument, most hours first, as horizontal bars. */
 
 function hoursText(hours: number): string {
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`;
@@ -13,7 +13,7 @@ export function LaborHoursChart({ rows }: { rows: InstrumentRollup[] }) {
     <HorizontalBarChart
       testId="labor-chart"
       barClass="labor-bar"
-      ariaLabel="Work hours per instrument"
+      ariaLabel="Labor hours per instrument"
       format={hoursText}
       items={sorted.map((r) => ({
         key: r.instrument_id,

@@ -169,19 +169,36 @@ def list_makers(db: Session) -> list[models.Manufacturer]:
     return db.query(models.Manufacturer).order_by(func.lower(models.Manufacturer.name)).all()
 
 
-def create_maker(db: Session, name: str, aliases: list[str]) -> models.Manufacturer:
+def create_maker(db: Session, name: str, aliases: list[str], *, commit: bool = True) -> models.Manufacturer:
+    """Adds a maker. With `commit=False` the row is only flushed, so a caller can save
+    it together with other rows in one transaction."""
     name, aliases = spellings(name, aliases)
     if _clash(db, name, aliases, None):
         raise ConflictError(_CONFLICT)
     maker = models.Manufacturer(name=name, aliases=aliases)
     db.add(maker)
     try:
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except IntegrityError:
         db.rollback()
         raise ConflictError(_CONFLICT) from None
-    db.refresh(maker)
+    if commit:
+        db.refresh(maker)
     return maker
+
+
+def add_aliases(db: Session, maker: models.Manufacturer, aliases: list[str]) -> bool:
+    """Adds the aliases the maker lacks, keeping its name and its existing aliases. Does not
+    commit. True when something was added. An alias another maker answers to is refused."""
+    _, kept = spellings(maker.name, [*(maker.aliases or []), *aliases])
+    if kept == list(maker.aliases or []):
+        return False
+    if _clash(db, maker.name, kept, maker.id):
+        raise ConflictError(_CONFLICT)
+    maker.aliases = kept
+    return True
 
 
 def update_maker(db: Session, maker_id: uuid.UUID, name: str | None, aliases: list[str] | None) -> models.Manufacturer:

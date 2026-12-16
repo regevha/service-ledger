@@ -10,10 +10,12 @@ from __future__ import annotations
 from app.schemas.analytics import *  # noqa: F401,F403
 from app.schemas.config import *  # noqa: F401,F403
 from app.schemas.extraction import *  # noqa: F401,F403
+from app.schemas.fault_patterns import *  # noqa: F401,F403
 from app.schemas.home import *  # noqa: F401,F403
 from app.schemas.instrument_models import *  # noqa: F401,F403
 from app.schemas.instruments import *  # noqa: F401,F403
 from app.schemas.places import *  # noqa: F401,F403
+from app.schemas.report_photos import *  # noqa: F401,F403
 from app.schemas.reports import *  # noqa: F401,F403
 from app.schemas.saved_filters import *  # noqa: F401,F403
 from app.schemas.templates import *  # noqa: F401,F403

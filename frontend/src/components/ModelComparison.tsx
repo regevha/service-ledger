@@ -12,7 +12,9 @@ import {
 import { useAsyncEffect } from '../hooks/useAsyncEffect';
 import { ChartSection } from './ChartSection';
 import { useElementWidth } from '../hooks/useElementWidth';
-import { SERIES_COLORS, formatDate, formatValue, niceCeil } from './InstrumentTrendChart';
+import { SERIES_COLORS, formatValue, niceCeil } from './InstrumentTrendChart';
+import { formatDate } from '../dates';
+import { INSTRUMENT_STATUS_LABEL } from '../labels';
 
 /**
  * "Compare units of the same model" on the Analytics tab: every serial of one
@@ -54,7 +56,7 @@ function UnitTable({ units }: { units: UnitComparison[] }) {
                 {u.serial_number}
                 <span className="bar-sublabel"> {u.name}</span>
               </td>
-              <td>{u.status}</td>
+              <td>{INSTRUMENT_STATUS_LABEL[u.status]}</td>
               <td>{u.finalized_report_count}</td>
               <td>{u.last_report_date ? formatDate(u.last_report_date) : '—'}</td>
               <td>

@@ -44,7 +44,6 @@ async function repair(request: APIRequestContext, instrumentId: string, template
     templateId,
     model: '',
     reportType: 'repair',
-    technician: 'Dana Levi',
     fields: { fault_category: fault, labor_hours: hours },
     reportDate: day ?? undefined,
     finalize: true,

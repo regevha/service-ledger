@@ -46,7 +46,7 @@ def _count(table: str) -> int:
 
 
 def test_deleting_a_draft_report_removes_it(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
 
     response = client.delete(f"/reports/{report['id']}")
 
@@ -76,8 +76,8 @@ def test_deleting_removes_attachments_jobs_and_scan_files(client, run_worker, mo
 
 
 def test_deleting_one_report_leaves_other_reports_and_their_files_alone(client):
-    keep = client.post("/reports", json={"technician_name": "keep"}).json()
-    drop = client.post("/reports", json={"technician_name": "drop"}).json()
+    keep = client.post("/reports", json={}).json()
+    drop = client.post("/reports", json={}).json()
     kept_attachment = client.post(f"/reports/{keep['id']}/attachments", files={"file": PDF}).json()
     client.post(f"/reports/{drop['id']}/attachments", files={"file": ("other.pdf", b"%PDF-1.4 y", "application/pdf")})
 
@@ -149,8 +149,8 @@ def test_deleting_one_copy_of_a_report_loaded_twice_leaves_the_other(client):
     """The same file uploaded twice makes two separate reports (duplicate
     detection only warns), each with its own attachment row and folder on
     disk, so deleting one must not touch the other."""
-    first = client.post("/reports", json={"technician_name": "first"}).json()
-    second = client.post("/reports", json={"technician_name": "second"}).json()
+    first = client.post("/reports", json={}).json()
+    second = client.post("/reports", json={}).json()
     client.post(f"/reports/{first['id']}/attachments", files={"file": PDF})
     dup = client.post(f"/reports/{second['id']}/attachments", files={"file": PDF}).json()
     assert dup["duplicate_report_ids"] == [first["id"]]

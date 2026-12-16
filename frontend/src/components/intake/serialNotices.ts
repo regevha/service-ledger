@@ -1,3 +1,5 @@
+import { formatDate } from '../../dates';
+import { STATUS_LABEL } from '../../labels';
 import { type ClassificationResult, type Instrument, type Report, type SerialMatch } from '../../api';
 
 export type SerialNotice = { tone: 'info' | 'warn'; text: string };
@@ -15,8 +17,8 @@ export function describeDuplicates(duplicates: Record<string, Report | null>): s
   if (reports.length === 0) return null;
   const describe = (r: Report | null) => {
     if (!r) return 'another report';
-    const who = r.technician_name ? ` by ${r.technician_name}` : '';
-    return `${/^[aeiou]/i.test(r.status) ? 'an' : 'a'} ${r.status} report${who} from ${r.report_date ?? r.created_at.slice(0, 10)}`;
+    const who = r.technician_name ? `, lab manager ${r.technician_name}` : '';
+    return `a report from ${formatDate(r.report_date ?? r.created_at)} (${STATUS_LABEL[r.status]}${who})`;
   };
   return `This document looks already on file: ${reports.map(describe).join('; ')}. If it is a re-scan of the same visit, finalizing records the visit twice.`;
 }

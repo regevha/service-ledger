@@ -48,7 +48,7 @@ interface Route {
 function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const view = VIEWS.find((v) => v === parts[0]) ?? 'home';
-  return { view, sub: view === 'reports' || view === 'admin' ? parts.slice(1).join('/') : '' };
+  return { view, sub: view === 'reports' || view === 'admin' || view === 'new' ? parts.slice(1).join('/') : '' };
 }
 
 // The top-level app shell: the masthead, the view tabs, and the fleet list
@@ -68,11 +68,28 @@ export default function App() {
   // Independent of IntakeFlow's own internal phase state (upload → classify
   // → review → done) — `view` just switches which top-level screen is
   // showing. Switching to 'reports' and back leaves an in-progress intake
-  // exactly where it was, since IntakeFlow stays mounted underneath.
+  // exactly where it was, since IntakeFlow stays mounted (hidden) once opened.
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const view = route.view;
+  const viewRef = useRef(view);
   // Changing this discards the intake flow's state (and any work still running in it): "Cancel".
   const [intakeKey, setIntakeKey] = useState(0);
+  const [resumeReportId, setResumeReportId] = useState<string | undefined>(() => route.view === 'new' ? route.sub || undefined : undefined);
+  const resumeRef = useRef(resumeReportId);
+  // For the callbacks below, which run after the render that changed these.
+  useEffect(() => {
+    viewRef.current = view;
+    resumeRef.current = resumeReportId;
+  });
+  // Once the intake flow has been opened it stays mounted (hidden) on the other tabs, as the several-files
+  // screen does, so a report keeps reading and is still there when the person comes back (SL-193).
+  const [intakeOpened, setIntakeOpened] = useState(false);
+  if (view === 'new' && !intakeOpened) setIntakeOpened(true);
+  // Forget the intake flow (it is started afresh, hidden, with no report to continue).
+  const resetIntake = useCallback(() => {
+    setIntakeKey((k) => k + 1);
+    setResumeReportId(undefined);
+  }, []);
   // Once the several-files screen has been opened it stays mounted (hidden), so its list survives checking a report.
   const [batchOpened, setBatchOpened] = useState(false);
   // Files dropped on Home, waiting for the several-files screen to take them (a new nonce is a new drop).
@@ -100,7 +117,8 @@ export default function App() {
 
   const requestLeave = useCallback((run: () => void, opts: { message?: string; target?: View; revert?: () => void } = {}) => {
     const guard = guardRef.current;
-    // The intake flow stays mounted on its own tab, so going there loses nothing.
+    // Unsaved edits are only ever on the review step, and the intake flow lets go of a read report when
+    // another tab is shown (it stays mounted only while reading), so only going to its own tab loses nothing.
     const losesEdits = guard?.dirty === true && !(guard.scope === 'new' && opts.target === 'new');
     if (!losesEdits) {
       run();
@@ -109,15 +127,26 @@ export default function App() {
     setPendingLeave({ run, message: opts.message ?? 'You have changes on this screen that are not saved.', revert: opts.revert });
   }, []);
 
+  // A report or instrument page opened from Home or the Instruments tab: its Back returns there, not to the
+  // Reports list (issue #558). Set by those two openers only; a page opened inside Reports keeps its own Back.
+  // Choosing a tab, or leaving the Reports tab any other way, forgets it.
+  const [reportsFrom, setReportsFrom] = useState<'home' | 'instruments' | null>(null);
+
   // Go to a screen: the address bar changes (a new history entry) and the app follows it.
   // `force` skips the question, for moves that lose nothing (the intake flow keeps its state while the
-  // Templates tab builds a template for it).
+  // Templates tab builds a template for it). New report with no report named goes back to the flow that
+  // is there, a continued report included; `fresh` starts a new one instead.
   const navigate = useCallback(
-    (next: View, sub = '', opts: { force?: boolean } = {}) => {
+    (next: View, sub = '', opts: { force?: boolean; fresh?: boolean; from?: 'home' | 'instruments' | null } = {}) => {
+      if (next === 'new' && !sub && !opts.fresh) sub = resumeRef.current ?? '';
       const hash = `#/${next}${sub ? `/${sub}` : ''}`;
       const go = () => {
         // A pending template request only lives while the Templates tab is showing it.
         if (next !== 'templates') setTemplateRequest(null);
+        // Set only once the move happens, so "Stay" on the leave question keeps the page's Back as it was.
+        if (opts.from) setReportsFrom(opts.from);
+        else if (next !== 'reports' || !sub || opts.from === null) setReportsFrom(null);
+        if (next === 'new') setResumeReportId(sub || undefined);
         shownHash.current = hash;
         if (window.location.hash !== hash) window.location.hash = hash;
         setRoute((r) => (r.view === next && r.sub === sub ? r : { view: next, sub }));
@@ -127,7 +156,8 @@ export default function App() {
     },
     [requestLeave]
   );
-  const selectView = (next: View) => navigate(next);
+  const openFrom = (from: 'home' | 'instruments', sub: string) => navigate('reports', sub, { from });
+  const selectView = (next: View) => navigate(next, '', { from: null });
 
   // A question about instruments ("more than 2 repairs this year") is answered on the Instruments tab, not by a report search.
   const [instrumentAsk, setInstrumentAsk] = useState<InstrumentAsk | null>(null);
@@ -160,6 +190,8 @@ export default function App() {
         () => {
           shownHash.current = hash;
           if (next.view !== 'templates') setTemplateRequest(null);
+          if (next.view !== 'reports' || !next.sub) setReportsFrom(null);
+          if (next.view === 'new') setResumeReportId(next.sub || undefined);
           setRoute(next);
         },
         // Staying puts the address bar back where the screen still is.
@@ -273,14 +305,17 @@ export default function App() {
       <ToastHost />
 
       <div className="app-shell">
-        {/* The intake flow is rendered (hidden) while the Templates tab shows a
-            request made from it, so the waiting report is still there when the
-            template is saved; in every other case it is only mounted on its own
-            tab, as before. */}
-        {(view === 'new' || templateRequest !== null) && (
+        {/* Once opened, the intake flow stays mounted (hidden) while another tab is shown, so a report
+            keeps reading, a waiting report is still there when a template is saved, and the flow is where
+            the person left it when they come back. A read report (review, done) is let go when the person
+            leaves it, as before: it waits on Home and Reports. */}
+        {(view === 'new' || intakeOpened || templateRequest !== null) && (
           <div hidden={view !== 'new'}>
             <IntakeFlow
-              key={intakeKey}
+              key={`${intakeKey}:${resumeReportId ?? ''}`}
+              resumeReportId={resumeReportId}
+              active={view === 'new'}
+              onReset={resetIntake}
               instruments={instruments}
               instrumentsError={instrumentsError}
               fieldConfidenceThreshold={config.field_confidence_threshold}
@@ -296,7 +331,11 @@ export default function App() {
               onBatchFiles={openBatchWith}
               onOpenReport={(reportId) => navigate('reports', reportId)}
               onViewInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
-              onCancel={() => setIntakeKey((k) => k + 1)}
+              onCancel={() => {
+                resetIntake();
+                // A cancel that finishes after the person moved on does not pull them back.
+                if (viewRef.current === 'new') navigate('new', '', { force: true, fresh: true });
+              }}
             />
           </div>
         )}
@@ -309,8 +348,11 @@ export default function App() {
           <HomeScreen
             instruments={instruments}
             instrumentsLoading={instrumentsLoading}
-            onOpenReport={(reportId) => navigate('reports', reportId)}
-            onOpenInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
+            instrumentsError={instrumentsError}
+            onRetryInstruments={() => void refreshInstruments()}
+            onOpenReport={(reportId) => openFrom('home', reportId)}
+            onContinueReport={(reportId) => navigate('new', reportId)}
+            onOpenInstrument={(instrumentId) => openFrom('home', `instrument/${instrumentId}`)}
             onNewReport={() => selectView('new')}
             onOpenReports={() => selectView('reports')}
             onOpenInstruments={() => selectView('instruments')}
@@ -350,7 +392,7 @@ export default function App() {
               // Saved or cancelled, the waiting report is on the New report tab:
               // after a save it reads itself again with the new template.
               if (saved) setTemplateCreated({ template: saved, nonce: Date.now() });
-              navigate('new', '', { force: true });
+              navigate('new', resumeReportId ?? '', { force: true });
             }}
           />
         )}
@@ -360,7 +402,7 @@ export default function App() {
             loading={instrumentsLoading}
             error={instrumentsError}
             onRefresh={refreshInstruments}
-            onOpenTrend={(instrumentId) => navigate('reports', `instrument/${instrumentId}/trend`)}
+            onOpenTrend={(instrumentId) => openFrom('instruments', `instrument/${instrumentId}/trend`)}
           />
         )}
         {view === 'reports' && (
@@ -372,6 +414,16 @@ export default function App() {
               onPath={(sub) => navigate('reports', sub)}
               initialFilters={homeFilters ?? undefined}
               onInitialFiltersUsed={() => setHomeFilters(null)}
+              onContinue={(id) => navigate('new', id)}
+              outsideBack={
+                reportsFrom
+                  ? {
+                      label: reportsFrom === 'home' ? 'Back to Home' : 'Back to Instruments',
+                      // The page's own Back has already asked about unsaved edits, so this does not ask again.
+                      go: () => navigate(reportsFrom, '', { force: true, from: null }),
+                    }
+                  : undefined
+              }
             />
           </KeptSearchGate>
         )}

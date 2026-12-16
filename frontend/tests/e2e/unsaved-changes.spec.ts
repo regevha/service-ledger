@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
 import { uniqueFixture, uniquePdf } from './unique-upload';
 import { BACKEND_PORT } from '../../playwright.config';
+import { markerInstrument } from './helpers/api';
 
 // Leaving a screen that has unsaved edits (PR 3 of the review-and-finalize plan): a tab, the browser's
 // Back button, a screen's own Back and "Back to Classify" all ask first: Stay, Discard changes, Save and leave.
@@ -19,14 +20,14 @@ async function openIntakeReview(page: Page, startAt = '/') {
   await page.goto(startAt);
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
 }
 
+/** A read draft found in the list by `technician`: the lab manager of the throwaway unit it is on. */
 async function seedDraft(request: APIRequestContext, technician: string): Promise<string> {
-  const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: technician } })).json();
-  const instruments = await (await request.get(`${API_BASE}/instruments`)).json();
-  const instrument = instruments.find((i: { model: string }) => i.model === 'LSRFortessa');
+  const report = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
+  const instrument = { id: await markerInstrument(request, { model: 'LSRFortessa', labManager: technician }) };
   const templates = await (
     await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model: 'LSRFortessa' } })
   ).json();
@@ -135,7 +136,7 @@ test('nothing unsaved: tabs and Back to Classify just go, with no question', asy
 
   // Saved edits are no longer unsaved edits.
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
   await firstText(page).fill('Typed and saved');
   await page.click('button:has-text("Save corrections")');

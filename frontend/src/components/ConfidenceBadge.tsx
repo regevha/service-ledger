@@ -36,6 +36,6 @@ export function classificationLabel(reader: Reader, confidence: number, fromTask
     if (confidence <= 0) return 'not found';
     return fromTaskCode ? 'from task code' : 'read from document text';
   }
-  if (reader === 'stub') return 'demo value';
+  if (reader === 'stub') return 'sample value';
   return undefined;
 }

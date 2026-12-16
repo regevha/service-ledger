@@ -12,6 +12,8 @@ test('the Admin export link follows the chosen filters and downloads the filtere
   await page.goto('/#/new');
   await page.getByTestId('tab-admin').click();
   await expect(page.getByTestId('admin-screen')).toBeVisible();
+  // Admin opens on Email intake (#566); Data export is one click away.
+  await page.click('.admin-nav-item:has-text("Data export")');
 
   const exportLink = page.getByTestId('admin-export-link');
   // Finalized reports are the default choice.

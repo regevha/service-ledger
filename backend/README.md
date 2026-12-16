@@ -76,14 +76,14 @@ backend/
       places.py             GET/POST /places, PATCH/DELETE /places/{id}, POST .../{id}/merge — places as records: the record is the only copy (a rename or move shows at once on the instruments in it); delete only when nothing is inside and no instrument points at it; merge only the same kind, moves instruments and the places inside, refusing when both have an inside place of the same name
       instrument_types.py    GET/POST /instrument-types — the managed list of kinds of instrument (the baseline migration). Seeded: Flow cytometer (`facs`), Electron microscope, ImageStream, Mass spectrometer, PCR machine (`ensure_default_types`, run by the seeds and at startup; never renames or removes a type); more are added in the app
       instruments.py         POST/GET/PATCH/DELETE /instruments (DELETE also deletes the instrument's reports; PATCH backs the Instruments tab's create/edit UI —
-                              every field but instrument_type is editable); `name`, `model`, `serial_number` and `manufacturer` are required text on create and may not be blank or all whitespace on create or PATCH (422 "<Field> cannot be blank"; values are trimmed); an optional free-text `distributor` (the local seller / service company when it is not the maker; trimmed, blank means none, editable and clearable; the baseline migration); on PATCH a manufacturer can still be cleared (the seeded fleet is "BD", filled in on existing rows only where empty; the baseline migration); `instrument_type` must be a key from /instrument-types, GET /instruments/{id}/trend-fields
+                              every field but instrument_type is editable); `name`, `model`, `serial_number` and `manufacturer` are required text on create and may not be blank or all whitespace on create or PATCH (422 "<Field> cannot be blank"; values are trimmed); an optional free-text `distributor` (the local seller / service company when it is not the maker; trimmed, blank means none, editable and clearable; the baseline migration); an optional free-text `lab_manager` (trimmed, blank means none, editable and clearable, migration 0032), which every report of the instrument shows as its `technician_name` (list, report, CSV, PDF) and the reports' `technician` filter matches; on PATCH a manufacturer can still be cleared (the seeded fleet is "BD", filled in on existing rows only where empty; the baseline migration); `instrument_type` must be a key from /instrument-types, GET /instruments/{id}/trend-fields
                               (which numeric fields a given instrument's own finalized reports actually have
                               data for), GET .../trend (number and number[detector]/number[laser] both
                               supported — TrendOut/TrendPointOut)
       report_templates.py    GET /report-templates (resolution logic, §2); GET .../usage (reports per template, for the manager's warnings); GET .../all, GET/POST/PATCH/DELETE
                               .../{id} — the structured field editor's CRUD, backed by a DB-level unique
                               index on (instrument_type, report_type, model) (the baseline migration)
-      reports.py              /reports CRUD (incl. delete), filtered list (instrument, `model_id` = every unit of one model record, type, status, dates, lab manager) with free-text search (`q`), export with the same filters, template confirm, finalize, GET .../{id}/pdf
+      reports.py              /reports CRUD (incl. delete), filtered list (instrument, `model_id` = every unit of one model record, type, status, dates, the instrument's lab manager) with free-text search (`q`), export with the same filters, template confirm, finalize, GET .../{id}/pdf
       saved_filters.py        GET/POST/DELETE /saved-report-filters — a global list of at most five named
                               combinations of the Reports list's filters, the model (`model_id`) included (the
                               baseline migration); `stale_keys` names a saved instrument or model that no longer
@@ -189,8 +189,11 @@ python -m app.worker
 # job is queued (the run drains the queue, waits WORKER_IDLE_EXIT_SECONDS for more, exits):
 #   WORKER_TRIGGER=local uvicorn app.main:app --reload     # no separate worker terminal needed
 # `python -m app.worker --once` does one such run by hand. WORKER_TRIGGER=azure_job starts an
-# Azure Container Apps job instead (deploy/azure/README.md).
+# Azure Container Apps job instead (deploy/azure/README.md). On Azure the on-demand worker is the default
+# (WORKER_MODE=job); the always-on `python -m app.worker` is the fallback (WORKER_MODE=app).
 ```
+
+`ALWAYS_ON_WORKER_WARN_HOURS` (default `24`, must be above 0): with the always-on worker (`python -m app.worker`, `WORKER_TRIGGER=none`), Admin shows a red notice once the worker has been up for more than this many hours, because it bills around the clock on Azure. The worker records its start time and a beat about once a minute in `<attachments folder>/../worker-state/always-on.json`; `GET /admin/worker-status` reads it (`mode`, `always_on_uptime_hours`, `warn_after_hours`, `warning`). Nothing is shown with the on-demand worker, and nothing when the worker is gone (no beat for 5 minutes). A restart starts the count again, so this is a hint; the Azure Monitor alert in `deploy/azure/README.md` is the safety net.
 
 Run the tests (against a separate `service_ledger_test` database — see
 `tests/conftest.py`; `USE_LIVE_CLAUDE` force-set to
@@ -249,7 +252,7 @@ now backed by a real API:
    (`matched` / `not_found` / `model_conflict` / `not_read`) and
    `suggested_instrument_id` (pre-selected on the confirm screen). In stub
    mode the "reader" finds a serial when the uploaded file's name contains a
-   fleet serial (e.g. `scan_P648282B3003.pdf`).
+   fleet serial (e.g. `scan_P900001A0003.pdf`).
 4. `PATCH /reports/{id}/template` — manual confirm/override (always
    available, not just for the low-confidence case — this is also how an
    incorrect confident guess gets corrected, discarding any prior
@@ -258,8 +261,9 @@ now backed by a real API:
    returns a pending job immediately; the worker runs `extract()` against
    the resolved template and the report moves to `extracted` once the
    polled job reaches `succeeded`.
-6. `PATCH /reports/{id}/fields` — lab manager corrections; moves to
-   `in_review`. Synchronous.
+6. `PATCH /reports/{id}/fields` — field corrections; moves to
+   `in_review`. Synchronous. The lab manager is not set here: it is the
+   instrument's (`PATCH /instruments/{id}` with `lab_manager`).
 7. `POST /reports/{id}/finalize` — moves to `finalized`. Synchronous. Finalizing a report that is already finalized returns it unchanged (so a retry is harmless); any other status that cannot be finalized is a 409.
 8. `DELETE /reports/{id}` — permanently removes the report, its attachments,
    their extraction jobs and the stored scan files (204). A finalized report
@@ -273,7 +277,7 @@ now backed by a real API:
    asks first. To keep an instrument's history instead, set it to Retired.
 
 The stub's `classify()` special-cases any filename containing
-`WO-04587090`, `sample`, or `work_order`/`work-order` to reproduce the real
+`WO-91000001`, `sample`, or `work_order`/`work-order` to reproduce the real
 BD Care EU Work Order Service Report's actual asymmetry from spec §4:
 instrument confidence lands at 0.96, report-type confidence at 0.58 — below
 threshold, forcing the manual-fallback branch — and `extract()` returns that
@@ -420,7 +424,7 @@ Two things worth knowing if you touch this code:
 - **The privacy prompt is not just the product-spec wording.** Beyond
   keeping customer contact/billing/contract details out of field values
   (§4/§10), a live run against the real FACSAria III repair document showed
-  the technician's own sign-off ("... . By Shachar on 18/04/2021", a
+  the technician's own sign-off ("... . By Dana on 18/04/2021", a
   pattern this fleet's quote logs use) leaking into `fault_description` —
   the same class of gap already caught once by hand in the demo HTML pages,
   now caught again by an actual API call and fixed by naming that pattern
@@ -449,6 +453,15 @@ file's own leading bytes rather than the client's content type (415 otherwise;
 `app/services/documents.py` then sends a PDF to Claude as a `document` block
 and a picture as an `image` block. The page count of a PDF is not checked, so a
 document over the API's page limit fails as an ordinary job error.
+
+Email PDFs are checked and read in a sandboxed child process (`app/services/pdf_sandbox.py`, child in
+`app/tools/pdf_check_child.py`): empty environment, empty working directory, CPU, memory, open-file and
+file-size limits set by the child before pypdf is imported, a wall-clock timeout, and any failure refuses the file
+as `check_failed`. Settings: `PDF_SANDBOX_TIMEOUT_SECONDS` (20), `PDF_SANDBOX_CPU_SECONDS` (15),
+`PDF_SANDBOX_MEMORY_BYTES` (384 MiB), `PDF_SANDBOX_MAX_OPEN_FILES` (64), `PDF_SANDBOX_MAX_OUTPUT_BYTES` (4 MiB).
+The held-file page preview renders in a child too (`app/tools/pdf_render_child.py`, `pdf_sandbox.render_page`): extra settings
+`PDF_SANDBOX_RENDER_MEMORY_BYTES` (1 GiB), `PDF_SANDBOX_MAX_IMAGE_BYTES` (16 MiB) and `PDF_SANDBOX_MAX_CONCURRENT` (2 children at
+once); held files are downloaded as an attachment only. Linux only (WSL, CI, Azure); elsewhere email PDFs are refused. Details: `docs/features/email-intake/ATTACHMENT_SECURITY.md`.
 
 The routers (`app/routers/attachments.py`) catch both error types: instead
 of a bare 500 with no trace of what was attempted, `classify`/`extract`
@@ -503,7 +516,7 @@ back. What actually proves it, in increasing order of certainty:
    same file.** `_stub_classify`/`_stub_extract` are pure functions of the
    attachment's file path — call them directly (no API, no cost) on the same
    file and compare. For the real sample document (any filename containing
-   `WO-04587090`/`sample`/`work_order`), the stub *always* returns report-type
+   `WO-91000001`/`sample`/`work_order`), the stub *always* returns report-type
    confidence 0.58 (deliberately below the 0.85 threshold, forcing the
    manual-confirm branch — see above) and *always* returns the same two fixed
    sentences for `fault_description`/`work_performed`. A live run against
@@ -543,3 +556,8 @@ PDFs for exactly this kind of check — see their docstrings.
   — two LSRFortessa repairs, a FACSAria III repair, and a FACSDiscover S8
   repair all map cleanly with zero schema changes, making it the only
   template checked against every model in scope (§5, §12).
+
+## Email intake demo
+
+See the [email intake demo and Gmail setup](../docs/features/email-intake/DEMO.md)
+for the folder inbox, dedicated Gmail account, and independent poller.

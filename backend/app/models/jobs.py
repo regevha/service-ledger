@@ -67,6 +67,8 @@ class ExtractionJob(Base):
     # in progress. A job whose beat has gone stale (or never started) belongs to
     # a dead worker; only then may another worker fail it (job_queue.py).
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set by the worker that claimed the job; NULL for jobs claimed before migration 0030.
+    worker_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     attachment: Mapped[Attachment] = relationship(back_populates="extraction_jobs")
 
@@ -110,7 +112,7 @@ class Translation(Base):
     # [{"page": 2, "reason": "..."}]. A person can ask for them to be included.
     ignored_pages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     included_pages: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
-    # {"checked": n, "missing": ["Y1033"]}: identifiers (serials, order and part
+    # {"checked": n, "missing": ["Y9004"]}: identifiers (serials, order and part
     # numbers) listed for the document that do not appear verbatim in the text.
     identifier_check: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     # Things the model could not read.

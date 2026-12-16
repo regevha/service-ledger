@@ -17,6 +17,10 @@ const COLUMNS = [
   'technician_name',
   'report_date',
   'finalized_at',
+  'fault_noticed_date',
+  'fault_noticed_half',
+  'service_end_half',
+  'downtime_working_days',
   'extracted_fields_json',
 ];
 
@@ -24,6 +28,8 @@ async function openExport(page: Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-admin').click();
   await expect(page.getByTestId('admin-screen')).toBeVisible();
+  // Admin opens on Email intake (#566); Data export is one click away.
+  await page.click('.admin-nav-item:has-text("Data export")');
   await expect(page.getByTestId('admin-export-link')).toHaveAttribute('href', /status=finalized/);
 }
 
