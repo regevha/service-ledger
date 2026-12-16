@@ -156,6 +156,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instrument-models/{model_id}/fault-patterns/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary
+         * @description The vendor summary of one active pattern for one institute, exactly what the PDF and CSV hold
+         *     (services/fault_pattern_summary.py). Built now; nothing is stored.
+         */
+        get: operations["get_fault_pattern_summary_instrument_models__model_id__fault_patterns_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary Pdf
+         * @description The same summary as a PDF, one pattern per file.
+         */
+        get: operations["get_fault_pattern_summary_pdf_instrument_models__model_id__fault_patterns_summary_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary Csv
+         * @description The same summary's rows as a CSV; every cell through the reports export's formula guard.
+         */
+        get: operations["get_fault_pattern_summary_csv_instrument_models__model_id__fault_patterns_summary_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instrument-models/{model_id}/merge": {
         parameters: {
             query?: never;
@@ -2259,6 +2320,89 @@ export interface components {
              * Format: date
              */
             report_date: string;
+        };
+        /**
+         * FaultPatternSummaryOut
+         * @description GET /instrument-models/{model_id}/fault-patterns/summary: the vendor summary of one pattern for one
+         *     institute, exactly what the PDF and CSV hold (AC-16 to AC-20, AC-23). `institution` null is "No
+         *     institute recorded"; units at other institutes are only counted (`units_elsewhere`).
+         */
+        FaultPatternSummaryOut: {
+            /** Title */
+            title: string;
+            /** Model Name */
+            model_name: string;
+            /** Manufacturer */
+            manufacturer: string | null;
+            /**
+             * Pattern Kind
+             * @enum {string}
+             */
+            pattern_kind: "fault_category" | "part";
+            /** Pattern Label */
+            pattern_label: string;
+            /** Rule */
+            rule: string;
+            /** Institution */
+            institution: string | null;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** Units Listed */
+            units_listed: number;
+            /** Repairs Listed */
+            repairs_listed: number;
+            /** Units Elsewhere */
+            units_elsewhere: number;
+            /**
+             * Made On
+             * Format: date
+             */
+            made_on: string;
+            /** Rows */
+            rows: components["schemas"]["FaultPatternSummaryRowOut"][];
+            /** Left Out Note */
+            left_out_note: string;
+        };
+        /**
+         * FaultPatternSummaryPartOut
+         * @description One parts row of a listed report, as stored; the name scrubbed again.
+         */
+        FaultPatternSummaryPartOut: {
+            /** Part Name */
+            part_name: string | null;
+            /** Part Number */
+            part_number: string | null;
+            /** Qty */
+            qty: number | null;
+        };
+        /**
+         * FaultPatternSummaryRowOut
+         * @description One listed repair: never a report id, instrument name, person or link (AC-18).
+         */
+        FaultPatternSummaryRowOut: {
+            /** Serial Number */
+            serial_number: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+            /** Fault Categories */
+            fault_categories: string[];
+            /** Parts */
+            parts: components["schemas"]["FaultPatternSummaryPartOut"][];
+            /** Fault Description */
+            fault_description: string | null;
+            /** Root Cause */
+            root_cause: string | null;
         };
         /**
          * FaultPatternUnitOut
@@ -4862,6 +5006,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelFaultPatternsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_instrument_models__model_id__fault_patterns_summary_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultPatternSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_pdf_instrument_models__model_id__fault_patterns_summary_pdf_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary as a PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_csv_instrument_models__model_id__fault_patterns_summary_csv_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary's rows as a CSV. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */
