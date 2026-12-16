@@ -49,7 +49,7 @@ type Section = 'instruments' | 'models' | 'makers' | 'places';
 const SECTIONS: [Section, string][] = [
   ['instruments', 'Instruments'],
   ['models', 'Models'],
-  ['makers', 'Makers'],
+  ['makers', 'Manufacturers'],
   ['places', 'Places'],
 ];
 
@@ -173,7 +173,7 @@ export function InstrumentManagerScreen({
   }
 
   const switcher = (
-    <div className="sub-switch" role="tablist" aria-label="Instruments, models, makers or places">
+    <div className="sub-switch" role="tablist" aria-label="Instruments, models, manufacturers or places">
       {SECTIONS.map(([key, label]) => (
         <button
           key={key}

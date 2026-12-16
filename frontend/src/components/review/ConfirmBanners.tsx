@@ -21,7 +21,7 @@ export function EditConfirm({ onReopen, onClose }: { onReopen: () => void; onClo
       ref={ref}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <div>Reopen this report? It goes back to in review and leaves the finalized counts until you finalize it again.</div>
+      <div>Reopen this report? It goes back to In review and leaves the finalized counts until you finalize it again.</div>
       <div className="banner-actions">
         <button type="button" className="btn small primary" ref={reopenRef} onClick={onReopen}>
           Reopen

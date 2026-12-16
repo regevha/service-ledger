@@ -86,7 +86,7 @@ test('several PDFs are read one by one and each is checked on its report screen'
     .toBe('finalized');
   await page.goto('/#/batch');
   await expect(page.getByTestId('batch-row').first()).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
-  await expect(page.getByTestId('batch-counts')).toContainText('1 approved');
+  await expect(page.getByTestId('batch-counts')).toContainText('1 finalized');
 });
 
 test('an exact file read before is shown as already on file', async ({ page }) => {

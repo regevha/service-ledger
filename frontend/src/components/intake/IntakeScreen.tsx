@@ -41,7 +41,7 @@ export function IntakeScreen({
         {/* The button sits at the top on every screen size, so it is in view without scrolling.
             It stays disabled until a file is chosen. */}
         <button className="btn primary intake-head-cta" disabled={!file} onClick={onStart}>
-          Upload &amp; classify
+          Upload &amp; read
         </button>
       </div>
 

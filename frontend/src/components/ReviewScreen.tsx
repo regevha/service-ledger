@@ -281,8 +281,7 @@ export function ReviewScreen({
 
       {placeholderValues && (
         <Notice tone="warn" id="placeholder-notice">
-          No API key is set, so these values are placeholders, not read from the document. Check every field against the
-          scan.
+          Sample values for the demo, not read from the document. Check each one against the scan.
         </Notice>
       )}
 

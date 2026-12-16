@@ -8,12 +8,12 @@ import { API_BASE } from './helpers/api';
 async function openMakers(page: Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-instruments').click();
-  await page.click('.sub-switch button:has-text("Makers")');
+  await page.click('.sub-switch button:has-text("Manufacturers")');
   await expect(page.locator('#makers-section')).toBeVisible();
 }
 
 const makerRow = (page: Page, name: string) =>
-  page.locator('[data-testid="maker-row"]', { has: page.locator('[data-label="Maker"]', { hasText: new RegExp(`^${name}$`) }) });
+  page.locator('[data-testid="maker-row"]', { has: page.locator('[data-label="Manufacturer"]', { hasText: new RegExp(`^${name}$`) }) });
 
 test('the Makers list shows the seeded makers with their other names and counts', async ({ page }) => {
   await openMakers(page);
@@ -27,10 +27,10 @@ test('adding a maker with another name, then typing that name on an instrument s
   const stamp = Date.now();
   const name = `E2E Maker ${stamp}`;
   await openMakers(page);
-  await page.click('button:has-text("+ New maker")');
+  await page.click('button:has-text("+ New manufacturer")');
   await page.getByTestId('form-label').filter({ hasText: /^Name/ }).locator('input').fill(name);
   await page.getByTestId('form-label').filter({ hasText: 'Other names' }).locator('input').fill(`E2E Alt ${stamp}; E2E Other ${stamp}`);
-  await page.click('button:has-text("Add maker")');
+  await page.click('button:has-text("Add manufacturer")');
   const row = makerRow(page, name);
   await expect(row).toBeVisible();
   await expect(row.locator('[data-label="Other names"]')).toHaveText(`E2E Alt ${stamp}; E2E Other ${stamp}`);
@@ -63,9 +63,9 @@ test('an unused maker can be renamed and deleted', async ({ page, request }) => 
 
 test('a name another maker already answers to is refused', async ({ page }) => {
   await openMakers(page);
-  await page.click('button:has-text("+ New maker")');
+  await page.click('button:has-text("+ New manufacturer")');
   await page.getByTestId('form-label').filter({ hasText: /^Name/ }).locator('input').fill('Becton Dickinson');
-  await page.click('button:has-text("Add maker")');
+  await page.click('button:has-text("Add manufacturer")');
   await expect(page.locator('.banner-crit')).toContainText('already has this name');
 });
 

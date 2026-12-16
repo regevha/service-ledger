@@ -37,7 +37,7 @@ export function ReportDateField({
           <ConfidenceBadge
             confidence={reportDateConfidence}
             threshold={fieldConfidenceThreshold}
-            label={placeholderValues ? 'placeholder' : undefined}
+            label={placeholderValues ? 'sample value' : undefined}
           />
         )}
       </div>

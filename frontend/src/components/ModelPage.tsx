@@ -5,7 +5,7 @@ import { LoadError } from './LoadError';
 import { MaintenanceBadge } from './MaintenanceBadge';
 import { ModelReliabilitySection } from './ModelReliabilitySection';
 import { INSTRUMENT_STATUS_LABEL, REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
-import { formatDate } from './InstrumentTrendChart';
+import { formatDate } from '../dates';
 
 /**
  * One model's page: what the record says, its instruments side by side (so the
@@ -134,19 +134,19 @@ export function ModelPage({
               <span>Date</span>
               <span>Instrument</span>
               <span>Type</span>
-              <span>Technician</span>
+              <span>Lab manager</span>
               <span>Status</span>
             </div>
             {detail.reports.map((r) => (
               <div className="instrument-row model-report-row template-row-body" data-testid="model-report-row" key={r.id}>
                 <span data-label="Date">
                   <a className="model-report-link" href={`#/reports/${r.id}`}>
-                    {formatDate(r.report_date ?? r.created_at.slice(0, 10))}
+                    {formatDate(r.report_date ?? r.created_at)}
                   </a>
                 </span>
                 <span data-label="Instrument">{r.instrument_serial_number ?? '—'}</span>
                 <span data-label="Type">{r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}</span>
-                <span data-label="Technician">{r.technician_name ?? '—'}</span>
+                <span data-label="Lab manager">{r.technician_name ?? '—'}</span>
                 <span data-label="Status">{STATUS_LABEL[r.status]}</span>
               </div>
             ))}

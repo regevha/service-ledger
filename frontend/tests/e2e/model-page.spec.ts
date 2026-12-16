@@ -55,7 +55,7 @@ test('the model page lists its instruments with last service and its reports, wi
 
   const row = page.getByTestId('model-report-row');
   await expect(row).toHaveCount(1);
-  await expect(row.locator('[data-label="Technician"]')).toHaveText('Dana Example');
+  await expect(row.locator('[data-label="Lab manager"]')).toHaveText('Dana Example');
   await row.locator('.model-report-link').click();
   await expect(page).toHaveURL(new RegExp(`#/reports/${reportId}$`));
 });

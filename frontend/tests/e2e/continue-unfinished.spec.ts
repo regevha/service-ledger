@@ -32,7 +32,7 @@ test('the reading goes on while another tab is shown, and the flow is there when
 
   await page.goto('/#/new');
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.getByTestId('intake-working-leave')).toContainText('come back to New report');
 
@@ -80,7 +80,7 @@ test('"Start over" after an error removes the draft it made', async ({ page, req
 
   await page.goto('/#/new');
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await expect(page.getByTestId('intake-error')).toBeVisible({ timeout: TIMEOUT.flow });
 
   await page.getByTestId('intake-start-over').click();

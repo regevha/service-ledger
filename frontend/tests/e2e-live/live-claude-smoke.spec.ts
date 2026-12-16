@@ -31,7 +31,7 @@ test('upload -> classify -> extract -> review -> finalize against the real Claud
   await page.goto('/');
   await page.click('.view-tab:has-text("New report")');
   await page.locator('input[type="file"]').setInputFiles(FIXTURE as string);
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   // Real classification can land confident (straight to fields) or below
   // threshold (manual-confirm detour) — both are correct app behavior, so

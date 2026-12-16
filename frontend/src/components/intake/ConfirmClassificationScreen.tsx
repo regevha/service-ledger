@@ -189,7 +189,7 @@ export function ConfirmClassificationScreen({
 
       <div className="cta-row">
         <button className="btn primary" disabled={!pickInstrumentId || !pickReportType} onClick={onConfirm}>
-          Confirm &amp; continue to extraction →
+          Confirm &amp; continue to reading →
         </button>
       </div>
       </ScanSplit>

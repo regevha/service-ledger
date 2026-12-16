@@ -130,7 +130,7 @@ async function startUpload() {
   );
   const file = new File(['%PDF-1.4'], 'scan.pdf', { type: 'application/pdf' });
   fireEvent.change(screen.getByTestId('intake-file-input'), { target: { files: [file] } });
-  fireEvent.click(screen.getByRole('button', { name: /Upload & classify/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Upload & read/ }));
 }
 
 /** Moves the fake clock on in small steps, so every poll and its answer run. */
@@ -204,7 +204,7 @@ describe('no template for the report', () => {
     templates = [];
     await startUpload();
     await wait(5);
-    fireEvent.click(screen.getByRole('button', { name: /Confirm & continue to extraction/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & continue to reading/ }));
     await wait(2);
     const card = screen.getByTestId('intake-error');
     expect(card.textContent).toMatch(/No template for this report yet/);

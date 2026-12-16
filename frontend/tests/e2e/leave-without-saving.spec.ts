@@ -21,10 +21,10 @@ async function openNewTemplate(page: Page) {
 async function openNewMaker(page: Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-instruments').click();
-  await page.click('.sub-switch button:has-text("Makers")');
+  await page.click('.sub-switch button:has-text("Manufacturers")');
   await expect(page.locator('#makers-section')).toBeVisible();
-  await page.click('button:has-text("+ New maker")');
-  await expect(page.locator('.section-title').first()).toContainText('New maker');
+  await page.click('button:has-text("+ New manufacturer")');
+  await expect(page.locator('.section-title').first()).toContainText('New manufacturer');
 }
 
 /** Whether a reload or closing the tab now would get the browser's "leave site?" question. */
@@ -123,6 +123,6 @@ test('the maker form: Cancel, the section switcher and a tab ask; Save and leave
   await expect(page).toHaveURL(/#\/templates$/);
 
   await page.getByTestId('tab-instruments').click();
-  await page.click('.sub-switch button:has-text("Makers")');
-  await expect(page.locator('[data-testid="maker-row"] [data-label="Maker"]', { hasText: name })).toBeVisible();
+  await page.click('.sub-switch button:has-text("Manufacturers")');
+  await expect(page.locator('[data-testid="maker-row"] [data-label="Manufacturer"]', { hasText: name })).toBeVisible();
 });
