@@ -1,21 +1,21 @@
-fastapi==0.162.0
-uvicorn[standard]==0.54.0
-sqlalchemy==2.1.8
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+sqlalchemy==2.1.10
 psycopg2-binary==2.9.13
 alembic==1.20.1
-pydantic==2.14.3
-pydantic-settings==2.16.2
-python-multipart==0.0.33
+pydantic==2.14.4
+pydantic-settings==2.16.4
+python-multipart==0.0.34
 pytest==9.2.0
 pytest-cov==7.1.0  # coverage: python -m pytest --cov (settings in .coveragerc)
-pytest-xdist==3.8.0  # runs tests in parallel: pytest -n auto --dist loadfile (each worker gets its own database, see tests/conftest.py)
-pytest-randomly==5.0.0  # shuffles test order every run and prints the seed; reproduce a failure with: pytest -p randomly --randomly-seed=<seed>; turn off with: pytest -p no:randomly
-httpx==0.28.1
-anthropic==2.6.0
-reportlab==5.1.0
-pypdf==7.0.1  # reads the text layer of uploaded PDFs (services/text_reader.py); tests also use it to verify generated PDFs
-pypdfium2==5.14.0  # renders PDF pages to PNG for the phone's scan view (routers/attachments.py); Android Chrome cannot show a PDF in an <iframe>
+pytest-xdist==3.9.0  # runs tests in parallel: pytest -n auto --dist loadfile (each worker gets its own database, see tests/conftest.py)
+pytest-randomly==5.1.0  # shuffles test order every run and prints the seed; reproduce a failure with: pytest -p randomly --randomly-seed=<seed>; turn off with: pytest -p no:randomly
+httpx==0.29.0
+anthropic==2.20.0
+reportlab==5.1.3
+pypdf==7.3.1  # reads the text layer of uploaded PDFs (services/text_reader.py); tests also use it to verify generated PDFs
+pypdfium2==5.15.2  # renders PDF pages to PNG for the phone's scan view (routers/attachments.py); Android Chrome cannot show a PDF in an <iframe>
 Pillow==13.0.0  # PNG encoding for those page renders (also a reportlab dependency)
-playwright==1.65.0  # headless Chromium renders a PDF copy of an HTML report (services/html_pdf.py); the image runs `playwright install --with-deps chromium`
+playwright==1.66.0  # headless Chromium renders a PDF copy of an HTML report (services/html_pdf.py); the image runs `playwright install --with-deps chromium`
 opencv-python-headless==5.1.0.95  # server face check of report photos (services/photo_faces.py, cv2.FaceDetectorYN with the YuNet model in app/assets/face-detector/); headless: no GUI libraries needed in the image
-numpy==2.4.6  # image arrays for the face check (needed by opencv-python-headless; pinned because photo_faces.py uses it directly)
+numpy==2.5.5  # image arrays for the face check (needed by opencv-python-headless; pinned because photo_faces.py uses it directly)
