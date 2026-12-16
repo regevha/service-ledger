@@ -88,7 +88,8 @@ def _format_value(field: dict, value: object) -> str:
         items = value if isinstance(value, list) else []
         return ", ".join(escape(str(v)) for v in items) if items else _EM_DASH
     if field_type in (TemplateFieldType.number_detector, TemplateFieldType.number_laser):
-        entries = value if isinstance(value, dict) else {}
+        # A cleared entry is stored as null (not 0): it was not stated, so it is left out.
+        entries = {k: v for k, v in value.items() if v not in (None, "")} if isinstance(value, dict) else {}
         if not entries:
             return _EM_DASH
         suffix = f" {escape(unit)}" if unit else ""

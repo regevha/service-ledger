@@ -8,6 +8,7 @@ migration: false
 files_touched:
 - frontend/src/components/ReportsListScreen.tsx
 - frontend/src/components/SavedFilters.tsx
+- frontend/src/components/ReportFilterBar.tsx
 - frontend/src/components/InstrumentDetailScreen.tsx
 - frontend/src/components/FailedLoads.test.tsx
 - docs/tasks/SL-196.yml
@@ -25,3 +26,6 @@ acceptance: []
 # a report link that fails for a reason other than not found shows "Could not open this report" with Try again.
 # Saved filters: show the load error with Try again next to the select. Instrument page: LoadError with Try again
 # in place of the raw banner.
+# Lead decision 2026-12-15: when the Reports list and the saved filters both fail (the server is down), the page
+# shows one notice and one Try again, which loads both again; the saved filters row adds its own only when it
+# alone failed. ReportFilterBar passes the two values on.
