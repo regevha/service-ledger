@@ -220,6 +220,8 @@ test.describe('the Lab manager filter', () => {
     // The CSV export with the same filter holds the same report, with the lab manager in its column.
     await page.getByTestId('tab-admin').click();
     await expect(page.getByTestId('admin-screen')).toBeVisible();
+    // Admin opens on Email intake (#566); Data export is one click away.
+    await page.click('.admin-nav-item:has-text("Data export")');
     await page.getByLabel('Lab manager', { exact: true }).fill(typed);
     await expect(page.getByTestId('admin-match-count')).toContainText('1 report ');
     const file = await downloadCsv(page, page.getByTestId('admin-export-link'));
