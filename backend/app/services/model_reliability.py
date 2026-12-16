@@ -14,7 +14,7 @@ import uuid
 from collections import defaultdict
 from statistics import mean
 
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Query, Session, joinedload
 
 from app import models, schemas
 from app.services.analytics import (
@@ -29,21 +29,34 @@ MIN_REPAIRS = 3
 TOP_PARTS = 10
 
 
+def finalized_repairs_query(db: Session, model_id: uuid.UUID | None = None) -> Query[models.Report]:
+    """The finalized repair reports of instruments that have a model, joined to their instrument; of one
+    model when `model_id` is given. A repair is a report whose template snapshot says `repair`. Shared by
+    the Reliability figures and the fault patterns (services/fault_patterns.py), so both count the same
+    repairs."""
+    query = (
+        db.query(models.Report)
+        .join(models.Instrument, models.Report.instrument_id == models.Instrument.id)
+        .filter(
+            models.Report.status == models.ReportStatus.finalized,
+            models.Report.template_snapshot["report_type"].astext == models.ReportType.repair.value,
+        )
+    )
+    if model_id is not None:
+        return query.filter(models.Instrument.model_id == model_id)
+    return query.filter(models.Instrument.model_id.isnot(None))
+
+
+def fault_categories_of(fields: dict) -> list[str]:
+    """The fault categories of a report's stored fields, as stored (empty when it has none)."""
+    return as_choice_list(fields.get("fault_category"))
+
+
 def compute_model_reliability(db: Session, model_id: uuid.UUID) -> schemas.ModelReliabilityOut:
     units = (
         db.query(models.Instrument).filter(models.Instrument.model_id == model_id).order_by(models.Instrument.name).all()
     )
-    repairs = (
-        db.query(models.Report)
-        .join(models.Instrument, models.Report.instrument_id == models.Instrument.id)
-        .options(joinedload(models.Report.template))
-        .filter(
-            models.Instrument.model_id == model_id,
-            models.Report.status == models.ReportStatus.finalized,
-            models.Report.template_snapshot["report_type"].astext == models.ReportType.repair.value,
-        )
-        .all()
-    )
+    repairs = finalized_repairs_query(db, model_id).options(joinedload(models.Report.template)).all()
     enough = len(repairs) >= MIN_REPAIRS
 
     dates_by_unit: dict[uuid.UUID, list] = defaultdict(list)
@@ -65,7 +78,7 @@ def compute_model_reliability(db: Session, model_id: uuid.UUID) -> schemas.Model
             with_downtime += 1
             slots_by_unit[report.instrument_id] |= slots  # a half day in two overlapping repairs counts once
         fields = report.extracted_fields or {}
-        chosen = as_choice_list(fields.get("fault_category"))
+        chosen = fault_categories_of(fields)
         if chosen:
             with_category += 1
             for category in chosen:
