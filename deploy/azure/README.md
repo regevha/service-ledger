@@ -13,6 +13,7 @@ Run every script from the repository root, after `az login`. Each takes the envi
 | `backup.sh`, `restore.sh` | Yes, including restore's stop and start of the apps. The database was restored from a backup again on 2026-12-01. |
 | `pause.sh`, `resume.sh` | Yes, for the apps and the database. |
 | `set-secrets.sh` | Not confirmed. |
+| `setup-email-intake.sh` | No. Checked only against a stand-in for the Azure CLI (2026-12-13). |
 | `destroy.sh` | Not confirmed. |
 
 Not tried: running `deploy.sh` against an environment that is already complete (it should refuse and change nothing), and `resume.sh` after `destroy.sh` (it should fail with a clear message).
@@ -168,13 +169,35 @@ Nothing is deleted. While paused the address answers nothing. Jobs that were run
 ./deploy/azure/restore.sh sl-test backups/sl-test-20261025-203000Z
 ```
 
-A backup folder holds `database.dump`, `attachments/` (every scan), `MANIFEST.txt` (migration version, row counts) and `SHA256SUMS`. Keep the folder together: the database holds only the paths of the scans. `NO_FILES=1` skips the scans.
+A backup folder holds `database.dump`, `attachments/` (every scan, and every report photo with its thumbnail in each report's `photos/` folder), `MANIFEST.txt` (migration version, row counts) and `SHA256SUMS`. Keep the folder together: the database holds only the paths of the scans. `NO_FILES=1` skips the scans and photos.
 
-`restore.sh` checks the checksums, shows the manifest and asks you to type the environment name. It then takes a safety backup, stops the apps, replaces the database in one transaction (it drops and recreates the schema first, so a database newer than the backup is fine; a failure leaves it as it was), copies the scans back and starts the apps. Anything saved after the backup is lost. If the backup is older than the deployed code, run `update.sh` afterwards to migrate it.
+`restore.sh` checks the checksums, shows the manifest and asks you to type the environment name. It then takes a safety backup, stops the apps, replaces the database in one transaction (it drops and recreates the schema first, so a database newer than the backup is fine; a failure leaves it as it was), copies the scans and photos back and starts the apps. Files on the share that are not in the backup are left in place. Anything saved after the backup is lost. If the backup is older than the deployed code, run `update.sh` afterwards to migrate it.
 
 Both need `pg_dump`, `pg_restore` and `psql` version 16 or newer, and `curl`. The database allows Azure services only, so each script opens it to this machine's address for the run and closes it again; set `MY_IP` if the address cannot be looked up.
 
 The dump is **not encrypted** and holds real lab data. `backups/` is ignored by git; keep the folders somewhere private. Azure also keeps its own database backups for 7 days (raise with `az postgres flexible-server update --backup-retention 35`).
+
+A photo removed in the app, or deleted with its report, stays in every older backup folder until that folder is deleted. Delete old backup folders you no longer need.
+
+### Turn report photos off
+
+Photos are on by default. To turn them off for one environment, set `REPORT_PHOTOS_ENABLED=false` on the API app:
+
+```bash
+az containerapp update -g rg-sl-test -n api-sl-test --set-env-vars REPORT_PHOTOS_ENABLED=false
+```
+
+The app then hides "Add photos", every photo strip and every photo count, and photo links answer "not found". Stored photos stay on the share untouched, and deleting a report still deletes its photos. Set it back to `true` the same way to show them again. `update.sh` keeps the setting.
+
+### Photo size limit per report
+
+Each report holds at most 10 photos and at most 10 MB of stored photos in total (thumbnails not counted), whichever comes first. A photo that would go over the total is refused with a message that says so. To change the total for one environment, set `REPORT_PHOTOS_MAX_TOTAL_BYTES` (in bytes; the default 10485760 is 10 MB) on the API app:
+
+```bash
+az containerapp update -g rg-sl-test -n api-sl-test --set-env-vars REPORT_PHOTOS_MAX_TOTAL_BYTES=20971520
+```
+
+Photos already stored stay as they are; the limit applies to the next photo added. `update.sh` keeps the setting.
 
 ### Delete the environment
 
@@ -205,9 +228,29 @@ az containerapp job execution list -g rg-<name> -n job-worker-<name> -o table   
 ## Email intake
 
 The Gmail API deployment uses a dedicated mailbox, an Azure Key Vault secret,
-and a scheduled Container Apps Job. Provision the intake job and its secret
-references separately from `deploy.sh` and maintain its image alongside the
-API image on each release.
+and a scheduled Container Apps Job. `deploy.sh` does not create them;
+`setup-email-intake.sh` does, and `update.sh` keeps the job on the API's image.
+
+### Set it up with one script
+
+```
+cp deploy/azure/email-intake.env.example deploy/azure/email-intake.env   # fill in EMAIL_INTAKE_ADDRESS (git ignores this file)
+./deploy/azure/setup-email-intake.sh sl-test           # apply: vault, identities, poller job, settings; intake on
+./deploy/azure/setup-email-intake.sh sl-test status    # what is set up; changes nothing
+./deploy/azure/setup-email-intake.sh sl-test off       # EMAIL_INTAKE_ENABLED=false on the API and the poller
+```
+
+`apply` does steps 3 to 5 of *Configure the API and polling job* below:
+
+- Key Vault `kv-<name>-<subscription prefix>` (or `KEY_VAULT`), created in RBAC mode if missing, with you as Key Vault Secrets Officer.
+- If `serviceledger-gmail-oauth` is not in the vault yet, it prints the `enroll_gmail_oauth.py` command for this vault and stops. Enroll (below), then run it again.
+- System-assigned identities on `api-<name>` and the poller job `job-email-<name>`, each with Key Vault Secrets User on that one secret, and a Key Vault reference secret `email-gmail-oauth` (no version, so a new enrollment is picked up).
+- The poller job on the API's current image, database, shared password and `/data` mount, schedule `POLLER_CRON` (default every minute, UTC). With the on-demand worker it also gets `WORKER_TRIGGER`, `AZURE_WORKER_JOB_ID` and Contributor on `job-worker-<name>`.
+- The email settings on both. Optional ones you leave empty are removed.
+
+Settings come from `deploy/azure/email-intake.env` (another file with `EMAIL_INTAKE_CONFIG=<path>`) or from environment variables of the same names, which win. Nothing secret goes in that file. Run it again after `set-secrets.sh`: the poller keeps its own copy of the shared password and follows the API's `USE_LIVE_CLAUDE`. You need rights to create role assignments in `rg-<name>`.
+
+Then follow *Verify and roll back*: pause polling in any other environment that uses the mailbox (`setup-email-intake.sh <old-name> off`), press **Check for new mail** in Admin, then turn on automatic polling. The manual steps below stay as the reference for what the script does.
 
 ### Authorize the mailbox for Azure
 
@@ -305,7 +348,7 @@ The `open` prompt in `deploy.sh` is a reminder of this list, not a substitute fo
 
 - Custom domain and TLS certificate of your own.
 - Automatic backups of the file share (use `backup.sh`).
-- Key Vault for the base deployment (its secrets are Container Apps secrets). Only the email intake credential uses Key Vault, set up by hand as described above.
-- Provisioning the email intake job and its Key Vault references (`deploy.sh` does not create them).
+- Key Vault for the base deployment (its secrets are Container Apps secrets). Only the email intake credential uses Key Vault, set up by `setup-email-intake.sh` as described above.
+- Provisioning the email intake job and its Key Vault references in `deploy.sh` itself (run `setup-email-intake.sh` after it).
 - A second API replica or a second worker (the worker owner column, task SL-16, comes first).
 - Who changed what: one shared password, no accounts.

@@ -134,6 +134,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instrument-models/{model_id}/fault-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instrument Model Fault Patterns
+         * @description The model's active fault patterns: the same fault category or part on 2 or more of its units within
+         *     90 days, worked out now from finalized repair reports, with the repairs left out by reason
+         *     (services/fault_patterns.py). Nothing is stored.
+         */
+        get: operations["get_instrument_model_fault_patterns_instrument_models__model_id__fault_patterns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary
+         * @description The vendor summary of one active pattern for one institute, exactly what the PDF and CSV hold
+         *     (services/fault_pattern_summary.py). Built now; nothing is stored.
+         */
+        get: operations["get_fault_pattern_summary_instrument_models__model_id__fault_patterns_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary Pdf
+         * @description The same summary as a PDF, one pattern per file.
+         */
+        get: operations["get_fault_pattern_summary_pdf_instrument_models__model_id__fault_patterns_summary_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary Csv
+         * @description The same summary's rows as a CSV; every cell through the reports export's formula guard.
+         */
+        get: operations["get_fault_pattern_summary_csv_instrument_models__model_id__fault_patterns_summary_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instrument-models/{model_id}/merge": {
         parameters: {
             query?: never;
@@ -574,9 +657,10 @@ export interface paths {
          *
          *     `technician` is a case-insensitive partial match (ILIKE), not equality
          *     like the other filters — unlike instrument/report type/status, which
-         *     come from a fixed dropdown, `technician_name` is free text a technician
-         *     typed on intake (§4), so "smith" should find "Jane Smith" without the
-         *     caller needing the exact stored casing/spelling.
+         *     come from a fixed dropdown, the lab manager is free text typed on the
+         *     instrument (`instruments.lab_manager`), so "smith" should find "Jane
+         *     Smith" without the caller needing the exact stored casing/spelling. A
+         *     report with no instrument never matches.
          *
          *     `q` is free-text search (services/report_search.py): word-based, all words
          *     required, "quoted phrases" and -excluded words understood. It covers
@@ -792,8 +876,10 @@ export interface paths {
         /**
          * Update Report Fields
          * @description §9/§6: apply corrections directly to the report's fields — overwrites
-         *     in place, no audit log in MVP (§10). Allowed even on a finalized report
-         *     (§6: "editing a finalized report ... overwrites its fields in place").
+         *     in place, no audit log in MVP (§10). Refused on a finalized report: the
+         *     user decided on 2026-12-14 (issue #504) that a finalized report is locked
+         *     on the server, and Edit reopens it first (POST /reports/{id}/reopen). The
+         *     check comes right after the 404, before anything is validated or changed.
          */
         patch: operations["update_report_fields_reports__report_id__fields_patch"];
         trace?: never;
@@ -815,6 +901,128 @@ export interface paths {
          *     report that already is finalized returns it unchanged.
          */
         post: operations["finalize_report_reports__report_id__finalize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen Report
+         * @description Move a finalized report back to in_review so it can be changed again.
+         *
+         *     The user decided on 2026-12-14 (issue #504) that a finalized report is
+         *     locked on the server: PATCH /reports/{id}/fields, the template, classify
+         *     and extract refuse it (the report-photos endpoints will too, per
+         *     docs/features/report-photos/API.md). The Edit button reopens it
+         *     first. Reopening clears finalized_at, so the report drops out of the
+         *     finalized service history until it is finalized again, and finalizing it
+         *     again records a new time. Reopening a report that is already in_review
+         *     (a retry after the reply was lost, a double click) returns it unchanged;
+         *     any other status is a 409, since only a finalized report is locked.
+         */
+        post: operations["reopen_report_reports__report_id__reopen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Report Photos
+         * @description The report's photos in the order they were added (created_at, then id).
+         */
+        get: operations["list_report_photos_reports__report_id__photos_get"];
+        put?: never;
+        /**
+         * Add Report Photo
+         * @description Add one photo; the body is the image itself. The server checks, cleans, face-checks and re-encodes it in
+         *     memory before anything is written (services/report_photos.add_photo). The caption is set with PATCH afterwards,
+         *     so it never appears in a URL or a request log (AC-30). Errors in the order of API.md.
+         */
+        post: operations["add_report_photo_reports__report_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Report Photo
+         * @description Delete the photo, then its two files at once (R-6, AC-05). Refused on a finalized report.
+         */
+        delete: operations["delete_report_photo_reports__report_id__photos__photo_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Set Report Photo Caption
+         * @description Set or clear the caption: trimmed, at most 200 characters, scrubbed (AC-04). A photo of another report is
+         *     not found. Refused on a finalized report.
+         */
+        patch: operations["set_report_photo_caption_reports__report_id__photos__photo_id__patch"];
+        trace?: never;
+    };
+    "/report-photos/{photo_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Photo File
+         * @description The stored photo. `?download=true` sends it as an attachment named `<serial>-<report date>-photo-<n>.jpg`
+         *     (AC-20); otherwise inline. Private caching only (AC-27).
+         */
+        get: operations["get_report_photo_file_report_photos__photo_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/report-photos/{photo_id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Photo Thumbnail
+         * @description The 320 px thumbnail (AC-25), with the same headers and errors as the photo.
+         */
+        get: operations["get_report_photo_thumbnail_report_photos__photo_id__thumbnail_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1565,6 +1773,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home/fault-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home Fault Patterns
+         * @description The Home card: active fault patterns of every model, newest repair first, the first 5 and how many
+         *     more (services/fault_patterns.py).
+         */
+        get: operations["get_home_fault_patterns_home_fault_patterns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/read-accuracy": {
         parameters: {
             query?: never;
@@ -1755,6 +1984,11 @@ export interface components {
              * @default false
              */
             live_claude: boolean;
+            /**
+             * Report Photos Enabled
+             * @default true
+             */
+            report_photos_enabled: boolean;
         };
         /** AttachmentOut */
         AttachmentOut: {
@@ -1835,6 +2069,11 @@ export interface components {
             finalized_at: string | null;
             /** @default web */
             source_channel: components["schemas"]["ReportSourceChannel"];
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
@@ -1999,6 +2238,193 @@ export interface components {
          * @enum {string}
          */
         ExtractionJobStatus: "pending" | "classifying" | "extracting" | "translating" | "awaiting_approval" | "succeeded" | "failed";
+        /**
+         * FaultPatternInstitutionOut
+         * @description Affected units per institution; `institution_id` null is the group "no institution recorded".
+         */
+        FaultPatternInstitutionOut: {
+            /** Institution Id */
+            institution_id: string | null;
+            /** Name */
+            name: string | null;
+            /** Unit Count */
+            unit_count: number;
+        };
+        /**
+         * FaultPatternLeftOutOut
+         * @description Finalized repairs of the model left out of the patterns, by reason.
+         */
+        FaultPatternLeftOutOut: {
+            /** Without Date */
+            without_date: number;
+            /** After Today */
+            after_today: number;
+            /** Without Fault Category */
+            without_fault_category: number;
+            /** Without Parts Table */
+            without_parts_table: number;
+        };
+        /**
+         * FaultPatternOut
+         * @description One active pattern of a model. `key` names it for the summary endpoints.
+         */
+        FaultPatternOut: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fault_category" | "part";
+            /** Fault Category */
+            fault_category: string | null;
+            /** Part Name */
+            part_name: string | null;
+            /** Part Number */
+            part_number: string | null;
+            /** Label */
+            label: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Repair Count */
+            repair_count: number;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** New */
+            new: boolean;
+            /** Units */
+            units: components["schemas"]["FaultPatternUnitOut"][];
+            /** Institutions */
+            institutions: components["schemas"]["FaultPatternInstitutionOut"][];
+        };
+        /**
+         * FaultPatternRepairOut
+         * @description One repair report in a pattern; the screen links it to its report page.
+         */
+        FaultPatternRepairOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+        };
+        /**
+         * FaultPatternSummaryOut
+         * @description GET /instrument-models/{model_id}/fault-patterns/summary: the vendor summary of one pattern for one
+         *     institute, exactly what the PDF and CSV hold (AC-16 to AC-20, AC-23). `institution` null is "No
+         *     institute recorded"; units at other institutes are only counted (`units_elsewhere`).
+         */
+        FaultPatternSummaryOut: {
+            /** Title */
+            title: string;
+            /** Model Name */
+            model_name: string;
+            /** Manufacturer */
+            manufacturer: string | null;
+            /**
+             * Pattern Kind
+             * @enum {string}
+             */
+            pattern_kind: "fault_category" | "part";
+            /** Pattern Label */
+            pattern_label: string;
+            /** Rule */
+            rule: string;
+            /** Institution */
+            institution: string | null;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** Units Listed */
+            units_listed: number;
+            /** Repairs Listed */
+            repairs_listed: number;
+            /** Units Elsewhere */
+            units_elsewhere: number;
+            /**
+             * Made On
+             * Format: date
+             */
+            made_on: string;
+            /** Rows */
+            rows: components["schemas"]["FaultPatternSummaryRowOut"][];
+            /** Left Out Note */
+            left_out_note: string;
+        };
+        /**
+         * FaultPatternSummaryPartOut
+         * @description One parts row of a listed report, as stored; the name scrubbed again.
+         */
+        FaultPatternSummaryPartOut: {
+            /** Part Name */
+            part_name: string | null;
+            /** Part Number */
+            part_number: string | null;
+            /** Qty */
+            qty: number | null;
+        };
+        /**
+         * FaultPatternSummaryRowOut
+         * @description One listed repair: never a report id, instrument name, person or link (AC-18).
+         */
+        FaultPatternSummaryRowOut: {
+            /** Serial Number */
+            serial_number: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+            /** Fault Categories */
+            fault_categories: string[];
+            /** Parts */
+            parts: components["schemas"]["FaultPatternSummaryPartOut"][];
+            /** Fault Description */
+            fault_description: string | null;
+            /** Root Cause */
+            root_cause: string | null;
+        };
+        /**
+         * FaultPatternUnitOut
+         * @description An affected instrument and its repairs in the pattern, oldest first.
+         */
+        FaultPatternUnitOut: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /** Name */
+            name: string;
+            /** Serial Number */
+            serial_number: string;
+            /** Institution Id */
+            institution_id: string | null;
+            /** Institution */
+            institution: string | null;
+            /** Repairs */
+            repairs: components["schemas"]["FaultPatternRepairOut"][];
+        };
         /**
          * FieldAliasGroupIn
          * @description A set of at least two field names that mean the same thing. Names are
@@ -2204,6 +2630,57 @@ export interface components {
             items?: components["schemas"]["HomeEmailDraftOut"][];
         };
         /**
+         * HomeFaultPatternItemOut
+         * @description One row of the Home card; it opens the model's page at its Fault patterns part.
+         */
+        HomeFaultPatternItemOut: {
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fault_category" | "part";
+            /** Label */
+            label: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Repair Count */
+            repair_count: number;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** New */
+            new: boolean;
+        };
+        /**
+         * HomeFaultPatternsOut
+         * @description GET /home/fault-patterns: the first `HOME_LIMIT` active patterns of every model.
+         */
+        HomeFaultPatternsOut: {
+            /** Min Units */
+            min_units: number;
+            /** Window Days */
+            window_days: number;
+            /** New Days */
+            new_days: number;
+            /** Total */
+            total: number;
+            /** More */
+            more: number;
+            /** Items */
+            items: components["schemas"]["HomeFaultPatternItemOut"][];
+        };
+        /**
          * HomeFinalizedOut
          * @description Reports finalized (by the day of finalizing, not the visit date) this month and in the month before.
          */
@@ -2369,6 +2846,8 @@ export interface components {
             distributor?: string | null;
             /** Institution */
             institution?: string | null;
+            /** Lab Manager */
+            lab_manager?: string | null;
             /** Serial Number */
             serial_number: string;
             /** Location */
@@ -2533,6 +3012,8 @@ export interface components {
             distributor: string | null;
             /** Institution */
             institution: string | null;
+            /** Lab Manager */
+            lab_manager: string | null;
             /** Serial Number */
             serial_number: string;
             /** Location */
@@ -2624,6 +3105,8 @@ export interface components {
             distributor?: string | null;
             /** Institution */
             institution?: string | null;
+            /** Lab Manager */
+            lab_manager?: string | null;
             /** Serial Number */
             serial_number?: string | null;
             /** Location */
@@ -2784,6 +3267,33 @@ export interface components {
             instrument_count: number;
             /** Repeat */
             repeat: boolean;
+        };
+        /**
+         * ModelFaultPatternsOut
+         * @description GET /instrument-models/{model_id}/fault-patterns.
+         */
+        ModelFaultPatternsOut: {
+            /** Min Units */
+            min_units: number;
+            /** Window Days */
+            window_days: number;
+            /** New Days */
+            new_days: number;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Lookback From
+             * Format: date
+             */
+            lookback_from: string;
+            /** Repairs Considered */
+            repairs_considered: number;
+            left_out: components["schemas"]["FaultPatternLeftOutOut"];
+            /** Patterns */
+            patterns: components["schemas"]["FaultPatternOut"][];
         };
         /**
          * ModelReliabilityOut
@@ -3275,25 +3785,23 @@ export interface components {
         };
         /**
          * ReportCreate
-         * @description §9: POST /reports starts a bare draft — no instrument or template yet.
+         * @description §9: POST /reports starts a bare draft — no instrument or template yet. The lab manager is not
+         *     taken here: it lives on the instrument (a `technician_name` key sent anyway is ignored).
          */
         ReportCreate: {
-            /** Technician Name */
-            technician_name?: string | null;
             /** Report Date */
             report_date?: string | null;
         };
         /**
          * ReportFieldsUpdate
-         * @description §9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP.
+         * @description §9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP. The lab manager is not
+         *     edited here: it lives on the instrument (a `technician_name` key sent anyway is ignored).
          */
         ReportFieldsUpdate: {
             /** Extracted Fields */
             extracted_fields?: {
                 [key: string]: unknown;
             } | null;
-            /** Technician Name */
-            technician_name?: string | null;
             /** Service Actions */
             service_actions?: string | null;
             /** Parts Replaced */
@@ -3348,6 +3856,11 @@ export interface components {
             finalized_at: string | null;
             /** @default web */
             source_channel: components["schemas"]["ReportSourceChannel"];
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
@@ -3371,7 +3884,7 @@ export interface components {
                 [key: string]: unknown;
             };
             /** Technician Name */
-            technician_name: string | null;
+            technician_name?: string | null;
             /** Issuer */
             issuer?: string | null;
             /** Report Type Note */
@@ -3405,6 +3918,55 @@ export interface components {
              */
             attachments: components["schemas"]["AttachmentOut"][];
             source?: components["schemas"]["ReportSourceOut"] | null;
+            /**
+             * Photo Count
+             * @default 0
+             */
+            photo_count: number;
+        };
+        /**
+         * ReportPhotoCaptionIn
+         * @description PATCH /reports/{report_id}/photos/{photo_id}. The caption is trimmed and scrubbed by the server; empty or
+         *     null means none. Its length (at most 200 characters after trimming) is checked after the report and photo are
+         *     found, so a missing photo answers 404 first (API.md).
+         */
+        ReportPhotoCaptionIn: {
+            /** Caption */
+            caption: string | null;
+        };
+        /**
+         * ReportPhotoOut
+         * @description One photo on a report. Nothing about where it came from (R-7): no original file name, uploader, device data
+         *     or size of the original. The two URLs are served by the app itself, behind sign-in (AC-26).
+         */
+        ReportPhotoOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /** Caption */
+            caption: string | null;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** File Url */
+            file_url: string;
+            /** Thumbnail Url */
+            thumbnail_url: string;
+            /** Server Blurred */
+            server_blurred: boolean;
         };
         /** ReportSearchParseIn */
         ReportSearchParseIn: {
@@ -4413,6 +4975,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelReliabilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instrument_model_fault_patterns_instrument_models__model_id__fault_patterns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelFaultPatternsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_instrument_models__model_id__fault_patterns_summary_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultPatternSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_pdf_instrument_models__model_id__fault_patterns_summary_pdf_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary as a PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_csv_instrument_models__model_id__fault_patterns_summary_csv_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary's rows as a CSV. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */
@@ -5681,6 +6382,269 @@ export interface operations {
             };
         };
     };
+    reopen_report_reports__report_id__reopen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_report_photos_reports__report_id__photos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPhotoOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_report_photo_reports__report_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The photo itself (JPEG, PNG or WebP, judged from the bytes), at most 5 MB. */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPhotoOut"];
+                };
+            };
+            /** @description Photos are switched off (`Not found`), or the report does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The report is finalized, already has 10 photos, or would go over its total of photos. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This photo is too large (over 5 MB). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Only JPEG, PNG and WebP photos can be added. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The photo could not be read, or has too many pixels. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The photo could not be checked. Nothing was saved. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_report_photo_reports__report_id__photos__photo_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_report_photo_caption_reports__report_id__photos__photo_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportPhotoCaptionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPhotoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_photo_file_report_photos__photo_id__file_get: {
+        parameters: {
+            query?: {
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored photo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_photo_thumbnail_report_photos__photo_id__thumbnail_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The 320 px thumbnail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_saved_filters_saved_report_filters_get: {
         parameters: {
             query?: never;
@@ -5904,7 +6868,7 @@ export interface operations {
                     "application/json": components["schemas"]["AttachmentOut"];
                 };
             };
-            /** @description This exact file is already on file under a report that has been read. Body: {detail, existing_report_id}. Nothing is stored. */
+            /** @description The report is finalized (`This report is finalized. Press Edit to reopen it before adding documents.`), checked before the file is read; or this exact file is already on file under a report that has been read (body: {detail, existing_report_id}). Nothing is stored either way. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6873,7 +7837,7 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Only reports in this status; omitted = finalized only, 'all' = every status */
                 status?: string | null;
-                /** @description Lab manager contains this text (case-insensitive) */
+                /** @description The instrument's lab manager contains this text (case-insensitive) */
                 technician?: string | null;
                 /** @description Free-text search (finalized reports only), as on the Reports list */
                 q?: string | null;
@@ -6929,7 +7893,7 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Only reports in this status; omitted = finalized only, 'all' = every status */
                 status?: string | null;
-                /** @description Lab manager contains this text (case-insensitive) */
+                /** @description The instrument's lab manager contains this text (case-insensitive) */
                 technician?: string | null;
                 /** @description Free-text search (finalized reports only), as on the Reports list */
                 q?: string | null;
@@ -6989,7 +7953,7 @@ export interface operations {
                 date_to?: string | null;
                 /** @description Only reports in this status; omitted = finalized only, 'all' = every status */
                 status?: string | null;
-                /** @description Lab manager contains this text (case-insensitive) */
+                /** @description The instrument's lab manager contains this text (case-insensitive) */
                 technician?: string | null;
                 /** @description Free-text search (finalized reports only), as on the Reports list */
                 q?: string | null;
@@ -7042,6 +8006,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeSummaryOut"];
+                };
+            };
+        };
+    };
+    get_home_fault_patterns_home_fault_patterns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFaultPatternsOut"];
                 };
             };
         };

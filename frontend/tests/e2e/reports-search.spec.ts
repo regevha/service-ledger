@@ -9,10 +9,11 @@ import { seedReport } from './helpers/api';
 //
 // Report rows are seeded directly against the API rather than through the
 // upload UI (already covered by happy-path/manual-confirm.spec.ts): this
-// suite has no per-test truncation, so every spec's technician_name is a
-// unique marker string, and assertions look for that marker among the
-// visible rows rather than asserting an absolute row count — which stays
-// correct regardless of what other specs in the same run created.
+// suite has no per-test truncation, so every spec's lab manager (seedReport's
+// `technician`, set on a throwaway unit) is a unique marker string, and
+// assertions look for that marker among the visible rows rather than asserting
+// an absolute row count — which stays correct regardless of what other specs
+// in the same run created.
 
 test.describe('reports search screen', () => {
   test('filters by report type and status, and shows an empty state', async ({ page, request }) => {
@@ -76,7 +77,7 @@ test.describe('reports search screen', () => {
     await expect(page.getByTestId('report-row').filter({ hasText: otherMarker })).toBeVisible();
   });
 
-  test('opens a report, hides finalize once already finalized, and back-navigates', async ({ page, request }) => {
+  test('opens a report, hides finalize while finalized, offers it again once Edit reopens it, and back-navigates', async ({ page, request }) => {
     const marker = `E2E-Detail-${Date.now()}`;
     await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
 
@@ -87,13 +88,15 @@ test.describe('reports search screen', () => {
 
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
     await expect(page.locator('.report-heading-meta')).toContainText('Finalized');
-    // A finalized report opens read-only: Edit unlocks it, and only then is there anything to save.
+    // A finalized report opens read-only, with nothing to save or finalize: finalize_report (backend §9) 409s
+    // outside extracted/in_review, so the button is withheld rather than surfacing that error after the click.
     await expect(page.locator('button:has-text("Save corrections")')).toHaveCount(0);
-    await startEditing(page);
-    await expect(page.locator('button:has-text("Save corrections")')).toBeVisible();
-    // finalize_report (backend §9) 409s outside extracted/in_review — the
-    // button is withheld rather than surfacing that error after the click.
     await expect(page.locator('button:has-text("Save & finalize report")')).toHaveCount(0);
+    // Edit reopens it (issue #504): back in review, with the normal actions.
+    await startEditing(page);
+    await expect(page.locator('.report-heading-meta')).toContainText('In review');
+    await expect(page.locator('button:has-text("Save corrections")')).toBeVisible();
+    await expect(page.locator('button:has-text("Save & finalize report")')).toBeVisible();
 
     await page.click('.back-link');
     await expect(page.locator('.report-table')).toBeVisible();

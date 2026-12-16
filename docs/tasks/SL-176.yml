@@ -1,0 +1,30 @@
+id: SL-176
+title: Browser face passes match the server (full-size 640 px tiles), measured before and after
+owner: frontend-dev
+branch: SL-176-browser-face-tiles
+wave: 6
+depends_on:
+- SL-175
+migration: false
+files_touched:
+- frontend/src/photoFaces.ts
+- frontend/src/photoFaces.test.ts
+- frontend/scripts/measure-face-passes.mjs
+- docs/features/report-photos/PLAN.md
+- docs/tasks/SL-176.yml
+read_first:
+- frontend/src/photoFaces.ts
+- backend/app/services/photo_faces.py
+- backend/tests/fixtures/photo_faces_heldout/
+- /mnt/project-files/service-ledger/reviews/report-photos-review-waves-1-4.md (M1; outside the repo)
+mode: team
+ui: false
+acceptance:
+- AC-11
+- AC-11b
+- AC-16
+# The owner said "Yes, let's try" (2026-12-14): run the browser detector over 640 px tiles cut from the full-size
+# photo, not shrunk, plus whole-photo passes like the server's, so the two checks agree. Measure before and after on
+# the SL-175 set (faces found per category against the hand marks, time per photo) with the same model and passes in
+# Node (onnxruntime-web, already a dependency; no new package). Estimate the peak memory of a 2000 px photo on a
+# phone from the buffers used. Keep a time cap so a large photo cannot hang the editor. Report all numbers in the PR.

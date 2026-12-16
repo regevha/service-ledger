@@ -27,6 +27,7 @@ from app.routers import (
     instruments,
     manufacturers,
     places,
+    report_photos,
     report_templates,
     reports,
     saved_filters,
@@ -155,6 +156,7 @@ app.include_router(places.router)
 app.include_router(instruments.router)
 app.include_router(report_templates.router)
 app.include_router(reports.router)
+app.include_router(report_photos.router)
 app.include_router(saved_filters.router)
 app.include_router(field_aliases.router)
 app.include_router(attachments.router)
@@ -206,6 +208,7 @@ def get_app_config():
         field_confidence_threshold=settings.field_confidence_threshold,
         classification_confidence_threshold=settings.classification_confidence_threshold,
         live_claude=settings.use_live_claude,
+        report_photos_enabled=settings.report_photos_enabled,
     )
 
 

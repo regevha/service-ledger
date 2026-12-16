@@ -20,7 +20,7 @@ async function createTemplate(request: APIRequestContext, model: string, fields 
 // Attaches a (draft) report to the template; returns the report id.
 async function useTemplate(request: APIRequestContext, templateId: string) {
   const instrument = (await (await request.get(`${API_BASE}/instruments`)).json())[0];
-  const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: 'E2E template user' } })).json();
+  const report = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
   const res = await request.patch(`${API_BASE}/reports/${report.id}/template`, {
     data: { instrument_id: instrument.id, template_id: templateId },
   });

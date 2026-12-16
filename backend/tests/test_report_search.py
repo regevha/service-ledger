@@ -26,6 +26,8 @@ def _make(
     `report_type`, written straight to the database (as the app's own write
     paths do), so the search_text listener is what fills the search column."""
     instrument = db.query(models.Instrument).filter(models.Instrument.model == model).first()
+    # The lab manager lives on the instrument; every report of it shows that one.
+    instrument.lab_manager = technician
     template = (
         db.query(models.ReportTemplate)
         .filter(models.ReportTemplate.report_type == report_type)
@@ -37,7 +39,6 @@ def _make(
         template_id=template.id,
         status=status,
         extracted_fields=fields or {},
-        technician_name=technician,
     )
     db.add(report)
     db.commit()
@@ -216,9 +217,12 @@ def test_search_text_follows_report_and_instrument_edits(client, db_session):
     r = _make(db_session, fields={"fault_description": "first wording"})
     assert _search(client, "first") == [str(r.id)]
 
-    # Editing the fields through the API refreshes it (finalized reports stay editable today).
+    # Editing the fields through the API refreshes it. A finalized report is reopened first
+    # (issue #504), and search covers finalized reports only, so it is finalized again after.
+    assert client.post(f"/reports/{r.id}/reopen").status_code == 200
     res = client.patch(f"/reports/{r.id}/fields", json={"extracted_fields": {"fault_description": "second wording"}})
     assert res.status_code == 200
+    assert client.post(f"/reports/{r.id}/finalize").status_code == 200
     assert _search(client, "first") == []
     assert _search(client, "second") == [str(r.id)]
 
@@ -303,7 +307,7 @@ def test_builder_unit_cases():
 def test_a_report_made_through_the_worker_pipeline_becomes_searchable_once_finalized(client, run_worker):
     """The real intake path (upload, classify, extract by the worker, finalize)
     fills the search column too, not only direct database writes."""
-    report = client.post("/reports", json={"technician_name": "Pipeline"}).json()
+    report = client.post("/reports", json={}).json()
     up = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("repair_fortessa.pdf", b"%PDF-1.4 pipeline search", "application/pdf")},

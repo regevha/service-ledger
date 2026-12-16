@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, createPlace, deletePlace, listPlaces, mergePlace, updatePlace, type Place, type PlaceKind } from '../api';
 import { RowMenu } from './RowMenu';
+import { LoadError } from './LoadError';
 import { showToast } from '../toast';
+import { useFormLeaveGuard } from '../navigationGuard';
 
 /**
  * The Places list under the Instruments tab: institutes, the buildings inside
@@ -34,10 +36,12 @@ function PlaceForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [kind, setKind] = useState<PlaceKind>(existing?.kind ?? 'room');
-  const [name, setName] = useState(existing?.name ?? '');
+  // What the form opened with: it has unsaved edits while it differs from this.
+  const [opened] = useState(() => ({ kind: existing?.kind ?? ('room' as PlaceKind), name: existing?.name ?? '', parentId: existing?.parent_id ?? '' }));
+  const [kind, setKind] = useState<PlaceKind>(opened.kind);
+  const [name, setName] = useState(opened.name);
   const parents = places.filter((p) => (kind === 'faculty' ? p.kind === 'institution' : kind === 'room' ? p.kind !== 'room' : false));
-  const [parentId, setParentId] = useState<string>(existing?.parent_id ?? '');
+  const [parentId, setParentId] = useState<string>(opened.parentId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,7 +57,7 @@ function PlaceForm({
   const institutionChanges = moved && newParent !== undefined && (newParent.kind === 'institution' ? newParent.id : newParent.institution_id) !== existing?.institution_id;
   const canSave = name.trim() !== '' && (kind === 'institution' || effectiveParent !== '') && !saving;
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setSaving(true);
     setError(null);
     try {
@@ -64,16 +68,28 @@ function PlaceForm({
       }
       showToast(existing ? 'Place saved' : 'Place added');
       onSaved();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save this place.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  const dirty = kind !== opened.kind || name !== opened.name || parentId !== opened.parentId;
+  const leave = useFormLeaveGuard(dirty, async () => {
+    if (saving) return false;
+    if (!canSave) {
+      setError(name.trim() === '' ? 'Not saved: the place needs a name.' : 'Not saved: choose where the place is first.');
+      return false;
+    }
+    return save();
+  });
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
         ← Back to places
       </button>
       <div className="section-title">{existing ? `Edit ${kindWord(existing.kind)}` : 'New place'}</div>
@@ -129,7 +145,7 @@ function PlaceForm({
       )}
 
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={() => void save()} disabled={!canSave}>
@@ -147,6 +163,8 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Why the list could not be loaded: shown with Try again in place of the list, never as "No places yet".
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -156,9 +174,10 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
     return listPlaces()
       .then((p) => {
         setPlaces(p);
+        setLoadError(null);
         setError(null);
       })
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Could not load the places.'))
+      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : 'Could not load the places.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -268,6 +287,8 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
           <div className="spinner" />
           <div>Loading places…</div>
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void load()} />
       ) : places.length === 0 ? (
         <div className="empty-hint">No places yet. They appear when an instrument is given an institute or a room, or add one here.</div>
       ) : (

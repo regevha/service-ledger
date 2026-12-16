@@ -26,7 +26,7 @@ def _get_template_id(client, report_type: str, model: str | None = None) -> str:
 
 
 def test_confident_classification_resolves_straight_through(client, run_worker):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     assert report["status"] == "draft"
     assert report["instrument_id"] is None and report["template_id"] is None
 
@@ -76,7 +76,7 @@ def test_uncertain_report_type_falls_back_to_manual_pick_then_finalizes(client, 
     """Reproduces the real BD Care Work Order case from spec §4: instrument
     ID is a confident read, report type is a borderline guess that must be
     confirmed manually before extraction can run against the right template."""
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
 
     upload = client.post(
         "/reports/{}/attachments".format(report["id"]),

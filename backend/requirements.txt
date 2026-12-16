@@ -17,3 +17,5 @@ pypdf==7.0.1  # reads the text layer of uploaded PDFs (services/text_reader.py);
 pypdfium2==5.14.0  # renders PDF pages to PNG for the phone's scan view (routers/attachments.py); Android Chrome cannot show a PDF in an <iframe>
 Pillow==13.0.0  # PNG encoding for those page renders (also a reportlab dependency)
 playwright==1.65.0  # headless Chromium renders a PDF copy of an HTML report (services/html_pdf.py); the image runs `playwright install --with-deps chromium`
+opencv-python-headless==5.1.0.95  # server face check of report photos (services/photo_faces.py, cv2.FaceDetectorYN with the YuNet model in app/assets/face-detector/); headless: no GUI libraries needed in the image
+numpy==2.4.6  # image arrays for the face check (needed by opencv-python-headless; pinned because photo_faces.py uses it directly)

@@ -242,16 +242,18 @@ def test_the_instrument_rollup_carries_the_institution(client, seeded):
 # ---------- the Reports-tab filters on analytics: status, lab manager, search ----------
 
 
-def _tech_report(db, tech, status, fields=None):
-    r = _make_report(db, model="FACSAria III", report_type=ReportType.repair, status=status, extracted_fields=fields or {"labor_hours": 2})
-    r.technician_name = tech
+def _tech_report(db, tech, status, fields=None, model="FACSAria III"):
+    """A report on the instrument of `model`, whose lab manager (the instrument's, as every report shows it) is
+    set to `tech`."""
+    r = _make_report(db, model=model, report_type=ReportType.repair, status=status, extracted_fields=fields or {"labor_hours": 2})
+    r.instrument.lab_manager = tech
     db.commit()
     return r
 
 
 def test_status_filter_defaults_to_finalized_and_can_include_drafts(client, seeded):
-    _tech_report(seeded, "Dana", ReportStatus.finalized, {"labor_hours": 2})
-    _tech_report(seeded, "Dana", ReportStatus.in_review, {"labor_hours": 5})
+    _tech_report(seeded, "Dana Example", ReportStatus.finalized, {"labor_hours": 2})
+    _tech_report(seeded, "Dana Example", ReportStatus.in_review, {"labor_hours": 5})
     assert client.get("/analytics/fleet").json()["total_labor_hours"] == 2.0
     assert client.get("/analytics/fleet", params={"status": "all"}).json()["total_labor_hours"] == 7.0
     assert client.get("/analytics/fleet", params={"status": "in_review"}).json()["total_labor_hours"] == 5.0
@@ -259,9 +261,10 @@ def test_status_filter_defaults_to_finalized_and_can_include_drafts(client, seed
 
 
 def test_lab_manager_filter_is_a_case_insensitive_partial_match(client, seeded):
-    _tech_report(seeded, "Dana Levi", ReportStatus.finalized, {"labor_hours": 2})
-    _tech_report(seeded, "Avi Cohen", ReportStatus.finalized, {"labor_hours": 3})
-    assert client.get("/analytics/fleet", params={"technician": "levi"}).json()["total_labor_hours"] == 2.0
+    _tech_report(seeded, "Dana Example", ReportStatus.finalized, {"labor_hours": 2})
+    _tech_report(seeded, "Sam Sample", ReportStatus.finalized, {"labor_hours": 3}, model="LSRFortessa")
+    assert client.get("/analytics/fleet", params={"technician": "EXAMPLE"}).json()["total_labor_hours"] == 2.0
+    assert client.get("/analytics/fleet", params={"technician": " sample "}).json()["total_labor_hours"] == 3.0
     assert client.get("/analytics/fleet", params={"technician": " "}).json()["total_labor_hours"] == 5.0
 
 

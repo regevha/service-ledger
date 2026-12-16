@@ -168,6 +168,31 @@ class Settings(BaseSettings):
     pdf_sandbox_max_image_bytes: int = 16 * 1024 * 1024
     pdf_sandbox_max_concurrent: int = 2
     max_image_upload_bytes: int = 5 * 1024 * 1024
+    # Photos on a report (docs/features/report-photos, services/report_photos.py). false hides the feature: the photo
+    # endpoints answer 404 and the screens hide it; stored photos and their rows are kept. Default true.
+    report_photos_enabled: bool = True
+    # Most bytes of stored photos on one report: the sum of the stored (re-encoded) photos, thumbnails not counted.
+    # A photo that would take a report over it is refused with 409 (AC-24). Default 10 MB.
+    report_photos_max_total_bytes: int = 10 * 1024 * 1024
+    # Most pixels a photo may have before it is decoded (width x height, read from the header). Lower than
+    # max_image_pixels_total because a PNG or WebP decodes at full size: 25 MP keeps one upload's memory near
+    # 100 MB. The browser always sends 2000 px or less (4 MP). The lower of the two limits applies. Default 25 MP.
+    report_photos_max_pixels: int = 25_000_000
+
+    @field_validator("report_photos_max_total_bytes")
+    @classmethod
+    def _positive_photo_total(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("REPORT_PHOTOS_MAX_TOTAL_BYTES must be positive")
+        return value
+
+    @field_validator("report_photos_max_pixels")
+    @classmethod
+    def _positive_photo_pixels(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("REPORT_PHOTOS_MAX_PIXELS must be at least 1 pixel")
+        return value
+
     # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than
     # max_image_long_side: shrunk, only the copy sent to the model (the stored original is untouched).
     # Above max_image_pixels_total: refused, to protect the server while decoding. Starting values, to tune on real files.
@@ -201,6 +226,9 @@ class Settings(BaseSettings):
     # enough not to hammer Postgres with an empty SELECT in the common case
     # (nothing pending) at single-user scale.
     worker_poll_interval_seconds: float = 0.5
+    # The name this worker writes on the jobs it claims; only the named worker can beat or finish them.
+    # Default empty: hostname-pid. If set, it must differ for every worker process.
+    worker_id: str = ""
     # A worker marks the job it is running as alive this often; a job in progress
     # with no beat for worker_stale_after_seconds is treated as orphaned.
     worker_heartbeat_interval_seconds: float = 15.0
