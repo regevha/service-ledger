@@ -1,0 +1,13 @@
+id: SL-126
+title: Account for refused reports in offline evaluation results
+owner: lead
+branch: SL-126-eval-refusal-accounting-corrected
+wave: T0
+depends_on: []
+migration: false
+files_touched:
+  - backend/scripts/prompt_eval.py
+  - backend/tests/test_prompt_eval.py
+acceptance: [SL-126]
+# A provider refusal remains visible and all expected fields stay in the unscored count.
+# Admin Reading Accuracy and production extraction are unchanged.
