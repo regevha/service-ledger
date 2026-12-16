@@ -31,6 +31,7 @@ import { RowMenu } from './RowMenu';
 import { PhotoStrip } from './photos/PhotoStrip';
 import { reportDeleteText } from '../photoStrip';
 import { SearchMatches } from './SearchMatches';
+import { LoadError } from './LoadError';
 
 function describeDuplicate(d: ReportDuplicate): string {
   const article = /^[aeiou]/i.test(d.status) ? 'an' : 'a';
@@ -117,9 +118,10 @@ export function ReportDetailScreen({
     };
   }, [item.id, duplicatesNonce]);
 
-  // `setError` is reused below by handleDelete — a failure deleting lands in
-  // this same banner. A failed save is shown on the review screen instead.
-  const { loading, error, setError } = useAsyncEffect(
+  // A failed load shows the plain notice with Try again. A failed delete has its own banner (deleteError
+  // below), and a failed save is shown on the review screen instead.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       const r = await getReport(item.id);
       if (isCancelled()) return;
@@ -190,6 +192,7 @@ export function ReportDetailScreen({
   async function handleDelete() {
     if (!report) return;
     setBusyLabel('Deleting report…');
+    setDeleteError(null);
     try {
       // A finalized report is service history; the confirm text below says so,
       // and confirming sends force.
@@ -197,7 +200,7 @@ export function ReportDetailScreen({
       onDeleted();
     } catch (e) {
       setConfirmingDelete(false);
-      setError(e instanceof ApiError ? e.message : 'Could not delete this report.');
+      setDeleteError(e instanceof ApiError ? e.message : 'Could not delete this report.');
       setBusyLabel(null);
     }
   }
@@ -293,14 +296,15 @@ export function ReportDetailScreen({
         </div>
       )}
 
-      {error && <div className="banner banner-warn">{error}</div>}
+      {error && <LoadError message={error} onRetry={retry} />}
+      {deleteError && <div className="banner banner-warn">{deleteError}</div>}
 
       {loading || busyLabel ? (
         <div className="working-panel">
           <div className="spinner" />
           <div>{busyLabel ?? 'Loading report…'}</div>
         </div>
-      ) : report && unread && !fromEmail && !template && hasScan ? (
+      ) : error ? null : report && unread && !fromEmail && !template && hasScan ? (
         // A draft with no scan has nothing to continue: it keeps the plain hint below, as before (owner's
         // decision covers drafts that have a document).
         <div className="unread-panel" data-testid="unread-panel">
