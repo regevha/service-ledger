@@ -15,6 +15,7 @@ import { sameDowntime, downtimeOf } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
 import { TranslationReview } from './TranslationReview';
 import { ConfirmClassificationScreen } from './intake/ConfirmClassificationScreen';
+import { DiscardNewReport } from './intake/DiscardNewReport';
 import { DoneScreen } from './intake/DoneScreen';
 import { IntakeScreen } from './intake/IntakeScreen';
 import { SerialAndDuplicateNotices, TemplateNotices } from './intake/IntakeNotices';
@@ -430,6 +431,11 @@ export function IntakeFlow({
           onBack={classification ? backToClassification : undefined}
           onRetrySave={saveError ? () => void handleSaveFields(saveError.finalize) : undefined}
         />
+      )}
+
+      {/* A new upload can be given up on Classify and Review (issue #558). A report opened from the list has its own Delete. */}
+      {(phase.name === 'confirm-classification' || phase.name === 'review') && report && !resumeReportId && (
+        <DiscardNewReport key={report.id} reportId={report.id} onDiscarded={resetToIntake} />
       )}
 
       {phase.name === 'already-on-file' && (
