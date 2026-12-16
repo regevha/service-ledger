@@ -124,7 +124,7 @@ export function AddInstrumentPanel({
         ) : (
           <>The serial number on the document, {classification.instrument_serial?.value}, is not registered under {classification.instrument.value}.</>
         )}{' '}
-        Add it here, check the details, and the document is classified again.
+        Add it here, check the details, and the document is read again.
       </p>
       <div className="add-instrument-grid">
         <label>
@@ -158,13 +158,13 @@ export function AddInstrumentPanel({
           <input className="text-input" value={serial} onChange={(e) => setSerial(e.target.value)} aria-label="Instrument serial number" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
         </label>
         <label>
-          <span className="clabel">Institute (optional)</span>
+          <span className="clabel">Institution (optional)</span>
           <SuggestInput
             className="text-input"
             value={institute}
             placeholder="e.g. Alpha University"
             onChange={setInstitute}
-            aria-label="Instrument institute"
+            aria-label="Instrument institution"
             options={knownPlaces.filter((p) => p.kind === 'institution').map((p) => p.name)}
           />
         </label>
@@ -187,7 +187,7 @@ export function AddInstrumentPanel({
       {error && <div className="banner banner-crit">{error}</div>}
       <div className="cta-row">
         <button className="btn primary" disabled={disabled || !ready} onClick={() => void submit()}>
-          Add instrument &amp; classify again →
+          Add instrument &amp; read again →
         </button>
       </div>
     </div>

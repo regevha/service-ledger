@@ -47,7 +47,7 @@ test('upload → auto-classify → extract → review → finalize', async ({ pa
   await page.getByTestId('tab-new').click();
   const made = nextReportId(page);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   const reportId = await made;
 
   // No manual-confirm detour expected for this fixture.

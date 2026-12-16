@@ -19,7 +19,7 @@ test('the extracted service date is shown on review, can be corrected, and is sa
   await page.getByTestId('tab-new').click();
   const made = nextReportId(page);
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   const reportId = await made;
 
   // The stub classifier picks from the whole fleet, which other specs add
@@ -40,7 +40,7 @@ test('the extracted service date is shown on review, can be corrected, and is sa
   await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   // The suite runs without an API key, so the badge says "placeholder" rather
   // than showing a percentage that nothing measured, and a notice says why.
-  await expect(page.locator('.field', { has: dateInput }).locator('.badge')).toContainText('placeholder');
+  await expect(page.locator('.field', { has: dateInput }).locator('.badge')).toContainText('sample value');
   await expect(page.locator('#placeholder-notice')).toBeVisible();
 
   await dateInput.fill('2025-03-14');
@@ -56,6 +56,6 @@ test('the extracted service date is shown on review, can be corrected, and is sa
   await page.locator('input[aria-label="From date"]').fill('2025-03-14');
   await page.locator('input[aria-label="To date"]').fill('2025-03-14');
   const rows = page.getByTestId('report-row');
-  await expect(rows.first()).toContainText('2025-03-14', { timeout: TIMEOUT.ui });
-  for (const text of await rows.allTextContents()) expect(text).toContain('2025-03-14');
+  await expect(rows.first()).toContainText('Mar 14, 2025', { timeout: TIMEOUT.ui });
+  for (const text of await rows.allTextContents()) expect(text).toContain('Mar 14, 2025');
 });

@@ -112,7 +112,7 @@ test.describe('the instrument page on a phone', { tag: '@phone' }, () => {
     await seedFinalized(request, { instrumentId, model: marker, fields: { fluidics_pressure_psi: 6 }, reportDate: '2026-10-25' });
     await openInstrument(page, instrumentId);
     const tile = page.locator('.stat-tile', { hasText: 'Most recent activity' }).locator('.stat-value');
-    await expect(tile).toContainText('2026-10-25');
+    await expect(tile).toContainText('Oct 25, 2026');
     // One line, whatever the font: all the text's pieces share the same top edge.
     const lines = await tile.evaluate((el) => {
       const range = document.createRange();

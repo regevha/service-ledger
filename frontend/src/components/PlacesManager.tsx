@@ -15,10 +15,10 @@ import { useFormLeaveGuard } from '../navigationGuard';
  */
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const KIND_LABEL: Record<PlaceKind, string> = { institution: 'Institute', faculty: 'Building', room: 'Room' };
-/** The kind in running text: "institute", "building" or "room" (the stored kind keeps its old names). */
+const KIND_LABEL: Record<PlaceKind, string> = { institution: 'Institution', faculty: 'Building', room: 'Room' };
+/** The kind in running text: "institution", "building" or "room" (the stored kind keeps its old names). */
 const kindWord = (k: PlaceKind) => KIND_LABEL[k].toLowerCase();
-const KIND_PLURAL: Record<PlaceKind, string> = { institution: 'institutes', faculty: 'buildings', room: 'rooms' };
+const KIND_PLURAL: Record<PlaceKind, string> = { institution: 'institutions', faculty: 'buildings', room: 'rooms' };
 
 function whereText(p: Place): string {
   if (p.kind === 'institution') return '—';
@@ -102,7 +102,7 @@ function PlaceForm({
             <select value={kind} onChange={(e) => setKind(e.target.value as PlaceKind)}>
               <option value="room">Room</option>
               <option value="faculty">Building</option>
-              <option value="institution">Institute</option>
+              <option value="institution">Institution</option>
             </select>
           </label>
         )}
@@ -120,9 +120,9 @@ function PlaceForm({
         </label>
         {kind !== 'institution' && (
           <label className="schema-form-label" data-testid="form-label">
-            <span>{kind === 'faculty' ? 'In institute' : 'In institute or building'}</span>
+            <span>{kind === 'faculty' ? 'In institution' : 'In institution or building'}</span>
             <select value={effectiveParent} onChange={(e) => setParentId(e.target.value)} aria-label="Parent place">
-              {parents.length === 0 && <option value="">No {kind === 'faculty' ? 'institute' : 'institute or building'} yet</option>}
+              {parents.length === 0 && <option value="">No {kind === 'faculty' ? 'institution' : 'institution or building'} yet</option>}
               {parents.map((p) => (
                 <option key={p.id} value={p.id}>
                   {parentLabel(p)}
@@ -135,12 +135,12 @@ function PlaceForm({
 
       {renamed && existing && existing.kind !== 'faculty' && units > 0 && (
         <div className="banner banner-warn" id="place-rename-warning">
-          Renaming changes the {existing.kind === 'room' ? 'room name' : 'institute'} of {plural(units, 'instrument')} to “{name.trim()}”.
+          Renaming changes the {existing.kind === 'room' ? 'room name' : 'institution'} of {plural(units, 'instrument')} to “{name.trim()}”.
         </div>
       )}
       {institutionChanges && existing && newParent && units > 0 && (
         <div className="banner banner-warn" id="place-move-warning">
-          The institute of {plural(units, 'instrument')} will become “{newParent.kind === 'institution' ? newParent.name : newParent.institution_name}”.
+          The institution of {plural(units, 'instrument')} will become “{newParent.kind === 'institution' ? newParent.name : newParent.institution_name}”.
         </div>
       )}
 
@@ -232,7 +232,7 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
         </button>
       </div>
       <p className="hint-text">
-        An institute, the buildings inside it (optional) and the rooms. A place is kept once, here: renaming or moving it updates the institute
+        An institution, the buildings inside it (optional) and the rooms. A place is kept once, here: renaming or moving it updates the institution
         and room of its instruments. Names that look alike are never merged on their own.
       </p>
 
@@ -269,7 +269,7 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
             <div>
               {plural(pending.place.unit_count, 'instrument')} pointing at “{pending.place.name}”
               {pending.place.child_count > 0 ? ` and the ${plural(pending.place.child_count, 'place')} inside it` : ''} move to “{target.name}”
-              {pending.place.kind === 'room' ? ', and those instruments’ room name' : pending.place.kind === 'institution' ? ', and the institute of every instrument there' : ''}
+              {pending.place.kind === 'room' ? ', and those instruments’ room name' : pending.place.kind === 'institution' ? ', and the institution of every instrument there' : ''}
               {pending.place.kind !== 'faculty' ? ` becomes “${target.name}”` : ''}. The {kindWord(pending.place.kind)} “{pending.place.name}” is then deleted. This cannot be undone.
             </div>
           )}
@@ -290,7 +290,7 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
       ) : loadError ? (
         <LoadError message={loadError} onRetry={() => void load()} />
       ) : places.length === 0 ? (
-        <div className="empty-hint">No places yet. They appear when an instrument is given an institute or a room, or add one here.</div>
+        <div className="empty-hint">No places yet. They appear when an instrument is given an institution or a room, or add one here.</div>
       ) : (
         <div className="template-table">
           <div className="instrument-row place-row template-row-head">

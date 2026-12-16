@@ -13,7 +13,7 @@ Each task has up to two files here, with different writers so they never collide
 id: T07
 title: Jobs list endpoint
 owner: backend-dev          # db-engineer | backend-dev | frontend-dev | tester | e2e-tester | devops | chore
-branch: T07-backend-jobs   # must start with the task ID (T<nn>- or T<nn>_; a repo may use another form, e.g. SL-<nn>-: 1-3 capital letters, optional dash, digits); CI fails branch names without a task ID, except prefixes listed in docs/team/branch_exemptions
+branch: T07-backend-jobs   # must start with the task ID (T<nn>- or T<nn>_; a repo may use another form, e.g. SL-<nn>-: 1-2 capital letters, optional dash, ASCII digits 0-9); CI fails branch names without a task ID, except prefixes listed in docs/team/branch_exemptions
 wave: 2
 depends_on: [T03, T05]
 migration: false            # true for at most one task per wave

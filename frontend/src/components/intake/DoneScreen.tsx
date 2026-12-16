@@ -1,11 +1,5 @@
+import { formatDate } from '../../dates';
 import { type Report } from '../../api';
-
-/** The day, as YYYY-MM-DD in the viewer's own time zone (the form the tables use). */
-function isoDay(value: string): string {
-  const d = new Date(value);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 export function DoneScreen({
   report,
@@ -27,12 +21,12 @@ export function DoneScreen({
     <div className="section success-panel" data-testid="intake-success">
       <div className="tick">✓</div>
       <h3>Report finalized</h3>
-      <p>{report.finalized_at ? `Saved on ${isoDay(report.finalized_at)}.` : 'Saved.'} It is now part of the instrument's history.</p>
+      <p>{report.finalized_at ? `Saved on ${formatDate(report.finalized_at)}.` : 'Saved.'} It is now part of the instrument's history.</p>
       <div className="success-summary" data-testid="intake-success-summary">
         <span className="success-summary-unit">{instrumentLabel ?? 'Instrument'}</span>
         <span className="success-summary-chip">Finalized</span>
         <span className="success-summary-meta">
-          {[typeLabel, report.report_date].filter(Boolean).join(' · ') || 'Service report'}
+          {[typeLabel, report.report_date ? formatDate(report.report_date) : null].filter(Boolean).join(' · ') || 'Service report'}
         </span>
       </div>
       <div className="cta-row success-actions">

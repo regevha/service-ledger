@@ -108,7 +108,7 @@ export async function pollExtractionJob(
     }
     if (job.status === 'awaiting_approval') deadline = Date.now() + timeoutMs;
     if (Date.now() >= deadline) {
-      throw new ApiError(0, `Extraction job ${jobId} did not finish within ${Math.round(timeoutMs / 1000)}s.`);
+      throw new ApiError(0, `Reading the document did not finish within ${Math.round(timeoutMs / 1000)} s.`);
     }
     const wait = opts.slowIntervalMs !== undefined && Date.now() - started >= 90_000 ? opts.slowIntervalMs : intervalMs;
     await new Promise((resolve) => setTimeout(resolve, wait));

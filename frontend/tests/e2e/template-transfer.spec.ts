@@ -132,7 +132,7 @@ test('imports a v2 file that adds a new type, maker and model, then the template
   await expect(dialog.getByText('New: will be added')).toHaveCount(3);
   await expect(dialog.getByRole('checkbox', { name: /Add:/ })).toBeChecked();
   await dialog.getByRole('button', { name: 'Import selected (1)' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText('Added 1 and updated 0 template(s). Also added 1 instrument type, 1 maker and 1 model.');
+  await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText('Added 1 and updated 0 template(s). Also added 1 instrument type, 1 manufacturer and 1 model.');
   const types = await okJson<{ key: string; display_name: string }[]>(await request.get(API_BASE + '/instrument-types'), 'List types');
   expect(types.find((t) => t.key === key)?.display_name).toBe(`Synthetic type ${stamp}`);
   const makers = await okJson<{ name: string; aliases: string[] }[]>(await request.get(API_BASE + '/manufacturers'), 'List makers');
@@ -164,7 +164,7 @@ test('different maker shows reuse/replace, default reuse; blocked item disables 
   await transferActionOn(page, 'Import templates');
   await loadFile(page, file);
   const dialog = page.getByRole('dialog', { name: 'Import templates' });
-  const makerItem = dialog.getByTestId('dependency-item').filter({ hasText: `Maker ${maker}` });
+  const makerItem = dialog.getByTestId('dependency-item').filter({ hasText: `Manufacturer ${maker}` });
   await expect(makerItem.getByText('Differs from the existing one')).toBeVisible();
   await expect(makerItem.getByRole('radio', { name: 'Keep the existing one' })).toBeChecked();
   const blockedRow = dialog.getByRole('checkbox', { name: new RegExp(`Add: .*${clash}`) });
@@ -198,5 +198,5 @@ test('replacing a model with another maker says what happens to its instruments'
     templates: [template('flow_cytometer', name, 'moved_field')],
   }));
   const dialog = page.getByRole('dialog', { name: 'Import templates' });
-  await expect(dialog.getByRole('radio', { name: /instruments of this model take the new maker/ })).not.toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /instruments of this model take the new manufacturer/ })).not.toBeChecked();
 });

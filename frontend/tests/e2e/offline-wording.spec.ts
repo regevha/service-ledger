@@ -31,7 +31,7 @@ test('New report: going offline while a report is read says so, and Try again wo
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await hold.arrived;
   await page.context().setOffline(true);
   hold.release();

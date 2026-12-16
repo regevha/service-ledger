@@ -121,7 +121,7 @@ describe('ReportDetailScreen: a report uploaded in the app and not read yet', ()
 
   it('a read report offers no Continue', async () => {
     renderScreen(report({ status: 'extracted', template_id: 'tpl-1', applied_template: TEMPLATE, extracted_fields: { notes: 'Invented note' } }));
-    await screen.findByText(/Extracted/);
+    await screen.findByText(/Ready to check/);
     expect(screen.queryByTestId('report-continue')).toBeNull();
     expect(screen.queryByTestId('unread-panel')).toBeNull();
   });

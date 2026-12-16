@@ -133,8 +133,8 @@ test('screenshots of every screen at desktop, iPad mini and phone widths', { tag
     await at('instruments', async () => {
       await go(page, '#/instruments');
       await shot(page, n, '11-instruments');
-      const tabs = page.getByRole('tablist', { name: 'Instruments, models, makers or places' }).getByRole('tab');
-      for (const [label, file] of [['Models', '12-models'], ['Makers', '13-makers'], ['Places', '14-places']] as const) {
+      const tabs = page.getByRole('tablist', { name: 'Instruments, models, manufacturers or places' }).getByRole('tab');
+      for (const [label, file] of [['Models', '12-models'], ['Manufacturers', '13-makers'], ['Places', '14-places']] as const) {
         await tabs.filter({ hasText: label }).first().click({ timeout: TIMEOUT.ui });
         await shot(page, n, file);
       }

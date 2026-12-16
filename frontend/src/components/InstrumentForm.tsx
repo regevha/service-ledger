@@ -175,7 +175,7 @@ export function InstrumentFormScreen({
   const leave = useFormLeaveGuard(dirty, async () => {
     if (saving) return false;
     if (!canSave) {
-      setError(roomWithoutInstitution ? 'Not saved: a room needs an institute.' : `Not saved: still needed: ${missing.join(', ')}.`);
+      setError(roomWithoutInstitution ? 'Not saved: a room needs an institution.' : `Not saved: still needed: ${missing.join(', ')}.`);
       return false;
     }
     return handleSave();
@@ -307,7 +307,7 @@ export function InstrumentFormScreen({
 
       <div className="schema-form-row">
         <label className="schema-form-label" data-testid="form-label">
-          Institute
+          Institution
           <SuggestInput
             className="text-input"
             placeholder="e.g. Alpha University (optional)"

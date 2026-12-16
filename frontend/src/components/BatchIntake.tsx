@@ -121,7 +121,7 @@ export function BatchIntake({
       <div className="batch-head">
         <div>
           <h1 className="batch-title">Several PDFs</h1>
-          <p className="batch-sub">Each file is read on its own. You check and approve each one on its report screen.</p>
+          <p className="batch-sub">Each file is read on its own. You check and finalize each one on its report screen.</p>
           {running && (
             <p className="batch-sub" data-testid="batch-keep-open">
               {BATCH_KEEP_TAB_OPEN}
@@ -168,7 +168,7 @@ export function BatchIntake({
             <div className="batch-counts" data-testid="batch-counts" aria-live="polite">
               <span>{counts.total} files</span>
               <span>{counts.ready} ready to check</span>
-              <span>{counts.approved} approved</span>
+              <span>{counts.approved} finalized</span>
               {counts.stopped > 0 && <span className="batch-flag">{counts.stopped} need you</span>}
             </div>
             <div className="batch-actions">

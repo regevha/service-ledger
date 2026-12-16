@@ -1,3 +1,4 @@
+import { formatDate } from '../dates';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, getHomeSummary, getReport, listReportsPage, type HomeSummary, type Instrument, type ReportFilters, type ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
@@ -40,10 +41,6 @@ async function loadUnfinishedUploads(limit: number): Promise<UnfinishedUpload[]>
       ? [{ id: r.id, fileName: r.source?.original_filename ?? r.attachments[0].original_filename ?? null, createdAt: r.created_at }]
       : []
   );
-}
-
-function formatDay(iso: string): string {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /**
@@ -159,7 +156,7 @@ export function HomeScreen({
   const overdue = maintenance.filter((m) => m.overdue).length;
   const dueSoon = maintenance.length - overdue;
 
-  const heading = today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const heading = `${today.toLocaleDateString('en-US', { weekday: 'long' })}, ${formatDate(today)}`;
   const emailDrafts = data?.summary.email_drafts;
 
   return (
@@ -185,9 +182,9 @@ export function HomeScreen({
         <AskReportsBox
           onApply={onAsk}
           showUnderstood={false}
-          label="Ask about your reports"
+          label="Search your reports"
           placeholder="PM reports on the FACSAria III in September"
-          submitLabel="Show reports"
+          submitLabel="Search"
         />
       </div>
 
@@ -307,7 +304,7 @@ export function HomeScreen({
                   <div className="home-row-main">
                     <span className="home-row-title">{instrumentLabel(r.instrument_model, r.instrument_serial_number)}</span>
                     <span className="home-row-sub">
-                      {[r.report_type ? REPORT_TYPE_LABEL[r.report_type] : null, r.report_date ? formatDay(r.report_date) : null].filter(Boolean).join(' · ') || 'Date not read'}
+                      {[r.report_type ? REPORT_TYPE_LABEL[r.report_type] : null, r.report_date ? formatDate(r.report_date) : null].filter(Boolean).join(' · ') || 'Date not read'}
                     </span>
                   </div>
                   <span className={`status-pill status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
@@ -334,7 +331,7 @@ export function HomeScreen({
                   <div className="home-row-main">
                     <span className="home-row-title">{draft.report_type ? REPORT_TYPE_LABEL[draft.report_type] : 'Email draft'}</span>
                     <span className="home-row-sub">{draft.reason === 'needs_report_type' ? 'Choose the report type' : 'Reading needs attention'}
-                      {' · '}{new Date(draft.received_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                      {' · '}{formatDate(draft.received_at)}</span>
                   </div>
                   <button className="btn small" type="button" onClick={() => onContinueReport(draft.id)}>Continue</button>
                 </li>
@@ -351,7 +348,7 @@ export function HomeScreen({
                 <li className="home-row" key={upload.id} data-testid="home-unfinished-row" data-report-id={upload.id}>
                   <div className="home-row-main">
                     <span className="home-row-title">{upload.fileName ?? 'Uploaded report'}</span>
-                    <span className="home-row-sub">Not read yet · uploaded {new Date(upload.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                    <span className="home-row-sub">Not read yet · uploaded {formatDate(upload.createdAt)}</span>
                   </div>
                   <button className="btn small" type="button" data-testid="home-unfinished-continue" onClick={() => onContinueReport(upload.id)}>Continue</button>
                 </li>
@@ -381,7 +378,7 @@ export function HomeScreen({
                   <button type="button" className="home-row home-row-button" data-testid="home-maintenance-row" onClick={() => onOpenInstrument(m.id)}>
                     <div className="home-row-main">
                       <span className="home-row-title">{m.label}</span>
-                      <span className="home-row-sub">{[m.place, `Due ${formatDay(m.dueDate)}`].filter(Boolean).join(' · ')}</span>
+                      <span className="home-row-sub">{[m.place, `Due ${formatDate(m.dueDate)}`].filter(Boolean).join(' · ')}</span>
                     </div>
                     <span className={`status-pill maintenance-${m.overdue ? 'overdue' : 'due_soon'}`}>{dueText(m.days)}</span>
                   </button>

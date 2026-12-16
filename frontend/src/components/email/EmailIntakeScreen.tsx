@@ -1,3 +1,4 @@
+import { formatDateTime } from '../../dates';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getEmailIntakeStatus, listHeldFiles, pollEmailIntake, updateAutomaticPolling, type EmailCheck, type EmailIntakeStatus } from '../../api/emailIntake';
 import { ApiError } from '../../api/http';
@@ -24,10 +25,8 @@ const CHECK_ERRORS: Record<string, string> = {
   receipt_failed: 'One or more receipts could not be sent.',
 };
 
-const checkTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-
 function CheckTime({ label, value }: { label: string; value: string }) {
-  return <p>{label} <time dateTime={value} title={new Date(value).toLocaleString()}>{checkTime.format(new Date(value))}</time></p>;
+  return <p>{label} <time dateTime={value}>{formatDateTime(value)}</time></p>;
 }
 
 function CheckStatus({ title, label, tone, check, note, action }: {

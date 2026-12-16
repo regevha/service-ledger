@@ -99,7 +99,7 @@ test('Analytics shows reports and hours per place and narrows by place', async (
   await expect(chart).toContainText(uniA);
   await expect(chart.locator('.count-bar', { hasText: uniA })).toContainText('2');
   await expect(chart.locator('.count-bar', { hasText: uniB })).toContainText('1');
-  await page.getByRole('tab', { name: 'Work hours' }).click();
+  await page.getByRole('tab', { name: 'Labor hours' }).click();
   await expect(chart.locator('.count-bar', { hasText: uniA })).toContainText('5h');
   await expect(chart.locator('.count-bar', { hasText: uniB })).toContainText('7h');
 
