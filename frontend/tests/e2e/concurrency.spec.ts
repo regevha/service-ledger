@@ -37,7 +37,7 @@ test('a double click on Save & finalize in the intake flow makes one finalized r
   await page.getByTestId('tab-new').click();
   const made = nextReportId(page);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   const reportId = await made;
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
 
@@ -98,7 +98,7 @@ test('an extraction that never finishes stays pending, then offers Try again', a
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   // Still waiting, with a way out, while the poll runs.
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });

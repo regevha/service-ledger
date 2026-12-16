@@ -151,7 +151,7 @@ describe('a form (the maker form)', () => {
     const app = fakeApp();
     app.state.hold = true;
     render(createElement(MakersManager, { onChanged: () => {} }), { wrapper: app.wrapper });
-    fireEvent.click(await screen.findByRole('button', { name: '+ New maker' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ New manufacturer' }));
     expect(app.state.guard).toBeNull();
     const name = screen.getByPlaceholderText('e.g. Beckman Coulter');
     fireEvent.change(name, { target: { value: 'Zeta Lasers' } });
@@ -160,36 +160,36 @@ describe('a form (the maker form)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     // Still on the form: the app is asking.
-    expect(screen.getByText('New maker')).toBeTruthy();
+    expect(screen.getByText('New manufacturer')).toBeTruthy();
     expect(app.state.held).not.toBeNull();
 
     fireEvent.change(name, { target: { value: '' } });
     expect(app.state.guard).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByRole('button', { name: '+ New maker' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '+ New manufacturer' })).toBeTruthy();
   });
 
   it('Save and leave saves through the form, which shows the list again', async () => {
     const app = fakeApp();
     app.state.hold = true;
     render(createElement(MakersManager, { onChanged: () => {} }), { wrapper: app.wrapper });
-    fireEvent.click(await screen.findByRole('button', { name: '+ New maker' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ New manufacturer' }));
     fireEvent.change(screen.getByPlaceholderText('e.g. Beckman Coulter'), { target: { value: 'Zeta Lasers' } });
     await act(async () => {
       expect(await app.state.guard!.save()).toBe(true);
     });
-    expect(await screen.findByRole('button', { name: '+ New maker' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '+ New manufacturer' })).toBeTruthy();
     expect(app.state.guard).toBeNull();
   });
 
   it('Save and leave with no name stays on the form and says why', async () => {
     const app = fakeApp();
     render(createElement(MakersManager, { onChanged: () => {} }), { wrapper: app.wrapper });
-    fireEvent.click(await screen.findByRole('button', { name: '+ New maker' }));
+    fireEvent.click(await screen.findByRole('button', { name: '+ New manufacturer' }));
     fireEvent.change(screen.getByPlaceholderText('e.g. Beckman; Beckman Coulter Life Sciences'), { target: { value: 'Zeta' } });
     await act(async () => {
       expect(await app.state.guard!.save()).toBe(false);
     });
-    expect(screen.getByText('Not saved: the maker needs a name.')).toBeTruthy();
+    expect(screen.getByText('Not saved: the manufacturer needs a name.')).toBeTruthy();
   });
 });

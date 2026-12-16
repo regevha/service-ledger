@@ -18,7 +18,7 @@ async function reachReview(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"], [data-testid="intake-error"]', { timeout: TIMEOUT.flow });
   await expect(page.locator('#placeholder-notice')).toBeVisible();
 }
@@ -89,7 +89,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.detail-nav-row button:has-text("View instrument")')).toHaveCount(0);
     await expect(page.locator('.report-heading-meta .link-button')).toBeVisible();
     await expect(page.locator('.report-heading')).toContainText(instrumentName);
-    await expect(page.locator('.report-heading-meta')).toContainText('2026-09-08 · Finalized');
+    await expect(page.locator('.report-heading-meta')).toContainText('Sep 8, 2026 · Finalized');
   });
 });
 

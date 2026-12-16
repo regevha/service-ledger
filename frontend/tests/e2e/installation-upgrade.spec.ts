@@ -19,7 +19,7 @@ test('a technician can confirm a report as an installation / upgrade and review 
     mimeType: 'application/pdf',
     buffer: uniquePdf('%PDF-1.4 software upgrade'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   const reportId = await made;
 

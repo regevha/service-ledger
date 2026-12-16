@@ -31,10 +31,10 @@ test('matchTypedPlaces finds the institute, the rooms in it and the room', () =>
 test('typedPlaceHint says what is new and what exists, and counts instruments', () => {
   expect(typedPlaceHint(places, '', '')).toBeNull();
   expect(typedPlaceHint(places, '   ', ' ')).toBeNull();
-  expect(typedPlaceHint(places, 'Beta Institute', '')).toBe('Existing institute · 3 instruments');
-  expect(typedPlaceHint(places, 'Brand New', '')).toBe('New institute · it will be added to Places');
-  expect(typedPlaceHint(places, 'Beta Institute', 'B12')).toBe('Existing institute · 3 instruments. Existing room in Life Sciences Building · 1 instrument');
-  expect(typedPlaceHint(places, 'Beta Institute', 'C3')).toBe('Existing institute · 3 instruments. New room · it will be added to Places');
-  expect(typedPlaceHint(places, 'Brand New', 'C3')).toBe('New institute · it will be added to Places. New room · it will be added to Places');
-  expect(typedPlaceHint(places, '', 'C3')).toBe('A room needs an institute: fill in the institute too.');
+  expect(typedPlaceHint(places, 'Beta Institute', '')).toBe('Existing institution · 3 instruments');
+  expect(typedPlaceHint(places, 'Brand New', '')).toBe('New institution · it will be added to Places');
+  expect(typedPlaceHint(places, 'Beta Institute', 'B12')).toBe('Existing institution · 3 instruments. Existing room in Life Sciences Building · 1 instrument');
+  expect(typedPlaceHint(places, 'Beta Institute', 'C3')).toBe('Existing institution · 3 instruments. New room · it will be added to Places');
+  expect(typedPlaceHint(places, 'Brand New', 'C3')).toBe('New institution · it will be added to Places. New room · it will be added to Places');
+  expect(typedPlaceHint(places, '', 'C3')).toBe('A room needs an institution: fill in the institution too.');
 });

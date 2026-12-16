@@ -30,7 +30,7 @@ test('a document naming a serial number is assigned to that unit even when its m
       mimeType: 'application/pdf',
       buffer: uniquePdf('%PDF-1.4 serial test'),
     });
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
 
     // Straight through to review: no manual pick, even though two FACSAria IIIs exist.
     await expect(page.locator('#review-report-date')).toBeVisible({ timeout: TIMEOUT.flow });
@@ -61,11 +61,11 @@ test('the confirm screen shows the model and the serial as separate fields', asy
     mimeType: 'application/pdf',
     buffer: uniquePdf('%PDF-1.4 x'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
 
   await expect(page.locator('#read-model')).toContainText('LSRFortessa');
   await expect(page.locator('#read-serial')).toContainText('P900001A0003');
-  await expect(page.locator('#read-serial .badge')).toHaveText('demo value');
+  await expect(page.locator('#read-serial .badge')).toHaveText('sample value');
   await expect(page.locator('#read-serial')).toContainText('different model');
 });

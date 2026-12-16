@@ -113,7 +113,7 @@ test.describe('reports search screen', () => {
     await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
 
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
-    await expect(page.locator('.report-heading-meta')).toContainText('Extracted');
+    await expect(page.locator('.report-heading-meta')).toContainText('Ready to check');
     const finalizeButton = page.locator('button:has-text("Save & finalize report")');
     await expect(finalizeButton).toBeVisible();
 
