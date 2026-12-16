@@ -25,9 +25,10 @@ import sys
 import yaml
 
 
-# A task ID is 1-3 capital letters, an optional "-", then digits: T07 (this repo), SL-16 (ServiceLedger).
-# Lowercase and bare digits are rejected.
-TASK_ID = r"[A-Z]{1,3}-?\d+"
+# A task ID is 1-2 capital letters, an optional "-", then ASCII digits: T07 (this repo), SL-16 (ServiceLedger).
+# Lowercase, bare digits, three or more letters and non-ASCII digits are rejected ([0-9], not \d, which matches
+# digits from every script). The ID is taken as written: SL16 and SL-16 are different IDs with different specs.
+TASK_ID = r"[A-Z]{1,2}-?[0-9]+"
 
 # Housekeeping prefixes (checked longest first); each must be followed by a task ID
 # and then "-", "_" or the end of the name. No file-scope check for these.
@@ -151,6 +152,19 @@ def exemption_repo_test() -> None:
                 check("Traceback" not in proc.stderr, f"script crashed on {branch}: {proc.stderr[-200:]}")
                 if want:
                     check("carries no task ID" in proc.stdout, f"invalid branch {branch} needs the normal message")
+            # T240: a branch named SL16-x looks for docs/tasks/SL16.yml and does not pick up SL-16.yml
+            sh(d, "checkout", "-q", "main")
+            os.makedirs("docs/tasks", exist_ok=True)
+            with open("docs/tasks/SL-16.yml", "w") as f:
+                f.write("files_touched:\n  - docs/team/branch_exemptions\n")
+            sh(d, "add", "-A")
+            sh(d, "commit", "-q", "-m", "base gets the SL-16 spec")
+            sh(d, "checkout", "-q", "pr")
+            proc = subprocess.run([sys.executable, script, "SL16-x", "main"], cwd=d, capture_output=True, text=True)
+            check(proc.returncode == 1 and "docs/tasks/SL16.yml not found" in proc.stdout,
+                  f"SL16-x must not find SL-16.yml: rc {proc.returncode}, {proc.stdout[-200:]!r}")
+            proc = subprocess.run([sys.executable, script, "SL-16-x", "main"], cwd=d, capture_output=True, text=True)
+            check(proc.returncode == 0, f"SL-16-x finds SL-16.yml: rc {proc.returncode}, {proc.stdout[-200:]!r}")
         finally:
             os.chdir(here)
 
@@ -192,6 +206,14 @@ def self_test() -> int:
     check(classify_branch("T07-x", ["dependabot/"]) == ("task", "T07"), "task branches unaffected")
     check(classify_branch("dependabotevil/x", ["dependabot/"]) == ("invalid", None), "prefix needs its slash")
     check(classify_branch("x-dependabot/y", ["dependabot/"]) == ("invalid", None), "match is a prefix, not a substring")
+    # T240: 1-2 capital letters only, and only ASCII digits ([0-9], never \d, which also matches other scripts' digits)
+    check(classify_branch("ABC-16-x") == ("invalid", None), "three capital letters are rejected")
+    check(classify_branch("team-ABC-16-x") == ("invalid", None), "three letters rejected after a housekeeping prefix")
+    check(classify_branch("T-07-x") == ("task", "T-07"), "one letter with a dash is a task ID")
+    check(classify_branch("SL16-x") == ("task", "SL16"), "SL16 is its own ID, not SL-16")
+    for digits in ("\u0661\u0666", "\uff11\uff16", "1\u0666"):  # Arabic-Indic, fullwidth, mixed
+        check(classify_branch(f"SL-{digits}-x") == ("invalid", None), f"non-ASCII digits rejected: {digits!a}")
+        check(classify_branch(f"team-T{digits}-x") == ("invalid", None), f"non-ASCII digits rejected after prefix: {digits!a}")
     exemption_repo_test()
     print("self-test ok")
     return 0
@@ -217,7 +239,7 @@ def main() -> int:
         print(f"Branch '{branch}' is a housekeeping branch for {task}; no task scope to check.")
         return 0
     if kind == "invalid":
-        print(f"FAIL: branch '{branch}' carries no task ID (1-3 capital letters, optional dash, digits). Accepted forms:")
+        print(f"FAIL: branch '{branch}' carries no task ID (1-2 capital letters, optional dash, ASCII digits). Accepted forms:")
         print("  task branch:        <ID>-<name>  (e.g. T07-backend-jobs, SL-16-worker-id)")
         print(f"  housekeeping branch: <prefix><ID>[-<name>] with prefix one of {', '.join(HOUSEKEEPING_PREFIXES)}")
         print("  (e.g. spec-T200-task-manager-specs, team-sync-SL-16-x). Rename the branch.")
