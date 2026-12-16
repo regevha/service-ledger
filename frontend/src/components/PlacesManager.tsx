@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, createPlace, deletePlace, listPlaces, mergePlace, updatePlace, type Place, type PlaceKind } from '../api';
 import { RowMenu } from './RowMenu';
+import { LoadError } from './LoadError';
 import { showToast } from '../toast';
 import { useFormLeaveGuard } from '../navigationGuard';
 
@@ -162,6 +163,8 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Why the list could not be loaded: shown with Try again in place of the list, never as "No places yet".
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -171,9 +174,10 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
     return listPlaces()
       .then((p) => {
         setPlaces(p);
+        setLoadError(null);
         setError(null);
       })
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Could not load the places.'))
+      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : 'Could not load the places.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -283,6 +287,8 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
           <div className="spinner" />
           <div>Loading places…</div>
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void load()} />
       ) : places.length === 0 ? (
         <div className="empty-hint">No places yet. They appear when an instrument is given an institution or a room, or add one here.</div>
       ) : (

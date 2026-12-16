@@ -348,6 +348,8 @@ export default function App() {
           <HomeScreen
             instruments={instruments}
             instrumentsLoading={instrumentsLoading}
+            instrumentsError={instrumentsError}
+            onRetryInstruments={() => void refreshInstruments()}
             onOpenReport={(reportId) => openFrom('home', reportId)}
             onContinueReport={(reportId) => navigate('new', reportId)}
             onOpenInstrument={(instrumentId) => openFrom('home', `instrument/${instrumentId}`)}

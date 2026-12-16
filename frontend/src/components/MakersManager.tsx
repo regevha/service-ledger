@@ -8,6 +8,7 @@ import {
   type Manufacturer,
 } from '../api';
 import { showToast } from '../toast';
+import { LoadError } from './LoadError';
 import { useFormLeaveGuard } from '../navigationGuard';
 
 /**
@@ -116,6 +117,8 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
   const [makers, setMakers] = useState<Manufacturer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Why the list could not be loaded: shown with Try again in place of the list, never as "No makers yet".
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<{ kind: 'list' } | { kind: 'create' } | { kind: 'edit'; maker: Manufacturer }>({ kind: 'list' });
   const [pendingDelete, setPendingDelete] = useState<Manufacturer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,9 +126,10 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
   const load = useCallback(async () => {
     try {
       setMakers(await listManufacturers());
+      setLoadError(null);
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load the manufacturers.');
+      setLoadError(e instanceof ApiError ? e.message : 'Could not load the manufacturers.');
     } finally {
       setLoading(false);
     }
@@ -195,6 +199,14 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
           <div className="spinner" />
           <div>Loading manufacturers…</div>
         </div>
+      ) : loadError ? (
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            setLoading(true);
+            void load();
+          }}
+        />
       ) : makers.length === 0 ? (
         <div className="empty-hint">No manufacturers yet.</div>
       ) : (

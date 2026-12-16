@@ -7,6 +7,7 @@ import { useAsyncEffect } from '../hooks/useAsyncEffect';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ReportListItem } from '../api';
 import { WorkTimeline } from './WorkTimeline';
+import { LoadError } from './LoadError';
 
 /**
  * The instrument detail page's trend chart — the real version of
@@ -371,12 +372,9 @@ export function InstrumentTrendSection({
     sectionRef.current?.scrollIntoView?.({ block: 'start' });
   }, [focus, ready]);
 
-  // A failure here leaves `fields` at null, which the `fields === null`
-  // check below already renders as "still loading" — so, as before this was
-  // pulled out to useAsyncEffect, this particular error is intentionally
-  // never reached by a banner (the early return happens first) and this
-  // call's own `error`/`loading` are deliberately left unused here.
-  useAsyncEffect(
+  // A failure here keeps the section on the page with the notice and Try again (issue #555), instead of the
+  // section disappearing as if the instrument had nothing to chart.
+  const { error: fieldsError, retry: retryFields } = useAsyncEffect(
     async (isCancelled) => {
       const list = await getInstrumentTrendFields(instrumentId);
       if (isCancelled()) return;
@@ -388,7 +386,7 @@ export function InstrumentTrendSection({
     'Could not load chartable fields.'
   );
 
-  const { loading, error } = useAsyncEffect(
+  const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       if (!selectedField || selectedField === WORK_DATES) return;
       const t = await getInstrumentTrend(instrumentId, selectedField);
@@ -398,23 +396,39 @@ export function InstrumentTrendSection({
     "Could not load this field's history."
   );
 
+  const folded = phone && !open;
+  const toggle = phone && (
+    <button type="button" className="trend-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="section-title">Trend</span>
+      <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+    </button>
+  );
+
   if (fields === null) {
-    return null; // still loading the field list — the page's own history table below carries the loading state
+    if (!fieldsError) return null; // still loading the field list — the page's own history table below carries the loading state
+    return (
+      <div ref={sectionRef} className={`trend-section${phone ? ' trend-section-fold' : ''}`} data-testid="trend-section">
+        {toggle}
+        {!folded && (
+          <>
+            {!phone && (
+              <div className="section-title-row">
+                <div className="section-title">Trend</div>
+              </div>
+            )}
+            <LoadError message={fieldsError} onRetry={retryFields} />
+          </>
+        )}
+      </div>
+    );
   }
 
   const timeline = selectedField === WORK_DATES;
   const fieldMeta = fields.find((f) => f.name === selectedField) ?? fields[0];
 
-  const folded = phone && !open;
-
   return (
     <div ref={sectionRef} className={`trend-section${phone ? ' trend-section-fold' : ''}`} data-testid="trend-section">
-      {phone && (
-        <button type="button" className="trend-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="section-title">Trend</span>
-          <span aria-hidden="true">{open ? '▴' : '▾'}</span>
-        </button>
-      )}
+      {toggle}
       {!folded && (
         <>
       <div className="section-title-row">
@@ -430,10 +444,11 @@ export function InstrumentTrendSection({
         </select>
       </div>
 
-      {error && !timeline && <div className="banner banner-warn">{error}</div>}
-
       {timeline ? (
         <WorkTimeline reports={reports} />
+      ) : error ? (
+        // A failed load is not "no data" and does not spin: the notice with Try again only.
+        <LoadError message={error} onRetry={retry} />
       ) : loading || !trend ? (
         <div className="working-panel">
           <div className="spinner" />

@@ -52,6 +52,8 @@ async function loadUnfinishedUploads(limit: number): Promise<UnfinishedUpload[]>
 export function HomeScreen({
   instruments,
   instrumentsLoading,
+  instrumentsError = null,
+  onRetryInstruments,
   onOpenReport,
   onContinueReport,
   onOpenInstrument,
@@ -63,6 +65,10 @@ export function HomeScreen({
 }: {
   instruments: Instrument[];
   instrumentsLoading: boolean;
+  /** Why the instruments could not be loaded, if they could not; the maintenance figures then say nothing. */
+  instrumentsError?: string | null;
+  /** Loads the instruments again (the Try again button). */
+  onRetryInstruments?: () => void;
   onOpenReport: (reportId: string) => void;
   onContinueReport: (reportId: string) => void;
   onOpenInstrument: (instrumentId: string) => void;
@@ -144,6 +150,8 @@ export function HomeScreen({
     };
   }, []);
 
+  // A failed instruments load is not an empty list: the maintenance card and tile then show no figures.
+  const instrumentsFailed = !instrumentsLoading && !!instrumentsError;
   const maintenance = useMemo(() => maintenanceItems(instruments, today), [instruments, today]);
   const overdue = maintenance.filter((m) => m.overdue).length;
   const dueSoon = maintenance.length - overdue;
@@ -158,7 +166,17 @@ export function HomeScreen({
         <span className="home-date">{heading}</span>
       </div>
 
-      {error && <LoadError message={error} onRetry={() => void load()} />}
+      {/* When both loads failed (the server is down), one notice and one Try again, which loads both again. */}
+      {error && (
+        <LoadError
+          message={error}
+          onRetry={() => {
+            setError(null);
+            void load();
+            if (instrumentsFailed) onRetryInstruments?.();
+          }}
+        />
+      )}
 
       <div className="home-ask" data-testid="home-ask">
         <AskReportsBox
@@ -225,11 +243,11 @@ export function HomeScreen({
             {emailDrafts.count} email {emailDrafts.count === 1 ? 'draft needs' : 'drafts need'} action
           </a>}
         </div>
-        <div className={`stat-tile home-tile${overdue > 0 ? ' attention' : ''}`} data-testid="home-tile-overdue">
-          <span className="stat-value">{instrumentsLoading ? '–' : overdue}</span>
+        <div className={`stat-tile home-tile${!instrumentsFailed && overdue > 0 ? ' attention' : ''}`} data-testid="home-tile-overdue">
+          <span className="stat-value">{instrumentsLoading || instrumentsFailed ? '–' : overdue}</span>
           <span className="stat-label">Instruments overdue for maintenance</span>
           <span className="home-tile-note">
-            {instrumentsLoading
+            {instrumentsLoading || instrumentsFailed
               ? ' '
               : instruments.length === 0
                 ? 'Add instruments to track their service'
@@ -347,12 +365,13 @@ export function HomeScreen({
             </button>
           </div>
           {instrumentsLoading && <div className="home-empty">Loading…</div>}
-          {!instrumentsLoading && maintenance.length === 0 && (
+          {instrumentsFailed && !error && instrumentsError && <LoadError message={instrumentsError} onRetry={onRetryInstruments} />}
+          {!instrumentsLoading && !instrumentsFailed && maintenance.length === 0 && (
             <div className="home-empty" data-testid="home-maintenance-empty">
               No instrument is overdue or due soon.
             </div>
           )}
-          {maintenance.length > 0 && (
+          {!instrumentsFailed && maintenance.length > 0 && (
             <ul className="home-list" data-testid="home-maintenance">
               {maintenance.slice(0, SHOWN).map((m) => (
                 <li key={m.id}>
@@ -367,7 +386,7 @@ export function HomeScreen({
               ))}
             </ul>
           )}
-          {maintenance.length > SHOWN && (
+          {!instrumentsFailed && maintenance.length > SHOWN && (
             <div className="home-more">
               {maintenance.length - SHOWN} more.{' '}
               <button type="button" className="link-button" onClick={onOpenInstruments}>

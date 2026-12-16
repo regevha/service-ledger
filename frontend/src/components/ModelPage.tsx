@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { ApiError, getInstrumentModel, type InstrumentModelDetail, type MaintenanceState } from '../api';
+import { useState } from 'react';
+import { getInstrumentModel, type InstrumentModelDetail, type MaintenanceState } from '../api';
+import { useAsyncEffect } from '../hooks/useAsyncEffect';
+import { LoadError } from './LoadError';
 import { MaintenanceBadge } from './MaintenanceBadge';
 import { ModelReliabilitySection } from './ModelReliabilitySection';
 import { INSTRUMENT_STATUS_LABEL, REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
@@ -21,25 +23,23 @@ export function ModelPage({
   onEdit: () => void;
 }) {
   const [detail, setDetail] = useState<InstrumentModelDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { error, retry } = useAsyncEffect(
+    async (isCancelled) => {
+      const d = await getInstrumentModel(modelId);
+      if (!isCancelled()) setDetail(d);
+    },
+    [modelId],
+    'Could not load this model.'
+  );
 
-  useEffect(() => {
-    let live = true;
-    getInstrumentModel(modelId)
-      .then((d) => live && setDetail(d))
-      .catch((e: unknown) => live && setError(e instanceof ApiError ? e.message : 'Could not load this model.'));
-    return () => {
-      live = false;
-    };
-  }, [modelId]);
-
+  // A failed load shows only the notice with Try again, never the model's empty lists.
   if (error) {
     return (
       <div className="section">
         <button type="button" className="btn small back-link" onClick={onBack}>
           ← Back to models
         </button>
-        <div className="banner banner-warn">{error}</div>
+        <LoadError message={error} onRetry={retry} />
       </div>
     );
   }
