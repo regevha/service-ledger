@@ -1,5 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiError, PollAborted, cancelExtractionJob, deleteReport, pollExtractionJob } from '../../api';
+
+/** How long a job may sit unstarted before the screen says the reader may not be running. */
+export const NOT_STARTED_AFTER_MS = 30_000;
+/** How long a reading may run before the screen says it is still reading (the usual reading takes 10 to 60 seconds). */
+export const SLOW_AFTER_MS = 90_000;
+
+/**
+ * What the working screen says about the job it waits on: null while all is as usual, 'slow' once a
+ * reading has run past SLOW_AFTER_MS, 'not-started' while no reader has picked the job up after
+ * NOT_STARTED_AFTER_MS (the job is still queued).
+ */
+export type JobWait = 'slow' | 'not-started' | null;
 
 /**
  * The job and draft bookkeeping behind the intake wizard's cancel button: which job and draft the
@@ -62,17 +74,39 @@ export function useIntakeJobs(preserveReportId?: string) {
     for (const [key, id] of submittedJobs.current) if (id === jobId) submittedJobs.current.delete(key);
   }
 
+  const [jobWait, setJobWait] = useState<JobWait>(null);
+
   // Wait for a job, remembering which one so Cancel can stop it. Returns only if the screen was
   // not cancelled meanwhile; otherwise it throws and the step ends quietly (see attempt).
-  async function pollJob(jobId: string, opts: { timeoutMs?: number } = {}) {
+  // There is no time limit: a slow reading is waited for (the screen says it is still reading and moves
+  // on by itself), Cancel stops the wait, and a reading whose run died is failed by the server.
+  async function pollJob(jobId: string) {
     if (cancelledRef.current) {
       // Cancel was pressed while this job was being submitted, before it could be stopped by id.
       if (!preserveReportId) void cancelExtractionJob(jobId).catch(() => undefined);
       throw new PollAborted();
     }
     jobIdRef.current = jobId;
+    // When this wait started; a fresh start after a prompt was read (below).
+    const waitStart = { at: Date.now() };
     try {
-      const job = await pollExtractionJob(jobId, { ...opts, signal: abortRef.current.signal });
+      const job = await pollExtractionJob(jobId, {
+        timeoutMs: Infinity,
+        slowIntervalMs: 2000,
+        signal: abortRef.current.signal,
+        onPoll: (current) => {
+          // The person reading a prompt before it is sent (debug) is not the reader being slow.
+          if (current.status === 'awaiting_approval') waitStart.at = Date.now();
+          const waited = Date.now() - waitStart.at;
+          setJobWait(
+            current.status === 'pending' && waited >= NOT_STARTED_AFTER_MS
+              ? 'not-started'
+              : current.status !== 'pending' && current.status !== 'awaiting_approval' && waited >= SLOW_AFTER_MS
+                ? 'slow'
+                : null
+          );
+        },
+      });
       if (cancelledRef.current) throw new PollAborted();
       forgetJob(jobId); // it finished, one way or the other; the next attempt starts a new one
       return job;
@@ -82,6 +116,7 @@ export function useIntakeJobs(preserveReportId?: string) {
       throw e;
     } finally {
       if (jobIdRef.current === jobId) jobIdRef.current = null;
+      setJobWait(null);
     }
   }
 
@@ -96,5 +131,6 @@ export function useIntakeJobs(preserveReportId?: string) {
     submitOrResume,
     forgetJob,
     pollJob,
+    jobWait,
   };
 }

@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
+import type { JobWait } from './useIntakeJobs';
 
 export function WorkingPanel({
   label,
   fileName,
   slow,
+  wait = null,
   onCancel,
 }: {
   label: string;
   fileName?: string;
   /** True when a live model is reading the scan, which takes a while. */
   slow: boolean;
+  /** What the job being waited on says about the wait (see useIntakeJobs). */
+  wait?: JobWait;
   onCancel?: () => void;
 }) {
   const [seconds, setSeconds] = useState(0);
@@ -27,8 +31,20 @@ export function WorkingPanel({
           {fileName && <span className="working-file" data-testid="intake-working-file">{fileName}</span>}
           <span>{seconds}s</span>
         </div>
-        {slow && seconds < 90 && <div className="working-detail">Reading a scan usually takes 10–60 seconds; a translated one takes longer.</div>}
-        {slow && seconds >= 90 && <div className="working-detail">Still working — this one is taking longer than usual.</div>}
+        {wait === 'not-started' ? (
+          <div className="working-detail" role="status" data-testid="intake-reader-not-started">
+            The reader has not started on this report yet. It may be busy with other reports, or it may not be running. If
+            nothing changes in a few minutes, ask whoever looks after ServiceLedger.
+          </div>
+        ) : wait === 'slow' ? (
+          <div className="working-detail" role="status" data-testid="intake-still-reading">
+            Still reading. This one is taking longer than usual. The screen moves on by itself when it is done.
+          </div>
+        ) : slow && seconds >= 90 ? (
+          <div className="working-detail">Still working — this one is taking longer than usual.</div>
+        ) : (
+          slow && <div className="working-detail">Reading a scan usually takes 10–60 seconds; a translated one takes longer.</div>
+        )}
         <ul className="working-steps" aria-label="Progress">
           <li className="done">Scan uploaded</li>
           <li className="now">{label.replace(/[….]+$/, '')}</li>
