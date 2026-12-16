@@ -8,7 +8,7 @@ import { API_BASE, listReportIds, seedReport } from './helpers/api';
 import { nextReportId, openReviewFromList } from './helpers/ui';
 
 // Things that go wrong when two requests, two pages or a slow worker are involved: a finalize sent
-// twice, a report finalized from two tabs, and an extraction that never finishes.
+// twice, a report finalized from two tabs, and a reading no reader has picked up.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
@@ -85,7 +85,7 @@ test('finalizing a report that another page already finalized succeeds quietly a
   expect(report.status).toBe('finalized');
 });
 
-test('an extraction that never finishes stays pending, then offers Try again', async ({ page }) => {
+test('a reading no reader has picked up says so, keeps Cancel, and moves on by itself once the reader answers', async ({ page }) => {
   // The worker is stood in for by the browser: every poll of the job answers "pending".
   await page.clock.install();
   await page.route('**/extraction-jobs/*', async (route) => {
@@ -102,23 +102,25 @@ test('an extraction that never finishes stays pending, then offers Try again', a
 
   // Still waiting, with a way out, while the poll runs.
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });
-  await page.clock.runFor(30_000);
-  await expect(page.getByTestId('intake-working')).toBeVisible();
   await expect(page.getByTestId('intake-cancel')).toBeVisible();
 
-  // Past the 90 second limit the poll gives up and says so.
+  // Past 30 seconds with the job still pending, the screen says the reader has not started. There is no
+  // time limit any more: no error card, and Cancel stays.
+  await page.clock.runFor(30_000);
   await expect
     .poll(async () => {
-      await page.clock.runFor(20_000);
-      return page.getByTestId('intake-error').count();
+      await page.clock.runFor(1_000);
+      return page.getByTestId('intake-reader-not-started').count();
     }, { timeout: TIMEOUT.flow })
     .toBe(1);
-  await expect(page.getByTestId('intake-error')).toContainText('taking longer than usual');
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start over' })).toBeVisible();
+  await expect(page.getByTestId('intake-reader-not-started')).toContainText('The reader has not started on this report yet');
+  await expect(page.getByTestId('intake-working')).toBeVisible();
+  await expect(page.getByTestId('intake-cancel')).toBeVisible();
+  await expect(page.getByTestId('intake-error')).toHaveCount(0);
 
-  // Try again with a worker that answers: it goes through.
+  // The worker answers now: the flow goes on to the next step by itself, with no click.
   await page.unroute('**/extraction-jobs/*');
-  await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.locator('[data-testid="field-list"], [data-testid="class-row"]').first()).toBeVisible({ timeout: TIMEOUT.flow });
+  await expect(page.getByTestId('intake-reader-not-started')).toHaveCount(0);
+  await expect(page.getByTestId('intake-error')).toHaveCount(0);
 });

@@ -15,8 +15,11 @@ import type { useIntakeJobs } from './useIntakeJobs';
 import type { useReviewState } from './useReviewState';
 import type { useTranslationReview } from './useTranslationReview';
 
+/** The card's title when no template fits the report, so it does not read as a failed reading. */
+export const NO_TEMPLATE_TITLE = 'No template for this report yet';
+
 /** Everything the intake steps read from or write to in the container; see IntakeFlow. */
-export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJob'> &
+export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJob' | 'jobWait'> &
   ReturnType<typeof useReviewState> &
   Pick<ReturnType<typeof useTranslationReview>, 'setTranslation'> & {
     phase: Phase;
@@ -111,7 +114,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
   // directly for a job that finished with status 'failed', which isn't a
   // thrown exception); `attempt` wraps a step's body so each step below only
   // states its fallback message, its retry, and what it actually does.
-  function failPhase(message: string, retry: () => void, action?: { label: string; run: () => void }, retryLabel?: string) {
+  function failPhase(message: string, retry: () => void, action?: { label: string; run: () => void }, retryLabel?: string, title?: string) {
     if (cancelledRef.current) return;
     // The step that was running stays the one the step bar shows, and names what failed.
     // Connection lost once the draft exists: say the report may keep reading on the server (#476).
@@ -123,6 +126,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       retry,
       retryLabel,
       action,
+      title,
     });
   }
 
@@ -215,7 +219,10 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
                   label: `Create a ${REPORT_TYPE_LABEL[reportType]} template for ${model}`,
                   run: () => requestTemplate({ reportId, attachmentId: attId, instrument, reportType }),
                 }
-              : undefined
+              : undefined,
+            undefined,
+            // Nothing went wrong in the reading: say what is missing instead of "Reading the document failed".
+            NO_TEMPLATE_TITLE
           );
           return;
         }
@@ -241,7 +248,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       const submitted = await submitOrResume(`translate:${attId}:${includePages.join(',')}`, () =>
         translateAttachment(attId, includePages)
       );
-      const job = await pollJob(submitted.id, { timeoutMs: 300_000 });
+      const job = await pollJob(submitted.id);
       if (job.status === 'failed') {
         failPhase(job.error_message || 'Translation failed for an unknown reason.', () => void runTranslation(attId, reportId, includePages));
         return;

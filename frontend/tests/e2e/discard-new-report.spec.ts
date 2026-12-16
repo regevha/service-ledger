@@ -15,7 +15,7 @@ const SAMPLE = path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf
 async function uploadToClassify(page: Page) {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(SAMPLE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
 }
 
@@ -34,7 +34,7 @@ test('Discard on Classify asks first, then deletes the draft and starts over', a
 
   await page.getByRole('button', { name: 'Discard this report' }).click();
   await dialog.getByRole('button', { name: 'Discard report' }).click();
-  await expect(page.locator('button:has-text("Upload & classify")')).toBeVisible({ timeout: TIMEOUT.ui });
+  await expect(page.locator('button:has-text("Upload & read")')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect.poll(async () => (await listReportIds(request)).includes(made[0]), { timeout: TIMEOUT.ui }).toBe(false);
 });
 
@@ -49,6 +49,6 @@ test('Discard on Review deletes the draft too', async ({ page, request }) => {
 
   await page.getByRole('button', { name: 'Discard this report' }).click();
   await page.getByRole('alertdialog', { name: 'Discard this report' }).getByRole('button', { name: 'Discard report' }).click();
-  await expect(page.locator('button:has-text("Upload & classify")')).toBeVisible({ timeout: TIMEOUT.ui });
+  await expect(page.locator('button:has-text("Upload & read")')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect.poll(async () => (await listReportIds(request)).includes(made[0]), { timeout: TIMEOUT.ui }).toBe(false);
 });
