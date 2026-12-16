@@ -126,6 +126,7 @@ ANTHROPIC_API_KEY=... ./deploy/azure/deploy.sh sl-test            # live Claude
 | `ANTHROPIC_API_KEY` | none | Turns live Claude on. Environment variable only, never a file. |
 | `SHARED_PASSWORD` | generated | At least 12 characters. A generated one is printed once at the end. |
 | `INGRESS` | `internal` | `external` gives a public address; the script asks you to type `open` first |
+| `SKIP_SEED` | `0` | `1` creates the seed job but does not run it (no demo instruments or templates), for an environment that gets a backup with `restore.sh` next (the restore replaces the whole database anyway). |
 
 Needs: the Azure CLI with the `containerapp` extension, `openssl`, and `npm` when `BUILD_IMAGE=1`.
 
