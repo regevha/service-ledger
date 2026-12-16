@@ -103,11 +103,17 @@ export function ReportsListScreen({
   // pre-save one. InstrumentDetailScreen needs nothing extra: it's unmounted
   // while a report is open and fetches fresh when it mounts again.
   const [refreshNonce, setRefreshNonce] = useState(0);
+  // A report link (the address bar) that could not be opened for a reason other than "not found": the list
+  // stays, with a notice and Try again. Bumping `openAttempt` asks for the report again.
+  const [openFailed, setOpenFailed] = useState(false);
+  const [openAttempt, setOpenAttempt] = useState(0);
 
   const { status: chosenStatus, ...withoutStatus } = filters;
   const withoutStatusKey = JSON.stringify(withoutStatus);
   const statusCounts = useStatusCounts(withoutStatusKey, refreshNonce);
 
+  // Bumped by the list's Try again: the saved filters above it load again too, so one button brings back both.
+  const [listRetries, setListRetries] = useState(0);
   const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       const page = await listReportsPage(filters, REPORTS_PAGE_SIZE, 0);
@@ -140,6 +146,7 @@ export function ReportsListScreen({
   const current = screenPath(screen);
   const lastCurrent = useRef(current);
   useEffect(() => {
+    setOpenFailed(false);
     if (path === current) return;
     if (path === '') {
       setScreen({ kind: 'list' });
@@ -159,15 +166,18 @@ export function ReportsListScreen({
         if (!cancelled) setScreen({ kind: 'report', item, returnTo: { kind: 'list' } });
       })
       .catch((e: unknown) => {
-        // A report that no longer exists, or an address that is not a report: back to the list. Any other failure leaves the screen as it is.
-        if (!cancelled && e instanceof ApiError && (e.status === 404 || e.status === 422)) onPath?.('');
+        // A report that no longer exists, or an address that is not a report: back to the list. Any other
+        // failure (the server down, a timeout) leaves the screen as it is and says so, with Try again.
+        if (cancelled) return;
+        if (e instanceof ApiError && (e.status === 404 || e.status === 422)) onPath?.('');
+        else setOpenFailed(true);
       });
     return () => {
       cancelled = true;
     };
     // Only a new path from outside should open something; `current` changing is the other effect's business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [path, openAttempt]);
   useEffect(() => {
     // Only a real change of screen counts: a screen opened from a link must not be reset to the
     // list while it is still loading (this effect also runs once on mount).
@@ -247,6 +257,8 @@ export function ReportsListScreen({
         filters={filters}
         setFilters={setFilters}
         instruments={instruments}
+        savedFiltersRetryKey={listRetries}
+        pageFailed={!!error}
         extra={
           filters.instrument_id && (
             <button
@@ -263,9 +275,20 @@ export function ReportsListScreen({
       {statusCounts && (
         <StatusPills statusCounts={statusCounts} chosenStatus={chosenStatus} setFilters={setFilters} />
       )}
-      {error && <LoadError message={error} onRetry={retry} />}
+      {openFailed && (
+        <LoadError message="Could not open this report." onRetry={() => setOpenAttempt((n) => n + 1)} />
+      )}
 
-      {loading ? (
+      {/* A failed load shows only the error: no "No reports match" hint and no rows from an earlier load. */}
+      {error ? (
+        <LoadError
+          message={error}
+          onRetry={() => {
+            retry();
+            setListRetries((n) => n + 1);
+          }}
+        />
+      ) : loading ? (
         <div className="working-panel">
           <div className="spinner" />
           <div>Loading reports…</div>
