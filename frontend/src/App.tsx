@@ -127,17 +127,25 @@ export default function App() {
     setPendingLeave({ run, message: opts.message ?? 'You have changes on this screen that are not saved.', revert: opts.revert });
   }, []);
 
+  // A report or instrument page opened from Home or the Instruments tab: its Back returns there, not to the
+  // Reports list (issue #558). Set by those two openers only; a page opened inside Reports keeps its own Back.
+  // Choosing a tab, or leaving the Reports tab any other way, forgets it.
+  const [reportsFrom, setReportsFrom] = useState<'home' | 'instruments' | null>(null);
+
   // Go to a screen: the address bar changes (a new history entry) and the app follows it.
   // `force` skips the question, for moves that lose nothing (the intake flow keeps its state while the
   // Templates tab builds a template for it). New report with no report named goes back to the flow that
   // is there, a continued report included; `fresh` starts a new one instead.
   const navigate = useCallback(
-    (next: View, sub = '', opts: { force?: boolean; fresh?: boolean } = {}) => {
+    (next: View, sub = '', opts: { force?: boolean; fresh?: boolean; from?: 'home' | 'instruments' | null } = {}) => {
       if (next === 'new' && !sub && !opts.fresh) sub = resumeRef.current ?? '';
       const hash = `#/${next}${sub ? `/${sub}` : ''}`;
       const go = () => {
         // A pending template request only lives while the Templates tab is showing it.
         if (next !== 'templates') setTemplateRequest(null);
+        // Set only once the move happens, so "Stay" on the leave question keeps the page's Back as it was.
+        if (opts.from) setReportsFrom(opts.from);
+        else if (next !== 'reports' || !sub || opts.from === null) setReportsFrom(null);
         if (next === 'new') setResumeReportId(sub || undefined);
         shownHash.current = hash;
         if (window.location.hash !== hash) window.location.hash = hash;
@@ -148,7 +156,8 @@ export default function App() {
     },
     [requestLeave]
   );
-  const selectView = (next: View) => navigate(next);
+  const openFrom = (from: 'home' | 'instruments', sub: string) => navigate('reports', sub, { from });
+  const selectView = (next: View) => navigate(next, '', { from: null });
 
   // A question about instruments ("more than 2 repairs this year") is answered on the Instruments tab, not by a report search.
   const [instrumentAsk, setInstrumentAsk] = useState<InstrumentAsk | null>(null);
@@ -181,6 +190,7 @@ export default function App() {
         () => {
           shownHash.current = hash;
           if (next.view !== 'templates') setTemplateRequest(null);
+          if (next.view !== 'reports' || !next.sub) setReportsFrom(null);
           if (next.view === 'new') setResumeReportId(next.sub || undefined);
           setRoute(next);
         },
@@ -340,9 +350,9 @@ export default function App() {
             instrumentsLoading={instrumentsLoading}
             instrumentsError={instrumentsError}
             onRetryInstruments={() => void refreshInstruments()}
-            onOpenReport={(reportId) => navigate('reports', reportId)}
+            onOpenReport={(reportId) => openFrom('home', reportId)}
             onContinueReport={(reportId) => navigate('new', reportId)}
-            onOpenInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
+            onOpenInstrument={(instrumentId) => openFrom('home', `instrument/${instrumentId}`)}
             onNewReport={() => selectView('new')}
             onOpenReports={() => selectView('reports')}
             onOpenInstruments={() => selectView('instruments')}
@@ -392,7 +402,7 @@ export default function App() {
             loading={instrumentsLoading}
             error={instrumentsError}
             onRefresh={refreshInstruments}
-            onOpenTrend={(instrumentId) => navigate('reports', `instrument/${instrumentId}/trend`)}
+            onOpenTrend={(instrumentId) => openFrom('instruments', `instrument/${instrumentId}/trend`)}
           />
         )}
         {view === 'reports' && (
@@ -405,6 +415,15 @@ export default function App() {
               initialFilters={homeFilters ?? undefined}
               onInitialFiltersUsed={() => setHomeFilters(null)}
               onContinue={(id) => navigate('new', id)}
+              outsideBack={
+                reportsFrom
+                  ? {
+                      label: reportsFrom === 'home' ? 'Back to Home' : 'Back to Instruments',
+                      // The page's own Back has already asked about unsaved edits, so this does not ask again.
+                      go: () => navigate(reportsFrom, '', { force: true, from: null }),
+                    }
+                  : undefined
+              }
             />
           </KeptSearchGate>
         )}
