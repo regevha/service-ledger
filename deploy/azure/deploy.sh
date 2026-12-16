@@ -23,8 +23,8 @@
 #   SHARED_PASSWORD=...            at least 12 characters (generated if absent)
 #   INGRESS=external               public URL, protected by the shared password
 #   IMAGE_TAG=latest
-#   SKIP_SEED=1                    do not seed the demo instruments and templates (for an environment
-#                                  that gets a backup with restore.sh next)
+#   SKIP_SEED=1                    create the seed job but do not run it: no demo instruments or templates
+#                                  (for an environment that gets a backup with restore.sh next)
 #   BUILD_IMAGE=1                  build the frontend (npm) and then the image in
 #                                  the registry from backend/Dockerfile
 #   WORKER_MODE=job|app            job (default): the on-demand worker. No always-on worker; the
@@ -376,18 +376,18 @@ echo "   migration succeeded"
 # means a new environment, or one that stopped half way; the seed is idempotent, so repeating it then is safe.)
 # The job stays as a manual job: to seed again on purpose, start it by hand (see the README).
 echo "== One-off seed job (demo instruments and templates, first deploy only)"
+if exists az containerapp job show -g "$RG" -n "job-seed-$NAME"; then
+  echo "   replacing the seed job left by an earlier run"
+  az containerapp job delete -g "$RG" -n "job-seed-$NAME" --yes -o none
+fi
+# The command goes in a YAML file, like the migration job's: given on the command line, the Azure CLI reads the
+# "-c" of "sh -c" as one of its own options and stops with "unrecognized arguments".
+write_seed_job_yaml "$TMP/seed-job.yaml"
+az containerapp job create -g "$RG" -n "job-seed-$NAME" --yaml "$TMP/seed-job.yaml" -o none
 if [[ "${SKIP_SEED:-0}" == "1" ]]; then
-  echo "   skipped (SKIP_SEED=1): no demo instruments or templates; restore a backup with restore.sh, or start"
-  echo "   the seed job by hand later (deploy/azure/README.md)"
+  # The job exists, so it can still be started by hand later (README), but it does not run now.
+  echo "   not run (SKIP_SEED=1): no demo instruments or templates; restore a backup with restore.sh next"
 else
-  if exists az containerapp job show -g "$RG" -n "job-seed-$NAME"; then
-    echo "   replacing the seed job left by an earlier run"
-    az containerapp job delete -g "$RG" -n "job-seed-$NAME" --yes -o none
-  fi
-  # The command goes in a YAML file, like the migration job's: given on the command line, the Azure CLI reads the
-  # "-c" of "sh -c" as one of its own options and stops with "unrecognized arguments".
-  write_seed_job_yaml "$TMP/seed-job.yaml"
-  az containerapp job create -g "$RG" -n "job-seed-$NAME" --yaml "$TMP/seed-job.yaml" -o none
   echo "   running the seed and waiting for it..."
   az containerapp job start -g "$RG" -n "job-seed-$NAME" -o none
   STATUS=""
