@@ -1,6 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Translation } from '../api';
 import { findDurations } from '../durations';
+
+/**
+ * The corrected English that "Translate again" or "Include page N" replaced, per attachment, so the next
+ * translation of the same document can offer Undo (SL-198). The review screen is unmounted while the new
+ * translation is made, so this lives outside it. Memory only: never written to disk or browser storage.
+ */
+const replacedEdits = new Map<string, { text: string; pages: number[]; translationId: string }>();
 
 /**
  * The review checkpoint for a translated document (docs: proposal-hebrew-
@@ -28,6 +35,32 @@ export function TranslationReview({
   const original = translation.model_text ?? '';
   const [text, setText] = useState(original);
   const edited = text !== original;
+  // Corrections a new translation of this document replaced, offered back (SL-198). Undo swaps the two texts,
+  // so nothing is lost either way: the person can go back to the new translation too.
+  const [kept] = useState(() => {
+    const k = replacedEdits.get(translation.attachment_id);
+    // Only a new translation replaced them: the same one shown again (after a failed retry) keeps the entry.
+    return k !== undefined && k.translationId !== translation.id && k.text !== original ? k : null;
+  });
+  const [other, setOther] = useState<string | null>(kept?.text ?? null);
+  const [undone, setUndone] = useState(false);
+  const pagesAdded = !!kept && translation.included_pages.some((p) => !kept.pages.includes(p));
+  // Read once: a later translation keeps only what is replaced then.
+  useEffect(() => {
+    if (kept) replacedEdits.delete(translation.attachment_id);
+  }, [kept, translation.attachment_id]);
+  // A new translation replaces the text in the box: keep the person's corrections so Undo can bring them back.
+  function translateAgain(includePages: number[]) {
+    const corrected = edited ? text : undone ? null : other;
+    if (corrected !== null) replacedEdits.set(translation.attachment_id, { text: corrected, pages: translation.included_pages, translationId: translation.id });
+    onTranslateAgain(includePages);
+  }
+  function swapTexts() {
+    if (other === null) return;
+    setOther(text);
+    setText(other);
+    setUndone((u) => !u);
+  }
   const missing = translation.identifier_check.missing ?? [];
   const checked = translation.identifier_check.checked ?? 0;
   const durations = useMemo(() => findDurations(text), [text]);
@@ -42,6 +75,19 @@ export function TranslationReview({
         instrument, report type and fields are read from the accepted English. The English is shown here only and is not saved as a file.
       </p>
 
+      {other !== null && (
+        <div className="banner banner-info" role="status" data-testid="translation-replaced">
+          <span id="translation-replaced-text">
+            {undone
+              ? 'Your corrected text is back.'
+              : `Your corrections were replaced by the new translation.${pagesAdded ? ' Undo puts your corrected text back, without the pages you just included.' : ''}`}
+          </span>{' '}
+          <button className="btn small" disabled={busy} aria-describedby="translation-replaced-text" onClick={swapTexts}>
+            {undone ? 'Use the new translation' : 'Undo'}
+          </button>
+        </div>
+      )}
+
       {translation.ignored_pages.length > 0 && (
         <div className="banner banner-info" id="ignored-pages">
           <div>
@@ -55,7 +101,7 @@ export function TranslationReview({
                 className="btn small"
                 disabled={busy}
                 title={p.reason}
-                onClick={() => onTranslateAgain([...translation.included_pages, p.page])}
+                onClick={() => translateAgain([...translation.included_pages, p.page])}
               >
                 Include page {p.page}
               </button>
@@ -118,7 +164,7 @@ export function TranslationReview({
         <button className="btn" disabled={busy} onClick={onDiscard} title="Go on with the original document, without a translation">
           Discard and use the original
         </button>
-        <button className="btn" disabled={busy} onClick={() => onTranslateAgain(translation.included_pages)}>
+        <button className="btn" disabled={busy} onClick={() => translateAgain(translation.included_pages)}>
           Translate again
         </button>
         <button className="btn primary" disabled={busy || blank} onClick={() => onAccept(edited ? text : undefined)}>

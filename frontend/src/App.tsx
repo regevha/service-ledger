@@ -68,12 +68,28 @@ export default function App() {
   // Independent of IntakeFlow's own internal phase state (upload → classify
   // → review → done) — `view` just switches which top-level screen is
   // showing. Switching to 'reports' and back leaves an in-progress intake
-  // exactly where it was, since IntakeFlow stays mounted underneath.
+  // exactly where it was, since IntakeFlow stays mounted (hidden) once opened.
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const view = route.view;
+  const viewRef = useRef(view);
   // Changing this discards the intake flow's state (and any work still running in it): "Cancel".
   const [intakeKey, setIntakeKey] = useState(0);
   const [resumeReportId, setResumeReportId] = useState<string | undefined>(() => route.view === 'new' ? route.sub || undefined : undefined);
+  const resumeRef = useRef(resumeReportId);
+  // For the callbacks below, which run after the render that changed these.
+  useEffect(() => {
+    viewRef.current = view;
+    resumeRef.current = resumeReportId;
+  });
+  // Once the intake flow has been opened it stays mounted (hidden) on the other tabs, as the several-files
+  // screen does, so a report keeps reading and is still there when the person comes back (SL-193).
+  const [intakeOpened, setIntakeOpened] = useState(false);
+  if (view === 'new' && !intakeOpened) setIntakeOpened(true);
+  // Forget the intake flow (it is started afresh, hidden, with no report to continue).
+  const resetIntake = useCallback(() => {
+    setIntakeKey((k) => k + 1);
+    setResumeReportId(undefined);
+  }, []);
   // Once the several-files screen has been opened it stays mounted (hidden), so its list survives checking a report.
   const [batchOpened, setBatchOpened] = useState(false);
   // Files dropped on Home, waiting for the several-files screen to take them (a new nonce is a new drop).
@@ -101,7 +117,8 @@ export default function App() {
 
   const requestLeave = useCallback((run: () => void, opts: { message?: string; target?: View; revert?: () => void } = {}) => {
     const guard = guardRef.current;
-    // The intake flow stays mounted on its own tab, so going there loses nothing.
+    // Unsaved edits are only ever on the review step, and the intake flow lets go of a read report when
+    // another tab is shown (it stays mounted only while reading), so only going to its own tab loses nothing.
     const losesEdits = guard?.dirty === true && !(guard.scope === 'new' && opts.target === 'new');
     if (!losesEdits) {
       run();
@@ -112,9 +129,11 @@ export default function App() {
 
   // Go to a screen: the address bar changes (a new history entry) and the app follows it.
   // `force` skips the question, for moves that lose nothing (the intake flow keeps its state while the
-  // Templates tab builds a template for it).
+  // Templates tab builds a template for it). New report with no report named goes back to the flow that
+  // is there, a continued report included; `fresh` starts a new one instead.
   const navigate = useCallback(
-    (next: View, sub = '', opts: { force?: boolean } = {}) => {
+    (next: View, sub = '', opts: { force?: boolean; fresh?: boolean } = {}) => {
+      if (next === 'new' && !sub && !opts.fresh) sub = resumeRef.current ?? '';
       const hash = `#/${next}${sub ? `/${sub}` : ''}`;
       const go = () => {
         // A pending template request only lives while the Templates tab is showing it.
@@ -276,15 +295,17 @@ export default function App() {
       <ToastHost />
 
       <div className="app-shell">
-        {/* The intake flow is rendered (hidden) while the Templates tab shows a
-            request made from it, so the waiting report is still there when the
-            template is saved; in every other case it is only mounted on its own
-            tab, as before. */}
-        {(view === 'new' || templateRequest !== null) && (
+        {/* Once opened, the intake flow stays mounted (hidden) while another tab is shown, so a report
+            keeps reading, a waiting report is still there when a template is saved, and the flow is where
+            the person left it when they come back. A read report (review, done) is let go when the person
+            leaves it, as before: it waits on Home and Reports. */}
+        {(view === 'new' || intakeOpened || templateRequest !== null) && (
           <div hidden={view !== 'new'}>
             <IntakeFlow
               key={`${intakeKey}:${resumeReportId ?? ''}`}
               resumeReportId={resumeReportId}
+              active={view === 'new'}
+              onReset={resetIntake}
               instruments={instruments}
               instrumentsError={instrumentsError}
               fieldConfidenceThreshold={config.field_confidence_threshold}
@@ -300,7 +321,11 @@ export default function App() {
               onBatchFiles={openBatchWith}
               onOpenReport={(reportId) => navigate('reports', reportId)}
               onViewInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
-              onCancel={() => { setIntakeKey((k) => k + 1); navigate('new'); }}
+              onCancel={() => {
+                resetIntake();
+                // A cancel that finishes after the person moved on does not pull them back.
+                if (viewRef.current === 'new') navigate('new', '', { force: true, fresh: true });
+              }}
             />
           </div>
         )}

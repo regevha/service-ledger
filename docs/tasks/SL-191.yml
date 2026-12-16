@@ -1,0 +1,26 @@
+id: SL-191
+title: Component tests for the photo strip, viewer and editor, and focus after Drop photo (#521)
+owner: frontend-dev
+branch: SL-191-photo-component-tests
+wave: 6
+depends_on: [SL-185]
+migration: false
+files_touched:
+- frontend/src/components/photos/PhotoStrip.test.tsx
+- frontend/src/components/photos/PhotoViewer.test.tsx
+- frontend/src/components/photos/PhotoEditor.test.tsx
+- frontend/src/components/photos/PhotoEditor.tsx
+- docs/tasks/SL-191.yml
+read_first:
+- frontend/src/components/review/DowntimeFields.test.tsx (the jsdom pattern from SL-185)
+- frontend/src/components/photos/PhotoStrip.tsx, PhotoViewer.tsx, PhotoEditor.tsx
+- docs/features/report-photos/DESIGN.md (sections 1 to 3, 2.10, the S-nn texts)
+mode: direct
+ui: true
+acceptance: []
+# Owner picked "#449, then RP screens" on 2026-12-15: the #521 follow-ups and component tests for the photo
+# editor, strip and viewer, with the jsdom setup from SL-185. Tests mock ../../api; no new packages.
+# Strip: count, Add photos hidden when finalized (AC-02), opens the viewer, focus returns to the tile.
+# Viewer: Next/Previous and position, Escape closes, Tab stays inside, no delete or caption edit when locked.
+# Editor: Back, Drop photo, focus moves off Drop photo before it turns disabled (#521), the last-photo
+# toast when a caption fails ("1 photo added. 1 caption was not saved; ..."), the finalized-report 409.

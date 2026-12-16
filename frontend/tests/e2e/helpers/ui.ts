@@ -30,12 +30,18 @@ export async function openTrendFold(page: Page): Promise<void> {
   if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
 }
 
-/** The instrument trend opens as a table; this switches it to the chart (and waits for it). */
+/**
+ * The instrument trend opens on the work dates (issue #449); this picks the first measured field, unless a field is
+ * already picked, and waits for its chart.
+ */
 export async function showTrendChart(page: Page): Promise<void> {
   await openTrendFold(page);
-  // The switch only exists once the trend has loaded, so wait for it.
-  await page.locator('.trend-section').getByRole('button', { name: 'Chart', exact: true }).click();
-  await page.waitForSelector('.trend-chart-wrap svg');
+  const picker = page.locator('.trend-section [aria-label="Field to chart"]');
+  if ((await picker.inputValue()) === '__work_dates__') {
+    const first = await picker.locator('option:not([value="__work_dates__"])').first().getAttribute('value');
+    if (first) await picker.selectOption(first);
+  }
+  await page.waitForSelector('.trend-chart-wrap svg[role="img"]');
 }
 
 /** A report from the Reports list, found by text in its row (a lab manager used as a marker: seedReport's `technician`). */

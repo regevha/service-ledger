@@ -124,7 +124,9 @@ Shown in a `banner banner-crit` with `role="alert"` in the panel, above the acti
 | 404 `Report not found` | S-35 then S-36 | **Close** (closes the editor) |
 | 404 `Not found` (switch turned off meanwhile) | S-37 | **Close** |
 | network failure, no answer | S-38 | **Try again** (first reload the report's photo list; if the photo count went up, the first try landed: count the photo as saved and do not send it again) |
-| caption PATCH failed after a saved photo | S-39 (as `banner-warn`) | The photo counts as saved; the caption can be added from the viewer |
+| caption PATCH failed after a saved photo | S-39 (as `banner-warn`) | The photo counts as saved; the caption can be added from the viewer. On the last photo of the batch the editor closes at once, so S-39 is not seen: the closing toast says S-08 with S-08a added |
+
+| 409, report finalized meanwhile | The server's sentence: "This report is finalized. Press Edit to reopen it before changing its photos." | **Close** (closes the editor; nothing else is saved) |
 
 ### 2.11 Closing the editor
 Close, Escape, or the phone's Back button (recommended: push a history entry when the editor opens; drop this and say so in the hand-off if it fights the hash router).
@@ -229,6 +231,7 @@ New, in `15-report-photos.css`: `photo-section`, `photo-section-head`, `photo-st
 | S-06 | (removed 2026-12-14) | |
 | S-07 | Editor, too many picked | A report can have 10 photos, so only the first {k} you picked are here. |
 | S-08 | Toast after a batch | 1 photo added / {n} photos added |
+| S-08a | Toast after a batch, when captions failed to save | {S-08}. 1 caption was not saved; you can add captions on the report page. / {S-08}. {n} captions were not saved; you can add captions on the report page. |
 | S-09 | Editor title, position | Add photos · Photo {i} of {n} |
 | S-10 | Model loading | Getting the face check ready… |
 | S-11 | Under S-10 | Only the first time. This takes a few seconds. |

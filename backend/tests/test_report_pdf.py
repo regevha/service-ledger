@@ -156,3 +156,14 @@ def test_pdf_available_before_finalization(client, seeded):
     resp = client.get(f"/reports/{report.id}/pdf")
     assert resp.status_code == 200
     assert resp.content[:5] == b"%PDF-"
+
+
+def test_a_cleared_per_detector_entry_is_left_out_of_the_pdf():
+    """SL-195: clearing a per-detector box stores null; the PDF leaves that entry out instead of printing
+    "None", and shows the dash when nothing is left."""
+    from app.schemas import TemplateFieldType
+    from app.services.pdf_report import _format_value
+
+    field = {"type": TemplateFieldType.number_detector, "unit": "%"}
+    assert _format_value(field, {"FL1": 2.5, "FL2": None}) == "FL1: 2.5 %"
+    assert _format_value(field, {"FL1": None}) == "—"
