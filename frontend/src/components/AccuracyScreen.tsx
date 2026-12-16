@@ -1,3 +1,4 @@
+import { formatDate } from '../dates';
 import { useEffect, useState } from 'react';
 import { getReadAccuracy, type ReadAccuracy } from '../api';
 import { fieldLabel } from '../fieldLabels';
@@ -44,7 +45,7 @@ function Bar({ share, goal }: { share: number | null; goal: number }) {
 
 function dayText(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return formatDate(iso);
 }
 
 /**
@@ -94,8 +95,8 @@ export function AccuracyScreen() {
         <div>
           <h2 className="admin-title">Reading accuracy</h2>
           <p className="admin-lead">
-            How much of each new report was approved without a change to what was read. Written descriptions ignore case, spacing and punctuation;
-            everything else must match exactly. The goal is {formatPct(goal)} of fields, so that a report only needs a check and an Approve.
+            How much of each new report was finalized without a change to what was read. Written descriptions ignore case, spacing and punctuation;
+            everything else must match exactly. The goal is {formatPct(goal)} of fields, so that a report only needs a check and Finalize.
           </p>
         </div>
         <div className="theme-choice" role="radiogroup" aria-label="Period">
@@ -143,7 +144,7 @@ export function AccuracyScreen() {
             </div>
             <div className="stat-tile" data-testid="acc-reports">
               <span className="stat-value">{formatPct(reportShare)}</span>
-              <span className="stat-label">Reports approved with no edit</span>
+              <span className="stat-label">Reports finalized with no edit</span>
               <span className="home-tile-note">
                 {data.reports_untouched} of {data.reports} reports
               </span>
@@ -180,7 +181,7 @@ export function AccuracyScreen() {
                     const share = pct(w.unchanged, w.fields);
                     return (
                       <tr key={w.week_start}>
-                        <td>{new Date(`${w.week_start}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                        <td>{formatDate(w.week_start)}</td>
                         <td className="num">
                           {formatPct(share)} <span className="acc-muted">({w.fields})</span>
                         </td>

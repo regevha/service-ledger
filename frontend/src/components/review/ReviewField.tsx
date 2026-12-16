@@ -54,7 +54,7 @@ export function ReviewField({
             <ConfidenceBadge
               confidence={confidence}
               threshold={fieldConfidenceThreshold}
-              label={placeholderValues ? 'placeholder' : undefined}
+              label={placeholderValues ? 'sample value' : undefined}
             />
           )
         )}

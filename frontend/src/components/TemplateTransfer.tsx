@@ -27,7 +27,7 @@ export type ImportResult = {
   models_created?: number; replaced?: number;
 };
 const limit = 5 * 1024 * 1024;
-const KIND_LABEL: Record<Kind, string> = { type: 'Instrument type', manufacturer: 'Maker', model: 'Model' };
+const KIND_LABEL: Record<Kind, string> = { type: 'Instrument type', manufacturer: 'Manufacturer', model: 'Model' };
 const CHOICE_GROUP: Record<Kind, keyof Choices> = { type: 'types', manufacturer: 'manufacturers', model: 'models' };
 const LIST_KEY = { type: 'types', manufacturer: 'manufacturers', model: 'models' } as const;
 
@@ -37,7 +37,7 @@ function describe(kind: Kind, values: Record<string, unknown> | null) {
   if (!values) return '';
   if (kind === 'type') return text(values.display_name);
   if (kind === 'manufacturer') return `${text(values.name)} (aliases: ${text(values.aliases)})`;
-  return `type ${text(values.instrument_type)}, maker ${text(values.manufacturer)}, service interval ${text(values.service_interval_months)} months`;
+  return `type ${text(values.instrument_type)}, manufacturer ${text(values.manufacturer)}, service interval ${text(values.service_interval_months)} months`;
 }
 
 function replaceNote(kind: Kind, item: Item) {
@@ -46,14 +46,14 @@ function replaceNote(kind: Kind, item: Item) {
   const name = (value: unknown) => String(value ?? '').trim().toLowerCase();
   if (name(item.before?.manufacturer) === name(item.incoming.manufacturer)) return '';
   return item.incoming.manufacturer
-    ? ' (instruments of this model take the new maker)'
-    : ' (instruments of this model are left with no maker)';
+    ? ' (instruments of this model take the new manufacturer)'
+    : ' (instruments of this model are left with no manufacturer)';
 }
 
 function blockedReason(kind: Kind) {
   return kind === 'model'
     ? 'A model with this name already exists with another instrument type, which cannot change'
-    : 'Another maker already answers to one of its names';
+    : 'Another manufacturer already answers to one of its names';
 }
 
 function transfer<T>(step: string, body: unknown) {
@@ -144,7 +144,7 @@ export function TemplateImportDialog({
     if (!shown.length) return null;
     return (
       <fieldset disabled={busy} className="template-dependencies">
-        <legend>Instrument types, makers and models</legend>
+        <legend>Instrument types, manufacturers and models</legend>
         <p>These come with the templates. Items that already exist are kept as they are unless you choose to replace them.</p>
         <ul>
           {shown.map(({ kind, item }) => {

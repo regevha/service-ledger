@@ -195,7 +195,7 @@ export function FieldAliasManagerScreen({ onBack }: { onBack: () => void }) {
       </div>
       <div className="muted compare-intro">
         Field names that mean the same thing under different wording. When you compare two templates, fields in the same group are
-        shown side by side as a possible match. Nothing is renamed or merged, and the review screen and extraction do not use
+        shown side by side as a possible match. Nothing is renamed or merged, and the review screen and the reading do not use
         these.
       </div>
 

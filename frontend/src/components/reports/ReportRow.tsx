@@ -1,3 +1,4 @@
+import { formatDate } from '../../dates';
 import { useReportPhotosEnabled, type ReportListItem } from '../../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../../labels';
 import '../email/emailIntake.css';
@@ -20,8 +21,8 @@ export function ReportRow({ r, onOpen }: { r: ReportListItem; onOpen: () => void
       <span data-label="Report type">{r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}</span>
       <span data-label="Lab manager" data-empty={r.technician_name ? undefined : ''}>{r.technician_name ?? '—'}</span>
       <span data-label="Report date">
-        {r.report_date ??
-          (isUnread(r) ? <span className="muted">{r.source_channel === 'email' ? 'received' : 'uploaded'} {r.created_at.slice(0, 10)}</span> : '—')}
+        {r.report_date ? formatDate(r.report_date) :
+          (isUnread(r) ? <span className="muted">{r.source_channel === 'email' ? 'received' : 'uploaded'} {formatDate(r.created_at)}</span> : '—')}
       </span>
       <span data-label="Status">
         <span className={`status-pill status-${r.status}`}>{STATUS_LABEL[r.status]}</span>

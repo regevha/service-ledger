@@ -1,8 +1,9 @@
+import { formatDateTime } from '../../dates';
 import type { Report } from '../../api/types';
 import './emailIntake.css';
 
 export function ReceivedTime({ value }: { value: string }) {
-  return <time dateTime={value}>{new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>;
+  return <time dateTime={value}>{formatDateTime(value)}</time>;
 }
 export function SourceLine({ report }: { report: Report }) {
   const source = report.source;
