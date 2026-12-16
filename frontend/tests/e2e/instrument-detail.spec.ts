@@ -85,7 +85,7 @@ test('instrument detail page: reached from the reports filter, shows history, an
   await expect(page.getByTestId('field-list')).toBeVisible();
   await expect(page.locator('button:has-text("View instrument: FACSAria III")')).toBeVisible();
 
-  await page.click('button:has-text("← Back to reports")');
+  await page.click('button:has-text("← Back to the instrument")');
   await expect(page.locator('.instrument-meta')).toContainText(serial);
   await expect(page.locator('.instrument-report-row-body', { hasText: technician })).toBeVisible();
 

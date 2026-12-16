@@ -21,6 +21,7 @@ export function InstrumentDetailScreen({
   instruments,
   focusTrend = false,
   onBack,
+  backLabel = 'Back to reports',
   onOpenReport,
 }: {
   instrumentId: string;
@@ -28,6 +29,8 @@ export function InstrumentDetailScreen({
   /** Opened from a "Trend" link: the Trend section is open and scrolled into view. */
   focusTrend?: boolean;
   onBack: () => void;
+  /** Where Back goes, in words: the Reports list unless the page was opened from Home or Instruments. */
+  backLabel?: string;
   onOpenReport: (item: ReportListItem) => void;
 }) {
   // The fleet is small and already fully loaded by App's own useEffect
@@ -64,7 +67,7 @@ export function InstrumentDetailScreen({
   return (
     <div className="section">
       <button className="btn small back-link" onClick={onBack}>
-        ← Back to reports
+        ← {backLabel}
       </button>
 
       {error && <LoadError message={error} onRetry={retry} />}
