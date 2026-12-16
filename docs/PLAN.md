@@ -370,6 +370,11 @@ The December 13 [product brief](features/report-photos/PRODUCT.md) is the source
 | SL-198 | Translate again and Include page can be undone on the translation check (UX review B8) | frontend-dev | 7 | | issue #558 | todo |
 | SL-199 | Email intake is first in the Admin menu, and Admin opens on it | frontend-dev | 7 | | issue #566 | todo |
 | SL-200 | The Reports list status cell wraps its pills, so the photo count is not cut off (UX review should-fix 1) | frontend-dev | 7 | | UX review | todo |
+| SL-201 | Discard a new report on Classify and Review (UX review should-fix 8) | frontend-dev | 7 | | issue #558 | todo |
+| SL-202 | Back goes where you came from (UX review should-fix 7) | frontend-dev | 7 | | issue #558 | todo |
+| SL-203 | Failed loads say so with Try again, part 2 (UX review should-fix 6) | frontend-dev | 7 | | issue #555 | todo |
+| SL-204 | Slow readings say still reading, with a clear reason when reading fails (UX review should-fix 5) | frontend-dev | 7 | | issue #555 | todo |
+| SL-205 | One name per thing, plain words and one date format (UX review should-fix 18) | frontend-dev | 7 | | issue #557 | todo |
 | SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | done |
 | SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | unverified |
 | SL-186 | Photos decode shrunk first and stop at their own 25 MP pixel ceiling (code review finding 1) | backend-dev | 6 | | AC-23 | in-review |
