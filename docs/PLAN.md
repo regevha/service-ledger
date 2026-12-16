@@ -401,3 +401,39 @@ Issue #450. The owner settled all six questions on 2026-12-15 ("keep it simple a
 | SL-181 | Drop `reports.technician_name` (migration 0033), **destructive: merges only after the owner's yes on its PR** | db-engineer | 4 | SL-180 | AC-13 | todo |
 
 Order: SL-177 and SL-179 run in parallel (disjoint files; the frontend builds against API.md). SL-177 merges on its own (adds a nullable column; nothing reads it yet). SL-178 starts after SL-177 is merged. SL-178, SL-179 and SL-180 ship in **one PR** on SL-180's branch, because the e2e specs use the per-report name as their marker and neither half passes the e2e suite alone (as SL-172 shipped in SL-173's PR); SL-180.yml therefore also lists SL-178's and SL-179's files, and SL-180 runs only after both are committed, so no two running tasks share a file. The real-app look for SL-179 happens on that branch. SL-181 comes last, after that PR is merged, and its PR waits for the owner's yes. Two migrations instead of one so that the destructive drop is a small PR of its own and never holds up the feature; the migration rules (one per wave, one open migration PR) hold. Specs: `docs/tasks/SL-177.yml` to `SL-181.yml`.
+
+## Fleet fault patterns
+
+The December 12 [product brief](features/fleet-fault-patterns/PRODUCT.md) is the source of the acceptance criteria. Contracts: [API](features/fleet-fault-patterns/API.md) and [data model](features/fleet-fault-patterns/DATA_MODEL.md) (no schema change). Backend only; planned 2026-12-16.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-206 | Pattern engine, model and Home pattern endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-21, AC-22 (API level) | todo |
+| SL-207 | Vendor summary: preview, PDF and CSV for one institute, privacy tests | backend-dev | 2 | SL-206 | AC-16 (API level), AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-23 | todo |
+
+Order: sequential. Both tasks add endpoints, so both touch `backend/app/routers/instrument_models.py`, `backend/app/schemas/fault_patterns.py` and `frontend/src/generated/api-schema.ts` (CI's "Frontend API types match the backend" step regenerates it from the backend's OpenAPI and fails when it is out of date); SL-207 also needs SL-206's engine. Each task writes and runs its own tests; no separate tester task, because every "a tester checks" criterion is a backend test the implementer can write against invented data (the reviewer audits them). Specs: `docs/tasks/SL-206.yml` and `SL-207.yml`.
+
+Conventions: constants `MIN_UNITS = 2`, `WINDOW_DAYS = 90`, `NEW_DAYS = 14`, `HOME_LIMIT = 5` in `backend/app/services/fault_patterns.py` (fixed, no setting, no environment variable). Pattern keys: `category:<category>`, `part-number:<normalized number>`, `part-name:<normalized name>`. Test data: invented model, maker, institution and person names and serial numbers only (`TST-0001` style), never the demo seed's or any real one (AC-22).
+
+### Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D-1 | Backend first, no screens: AC-09, AC-10, AC-12, AC-13, AC-14 and the preview part of AC-16 are met at the API level (the API returns the "New" mark, the left-out counts and the "more" count); their screen parts wait for the owner's new UI. No file under `frontend/` changes except the generated `api-schema.ts`, which CI requires. | lead, 2026-12-16 |
+| D-2 | Nothing stored (R-7): no migration, no table, no new package (reportlab is already there). | lead, 2026-12-16 |
+| D-3 | Computed on read from finalized repair reports with the existing fields; the repairs query and the fault-category reading are shared with `services/model_reliability.py`, whose figures stay the same (AC-11). | lead, 2026-12-16 |
+| D-4 | The vendor summary passes free text through `services/privacy.scrub_text` again (AC-18) and lists one institution's units only (R-10, AC-23). | lead, 2026-12-16 |
+| D-5 | Patterns get their own endpoint (`GET /instrument-models/{id}/fault-patterns`) instead of new fields on `/reliability`, so the Reliability response cannot change (AC-11). Home gets `GET /home/fault-patterns` rather than a field on `/home/summary`, so Home's existing figures are untouched and the card can load on its own. | architect |
+| D-6 | A pattern is defined by anchors: a repair whose 90 days before it hold repairs on 2 or more units. A key is active when an anchor is in the last 90 days; the pattern runs from the start of its oldest active anchor's window to the key's newest repair. This keeps one pattern per key (AC-05), lets a further repair on an affected unit grow it rather than end it, and bounds it to 180 days. Repairs considered: report dates from today - 180 days to today. | architect |
+| D-7 | R-5 is not transitive (a row with no number can match rows with two different numbers by name). A row without a number joins a numbered key only when its name maps to exactly one number on that model; otherwise it keys by name. Names and numbers compare without whitespace, ignoring case. Rows with no part name are skipped, as the fleet analytics does. | architect |
+| D-8 | Left-out counts (AC-06): repairs with no date (all time) and dated after today; and, among the repairs considered (last 180 days), those with no fault category and those with no parts table (`components_replaced` missing or not a list; an empty list is a table with no parts). | architect |
+| D-9 | A unit's institution is the `institution` place on its place chain; units with none form a group "No institute recorded", selectable as `institution=none`. When all affected units are in one group the summary uses it without the parameter (the AC-23 pre-pick). | architect |
+| D-10 | The summary's dates are those of the listed (this institute's) rows only, and the serial numbers and names of other groups are removed from free text after the scrub, so nothing about units elsewhere leaks beyond their count (AC-23). Instrument names are not in the summary (AC-17 asks for serial numbers; names can hold internal words). On screen and in the files, an institution is called "Institute" (UI wording convention). | architect |
+| D-11 | The summary preview is its own JSON endpoint built by the same code as the PDF and CSV, so it shows exactly what the files hold (AC-16). The CSV holds the rows only; the "more units elsewhere" line and the left-out note are in the preview and the PDF. File names carry only the date. | architect |
+
+Known limits: `scrub_text` does not recognise a work-order number or an arbitrary name written in running text without a role label (the brief asks for the same scrub as stored values, R-9); the PDF uses the report PDF's fonts.
+
+### Contract change requests
+
+| Date | From | Change | Status |
+|---|---|---|---|
