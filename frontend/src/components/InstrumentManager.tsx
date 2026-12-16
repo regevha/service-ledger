@@ -18,6 +18,7 @@ import { DeleteInstrumentBanner, type PendingInstrumentDelete } from './DeleteIn
 import { InstrumentFilters } from './InstrumentFilters';
 import { InstrumentFormScreen } from './InstrumentForm';
 import { InstrumentTable } from './InstrumentTable';
+import { useConfirmLeave } from '../navigationGuard';
 import { MakersManager } from './MakersManager';
 import { ModelsManager } from './ModelsManager';
 import { PlacesManager } from './PlacesManager';
@@ -75,6 +76,8 @@ export function InstrumentManagerScreen({
   const [deleting, setDeleting] = useState(false);
   const [typeNames, setTypeNames] = useState<Record<string, string>>({});
   const [section, setSection] = useState<Section>('instruments');
+  // An open model, maker or place form with unsaved edits asks first (SL-194).
+  const confirmLeave = useConfirmLeave();
   const [allPlaces, setAllPlaces] = useState<Place[]>([]);
   const filters = useInstrumentFilters(instruments, allPlaces);
   // A question about instruments from the Ask box: how many repairs, in which dates, for which model or place.
@@ -178,7 +181,9 @@ export function InstrumentManagerScreen({
           role="tab"
           aria-selected={section === key}
           className={section === key ? 'active' : ''}
-          onClick={() => setSection(key)}
+          onClick={() => {
+            if (key !== section) confirmLeave(() => setSection(key));
+          }}
         >
           {label}
         </button>

@@ -35,6 +35,7 @@ from .instruments import (  # noqa: F401
     Place,
 )
 from .reports import Attachment, Report, ReportTemplate, report_chronological_order  # noqa: F401
+from .report_photos import ReportPhoto  # noqa: F401
 from .intake import (  # noqa: F401
     IntakeAllowEntry,
     IntakeAllowKind,

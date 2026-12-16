@@ -81,6 +81,15 @@ def _patch(client, report_id, **body):
     return client.patch(f"/reports/{report_id}/fields", json=body)
 
 
+def _patch_finalized(client, report_id, **body):
+    """Change a finalized report the way the screen does since issue #504: reopen, change, finalize again."""
+    assert client.post(f"/reports/{report_id}/reopen").status_code == 200
+    res = _patch(client, report_id, **body)
+    assert res.status_code == 200, res.text
+    assert client.post(f"/reports/{report_id}/finalize").status_code == 200
+    return res
+
+
 def test_fault_date_with_defaults_gives_downtime(client, db_session):
     rid = _report(client, db_session, report_date=SUN_13)
     out = _patch(client, rid, fault_noticed_date="2026-12-10")
@@ -159,10 +168,13 @@ def test_other_report_types_ignore_the_values(client, db_session, report_type):
 
 
 def test_a_finalized_repair_can_be_corrected(client, db_session):
+    # Since issue #504 a finalized report is locked: it is corrected by reopening it first.
     rid = _report(client, db_session, report_date=SUN_13, status=models.ReportStatus.finalized)
-    assert _patch(client, rid, fault_noticed_date="2026-12-08").json()["downtime_working_days"] == 4.5
-    assert _patch(client, rid, fault_noticed_date="2026-12-10").json()["downtime_working_days"] == 2.5
-    assert _patch(client, rid, fault_noticed_date=None).json()["downtime_working_days"] is None
+    assert _patch(client, rid, fault_noticed_date="2026-12-08").status_code == 409
+    assert _patch_finalized(client, rid, fault_noticed_date="2026-12-08").json()["downtime_working_days"] == 4.5
+    assert _patch_finalized(client, rid, fault_noticed_date="2026-12-10").json()["downtime_working_days"] == 2.5
+    assert _patch_finalized(client, rid, fault_noticed_date=None).json()["downtime_working_days"] is None
+    assert client.get(f"/reports/{rid}").json()["status"] == "finalized"
 
 
 def test_a_half_other_than_am_or_pm_is_422(client, db_session):
@@ -172,7 +184,7 @@ def test_a_half_other_than_am_or_pm_is_422(client, db_session):
 
 def test_the_list_items_carry_the_downtime(client, db_session):
     rid = _report(client, db_session, report_date=SUN_13, status=models.ReportStatus.finalized)
-    _patch(client, rid, fault_noticed_date="2026-12-10")
+    _patch_finalized(client, rid, fault_noticed_date="2026-12-10")
     item = client.get(f"/reports/{rid}/item").json()
     assert item["downtime_working_days"] == 2.5 and item["fault_noticed_date"] == "2026-12-10"
     listed = next(r for r in client.get("/reports").json() if r["id"] == rid)
@@ -182,7 +194,7 @@ def test_the_list_items_carry_the_downtime(client, db_session):
 def test_csv_has_the_downtime_columns_before_the_json_column(client, db_session):
     known = _report(client, db_session, report_date=SUN_13, status=models.ReportStatus.finalized)
     blank = _report(client, db_session, report_date=SUN_13, status=models.ReportStatus.finalized)
-    _patch(client, known, fault_noticed_date="2026-12-10", fault_noticed_half="pm")
+    _patch_finalized(client, known, fault_noticed_date="2026-12-10", fault_noticed_half="pm")
     rows = list(csv.DictReader(io.StringIO(client.get("/reports/export").text)))
     header = list(rows[0].keys())
     assert header[-5:] == ["fault_noticed_date", "fault_noticed_half", "service_end_half", "downtime_working_days", "extracted_fields_json"]

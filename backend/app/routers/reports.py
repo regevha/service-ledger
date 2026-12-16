@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,7 +20,7 @@ from app.services import downtime, report_filters, report_search
 from app.services.duplicates import find_saved_duplicates
 from app.services.pdf_report import render_report_pdf
 from app.services.report_deletion import count_in_flight_jobs, remove_report_files
-from app.services.report_views import list_item
+from app.services.report_views import lab_manager, list_item
 
 router = APIRouter(tags=["reports"])
 
@@ -69,8 +70,8 @@ def _filtered_reports_query(
     pulled out so export_reports' own docstring promise ("exporting always
     matches what's on screen") is enforced by construction instead of by
     remembering to edit both call sites identically. `technician` is a
-    case-insensitive partial match (ILIKE), not equality like the other
-    filters — see search_reports' docstring for why."""
+    case-insensitive partial match (ILIKE) on the instrument's lab manager,
+    not equality like the other filters — see search_reports' docstring."""
     return report_filters.apply_report_filters(
         db.query(models.Report),
         instrument_id=instrument_id,
@@ -96,10 +97,42 @@ def create_report(payload: schemas.ReportCreate, db: Session = Depends(get_db)):
     db.add(report)
     db.commit()
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 MAX_PAGE_SIZE = 500
+
+
+def photo_counts(db: Session, report_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """How many photos each of these reports has (docs/features/report-photos, AC-10): one grouped count for the
+    whole page, never one query per row. A report with none is left out (read it as 0)."""
+    if not report_ids:
+        return {}
+    rows = db.execute(
+        select(models.ReportPhoto.report_id, func.count())
+        .where(models.ReportPhoto.report_id.in_(report_ids))
+        .group_by(models.ReportPhoto.report_id)
+    ).all()
+    return {report_id: count for report_id, count in rows}
+
+
+def _list_items(db: Session, reports: list[models.Report]) -> list[schemas.ReportListItemOut]:
+    """The list rows for a page of reports, with their photo counts."""
+    counts = photo_counts(db, [r.id for r in reports])
+    items = []
+    for r in reports:
+        item = list_item(r)
+        item.photo_count = counts.get(r.id, 0)
+        items.append(item)
+    return items
+
+
+def _report_out(db: Session, report: models.Report) -> schemas.ReportOut:
+    """ReportOut for one report, with its photo count (AC-10) and its instrument's lab manager."""
+    out = schemas.ReportOut.model_validate(report)
+    out.technician_name = lab_manager(report)
+    out.photo_count = photo_counts(db, [report.id]).get(report.id, 0)
+    return out
 
 
 def _page(query, limit: int | None, offset: int):
@@ -138,9 +171,10 @@ def search_reports(
 
     `technician` is a case-insensitive partial match (ILIKE), not equality
     like the other filters — unlike instrument/report type/status, which
-    come from a fixed dropdown, `technician_name` is free text a technician
-    typed on intake (§4), so "smith" should find "Jane Smith" without the
-    caller needing the exact stored casing/spelling.
+    come from a fixed dropdown, the lab manager is free text typed on the
+    instrument (`instruments.lab_manager`), so "smith" should find "Jane
+    Smith" without the caller needing the exact stored casing/spelling. A
+    report with no instrument never matches.
 
     `q` is free-text search (services/report_search.py): word-based, all words
     required, "quoted phrases" and -excluded words understood. It covers
@@ -173,17 +207,15 @@ def search_reports(
         _match, rank = report_search.match_expressions(q)
         ranked = query.order_by(rank.desc(), models.Report.created_at.desc(), models.Report.id)
         reports = _page(ranked, limit, offset).all()
-        items = []
-        for r in reports:
-            item = list_item(r)
+        items = _list_items(db, reports)
+        for r, item in zip(reports, items):
             found = report_search.build_excerpt(report_search.report_segments(r), q)
             if found:
                 item.snippet = [schemas.SnippetPiece(**piece) for piece in found[0]]
                 item.matched_field = found[1]
-            items.append(item)
         return items
     reports = _page(query.order_by(models.Report.created_at.desc(), models.Report.id), limit, offset).all()
-    return [list_item(r) for r in reports]
+    return _list_items(db, reports)
 
 
 @router.post("/reports/parse-search", response_model=schemas.ReportSearchParseOut)
@@ -272,7 +304,7 @@ def export_reports(
             report.instrument.model if report.instrument else "",
             report.instrument.serial_number if report.instrument else "",
             report.applied_template.report_type.value if report.applied_template else "",
-            report.technician_name or "",
+            lab_manager(report) or "",
             report.report_date.isoformat() if report.report_date else "",
             report.finalized_at.isoformat() if report.finalized_at else "",
             report.fault_noticed_date.isoformat() if report.fault_noticed_date else "",
@@ -297,7 +329,7 @@ def get_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
-    return report
+    return _report_out(db, report)
 
 
 @router.get("/reports/{report_id}/item", response_model=schemas.ReportListItemOut)
@@ -307,7 +339,7 @@ def get_report_item(report_id: uuid.UUID, db: Session = Depends(get_db)):
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
-    return list_item(report)
+    return _list_items(db, [report])[0]
 
 
 @router.get("/reports/{report_id}/duplicates", response_model=list[schemas.DuplicateReportOut])
@@ -321,13 +353,15 @@ def get_report_duplicates(report_id: uuid.UUID, db: Session = Depends(get_db)):
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
+    found = find_saved_duplicates(db, report)
+    items = _list_items(db, [other for other, _reason, _work_order in found])
     return [
         schemas.DuplicateReportOut(
-            **list_item(other).model_dump(),
+            **item.model_dump(),
             reason=reason,
             work_order_number=work_order,
         )
-        for other, reason, work_order in find_saved_duplicates(db, report)
+        for item, (_other, reason, work_order) in zip(items, found)
     ]
 
 
@@ -406,7 +440,7 @@ def confirm_template(report_id: uuid.UUID, payload: schemas.TemplateConfirmation
         db.rollback()
         raise HTTPException(409, "That template was just deleted — pick another and try again.") from None
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 _DOWNTIME_KEYS = ("fault_noticed_date", "fault_noticed_half", "service_end_half")
@@ -446,11 +480,15 @@ def _downtime_changes(report: models.Report, data: dict) -> dict:
 @router.patch("/reports/{report_id}/fields", response_model=schemas.ReportOut)
 def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpdate, db: Session = Depends(get_db)):
     """§9/§6: apply corrections directly to the report's fields — overwrites
-    in place, no audit log in MVP (§10). Allowed even on a finalized report
-    (§6: "editing a finalized report ... overwrites its fields in place")."""
+    in place, no audit log in MVP (§10). Refused on a finalized report: the
+    user decided on 2026-12-14 (issue #504) that a finalized report is locked
+    on the server, and Edit reopens it first (POST /reports/{id}/reopen). The
+    check comes right after the 404, before anything is validated or changed."""
     report = db.get(models.Report, report_id)
     if not report:
         raise HTTPException(404, "Report not found")
+    if report.status == models.ReportStatus.finalized:
+        raise HTTPException(409, "This report is finalized. Press Edit to reopen it before changing it.")
 
     data = payload.model_dump(exclude_unset=True)
     # Checked before anything changes, so a refused request leaves the report as it was.
@@ -480,7 +518,7 @@ def update_report_fields(report_id: uuid.UUID, payload: schemas.ReportFieldsUpda
 
     db.commit()
     db.refresh(report)
-    return report
+    return _report_out(db, report)
 
 
 @router.post("/reports/{report_id}/finalize", response_model=schemas.ReportOut)
@@ -495,14 +533,41 @@ def finalize_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
     if report.status == models.ReportStatus.finalized:
         # Finalizing twice (a retry after the reply was lost, a double click) is not an error and
         # changes nothing: the report keeps the time it was first finalized.
-        return report
+        return _report_out(db, report)
     if report.status not in (models.ReportStatus.extracted, models.ReportStatus.in_review):
         raise HTTPException(409, f"Cannot finalize a report in status '{report.status.value}'")
     report.status = models.ReportStatus.finalized
     report.finalized_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(report)
-    return report
+    return _report_out(db, report)
+
+
+@router.post("/reports/{report_id}/reopen", response_model=schemas.ReportOut)
+def reopen_report(report_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Move a finalized report back to in_review so it can be changed again.
+
+    The user decided on 2026-12-14 (issue #504) that a finalized report is
+    locked on the server: PATCH /reports/{id}/fields, the template, classify
+    and extract refuse it (the report-photos endpoints will too, per
+    docs/features/report-photos/API.md). The Edit button reopens it
+    first. Reopening clears finalized_at, so the report drops out of the
+    finalized service history until it is finalized again, and finalizing it
+    again records a new time. Reopening a report that is already in_review
+    (a retry after the reply was lost, a double click) returns it unchanged;
+    any other status is a 409, since only a finalized report is locked."""
+    report = db.get(models.Report, report_id)
+    if not report:
+        raise HTTPException(404, "Report not found")
+    if report.status == models.ReportStatus.in_review:
+        return _report_out(db, report)
+    if report.status != models.ReportStatus.finalized:
+        raise HTTPException(409, "Only a finalized report can be reopened.")
+    report.status = models.ReportStatus.in_review
+    report.finalized_at = None
+    db.commit()
+    db.refresh(report)
+    return _report_out(db, report)
 
 
 @router.delete("/reports/{report_id}", status_code=204)

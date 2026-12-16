@@ -40,3 +40,6 @@ docs/live-runs/**/raw-responses.jsonl
 docs/live-runs/**/results/
 docs/live-runs/**/scores.json
 docs/live-runs/**/harness/
+
+# Real settings for deploy/azure/setup-email-intake.sh (copy of email-intake.env.example)
+deploy/azure/email-intake.env

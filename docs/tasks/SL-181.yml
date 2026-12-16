@@ -1,0 +1,32 @@
+id: SL-181
+title: Drop reports.technician_name (migration 0033, DESTRUCTIVE, needs the owner's yes on the PR)
+owner: db-engineer
+branch: SL-181-drop-report-technician-name
+wave: 4
+depends_on:
+- SL-180
+migration: true
+files_touched:
+- backend/app/models/reports.py
+- backend/alembic/versions/0033_drop_report_technician_name.py
+- backend/tests/test_migration_drop_technician_name.py
+- docs/tasks/SL-181.yml
+read_first:
+- docs/features/lab-manager/DATA_MODEL.md#reportstechnician_name-dropped-sl-181--destructive
+- backend/app/models/reports.py (the technician_name column)
+- backend/tests/test_migration_report_photos.py (upgrade, downgrade, upgrade on an isolated database)
+- docs/tasks/SL-177.md
+- docs/tasks/SL-178.md
+mode: team
+ui: false
+acceptance:
+- AC-13
+# DESTRUCTIVE: drops a column. The PR merges only after the owner's explicit yes on the PR (project rules);
+# the owner agreed to dropping the values on 2026-12-15 (issue #450, question 2), but the PR still needs that yes.
+# Starts only after SL-178/SL-179/SL-180 are merged: run the grep in DATA_MODEL.md first; if any read or write
+# of the column is left outside this task's files, stop and report it as a request instead of editing.
+# Migration 0033_drop_report_technician_name, down_revision 0032_instrument_lab_manager. Downgrade re-adds the
+# column as nullable String, empty; the docstring says the dropped values cannot be restored.
+# Test: on a fresh database, upgrade to 0032, insert a report with a technician_name, upgrade to 0033 (column
+# gone, report still there), downgrade to 0032 (column back, NULL), upgrade again; alembic check clean.
+# Checks: the full backend pytest run (CI command) on your own throwaway database, ruff, mypy.

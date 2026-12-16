@@ -2,6 +2,7 @@ import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
 import { uniquePdf } from './unique-upload';
 import { BACKEND_PORT } from '../../playwright.config';
+import { markerInstrument } from './helpers/api';
 
 // Fields a person fills in (fault category) are not
 // printed on the form. The model still suggests a value, but Review always asks for it to
@@ -9,10 +10,10 @@ import { BACKEND_PORT } from '../../playwright.config';
 
 const API = `http://localhost:${BACKEND_PORT}`;
 
+/** A repair report found in the list by `technician`: the lab manager of the throwaway unit it is on. */
 async function seedRepair(request: APIRequestContext, technician: string, finalize = false): Promise<string> {
-  const report = await (await request.post(`${API}/reports`, { data: { technician_name: technician } })).json();
-  const instruments = await (await request.get(`${API}/instruments`)).json();
-  const instrument = instruments.find((i: { model: string }) => i.model === 'LSRFortessa');
+  const report = await (await request.post(`${API}/reports`, { data: {} })).json();
+  const instrument = { id: await markerInstrument(request, { model: 'LSRFortessa', labManager: technician }) };
   const templates = await (
     await request.get(`${API}/report-templates`, { params: { report_type: 'repair', model: 'LSRFortessa' } })
   ).json();

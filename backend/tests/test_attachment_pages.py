@@ -22,7 +22,7 @@ def _two_page_pdf() -> bytes:
 
 
 def _upload(client, name, data, content_type):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     r = client.post(f"/reports/{report['id']}/attachments", files={"file": (name, data, content_type)})
     assert r.status_code == 201
     return r.json()["id"]
@@ -95,7 +95,7 @@ def test_a_fillable_forms_typed_values_are_drawn_on_the_page_image(client):
 
 
 def test_upload_stores_the_real_page_count(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     sent = client.post(f"/reports/{report['id']}/attachments", files={"file": ("two.pdf", _two_page_pdf(), "application/pdf")})
     assert sent.status_code == 201 and sent.json()["page_count"] == 2
     assert client.get(f"/reports/{report['id']}").json()["attachments"][0]["page_count"] == 2

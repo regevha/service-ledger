@@ -1,0 +1,23 @@
+id: SL-201
+title: Discard a new report on Classify and Review (UX review should-fix 8)
+owner: frontend-dev
+branch: SL-201-discard-new-report
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/IntakeFlow.tsx
+- frontend/src/components/intake/DiscardNewReport.tsx
+- frontend/src/components/intake/DiscardNewReport.test.tsx
+- frontend/tests/e2e/discard-new-report.spec.ts
+- docs/tasks/SL-201.yml
+read_first:
+- frontend/src/components/IntakeFlow.tsx (the confirm-classification and review phases, resetToIntake)
+- frontend/src/api/reports.ts (deleteReport)
+mode: direct
+ui: true
+acceptance: []
+# Issue #558, item 2. Owner decided 2026-12-15: fix it (a "Discard this report" button that deletes the draft).
+# Lead decisions 2026-12-16: the button shows only for a new upload (a report opened from the list has its own Delete
+# on the report page); it asks once ("Discard report" / "Keep it", focus on Keep it), then deletes the draft with its
+# scan and New report starts over. A failed delete says why and keeps the report.

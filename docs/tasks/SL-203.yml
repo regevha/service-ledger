@@ -1,0 +1,43 @@
+id: SL-203
+title: Failed loads say so with Try again, part 2 (UX review should-fix 6)
+owner: frontend-dev
+branch: SL-203-failed-loads-2
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/App.tsx
+- frontend/src/components/HomeScreen.tsx
+- frontend/src/components/ModelsManager.tsx
+- frontend/src/components/MakersManager.tsx
+- frontend/src/components/PlacesManager.tsx
+- frontend/src/components/ModelPage.tsx
+- frontend/src/components/ModelReliabilitySection.tsx
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/InstrumentTrendChart.tsx
+- frontend/src/components/FailedLoads2.test.tsx
+- docs/tasks/SL-203.yml
+read_first:
+- UX review should-fix 6 (issue #555 item 2)
+- frontend/src/components/LoadError.tsx
+- frontend/src/hooks/useAsyncEffect.ts
+- frontend/src/components/FailedLoads.test.tsx
+mode: direct
+ui: true
+acceptance: []
+# Issue #555 item 2, part 2 (part 1 is SL-196). Owner decided 2026-12-15: fix it.
+# Home: a failed summary load shows LoadError at the top; failed instruments no longer read as "No instrument is
+# overdue or due soon" or "Add instruments to track their service" (the tile shows "–"). Models, Makers, Places:
+# a failed list load shows LoadError with Try again in place of the list, never "No ... yet". Model page and its
+# reliability figures: LoadError with Try again. Report page: the load of the report shows the plain LoadError with
+# Try again. Trend section: a failed field list keeps the section with LoadError; a failed field history shows
+# LoadError instead of a spinner that never ends. WorkTimeline loads nothing (it gets the reports), so it is unchanged.
+# Lead decisions 2026-12-16: Home follows SL-196: when the summary and the instruments both failed, one notice at the
+# top whose Try again loads both; the Maintenance due card shows its own notice only when the instruments alone failed.
+# App.tsx passes instrumentsError and a retry (refreshInstruments) to Home.
+# Lead decisions 2026-12-16: in Models, Makers and Places the load error is kept apart from the action error
+# (delete, merge), so only a failed load offers Try again; a successful load still clears the action banner as before.
+# Lead decisions 2026-12-16: on the report page a failed delete keeps its own plain warning banner (no Try again), and
+# after a failed load nothing of an earlier report's body is shown under the notice.
+# Lead decisions 2026-12-16: the model page's reliability section (imported by ModelPage) gets Try again too, keeping
+# its fixed text "Could not load the reliability figures.".

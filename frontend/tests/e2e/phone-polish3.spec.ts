@@ -11,7 +11,7 @@ import { showFlatList } from './helpers/ui';
 test.describe('on a phone', { tag: '@phone' }, () => {
 
   test('Reports: one Sort by menu replaces the row of column names, and it sorts', async ({ page, request }) => {
-    await request.post(`${API_BASE}/reports`, { data: { technician_name: `E2E-Sort-${Date.now()}` } });
+    await request.post(`${API_BASE}/reports`, { data: {} });
     await page.goto('/#/reports');
     await showFlatList(page);
     const select = page.getByTestId('sort-select');

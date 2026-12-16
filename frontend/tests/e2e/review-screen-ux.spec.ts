@@ -2,7 +2,7 @@ import { type Page } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
-import { startEditing } from './edit-helper';
+import { saveAndFinalize, startEditing } from './edit-helper';
 import { uniqueFixture } from './unique-upload';
 import { fieldLabel } from '../../src/fieldLabels';
 import { reviewSnapshot } from '../../src/reviewSnapshot';
@@ -13,7 +13,7 @@ import { seedReport, API_BASE } from './helpers/api';
 import { openReviewFromList, confirmClassification } from './helpers/ui';
 
 // The review screen as the 2026-10-24 UI review asked for it: the scan beside the fields, an action
-// bar that stays in view, readable field names, a finalized report that is read-only until Edit,
+// bar that stays in view, readable field names, a finalized report that is read-only until Edit reopens it,
 // and the parts table readable on a phone.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -128,7 +128,7 @@ test('"Next" jumps to the fields that need attention', async ({ page }) => {
   }
 });
 
-test('a finalized report is read-only until Edit, and locks again after saving', async ({ page, request }) => {
+test('a finalized report is read-only until Edit reopens it; Save keeps it in review, Save and finalize locks it', async ({ page, request }) => {
   const marker = `E2E-ReadOnly-${Date.now()}`;
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
   await openReviewFromList(page, marker);
@@ -139,27 +139,34 @@ test('a finalized report is read-only until Edit, and locks again after saving',
   await expect(page.locator('.review-actions')).toContainText('Finalized');
 
   await startEditing(page);
+  await expect(page.locator('.report-heading-meta')).toContainText('In review');
   await expect(firstText).toBeEnabled();
   await firstText.fill('Corrected after finalizing');
   await page.click('button:has-text("Save corrections")');
-  // Saving locks the form again; wait for that rather than for the progress panel, which may not have appeared yet.
-  await expect(page.locator('.review-actions button:has-text("Edit")')).toBeVisible({ timeout: 20_000 });
+  // Saving does not finalize: the report stays in review and editable.
+  await expect(page.locator('.toast', { hasText: 'Saved' })).toBeVisible({ timeout: 20_000 });
+  await expect(firstText).toBeEnabled();
+  await expect(page.locator('.report-heading-meta')).toContainText('In review');
 
-  await expect(page.getByTestId('field-list').locator('textarea').first()).toBeDisabled();
-  await expect(page.getByTestId('field-list').locator('textarea').first()).toHaveValue('Corrected after finalizing');
-  await expect(page.locator('.review-actions button:has-text("Edit")')).toBeVisible();
+  await saveAndFinalize(page);
+  await expect(firstText).toBeDisabled();
+  await expect(firstText).toHaveValue('Corrected after finalizing');
 });
 
-test('Edit on a finalized report asks first; Cancel and Escape leave it locked', async ({ page, request }) => {
+test('Edit on a finalized report asks to reopen it; Cancel and Escape leave it locked', async ({ page, request }) => {
   const marker = `E2E-EditConfirm-${Date.now()}`;
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
   await openReviewFromList(page, marker);
   const firstText = page.getByTestId('field-list').locator('textarea').first();
+  let reopens = 0;
+  page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/reopen') && reopens++);
 
   await page.click('.review-actions button:has-text("Edit")');
   const confirm = page.locator('#edit-confirm');
-  await expect(confirm).toContainText('finalized');
-  await expect(confirm.getByRole('button', { name: 'Edit anyway' })).toBeFocused();
+  await expect(confirm).toContainText(
+    'Reopen this report? It goes back to in review and leaves the finalized counts until you finalize it again.'
+  );
+  await expect(confirm.getByRole('button', { name: 'Reopen' })).toBeFocused();
   await expect(firstText).toBeDisabled();
 
   await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -170,7 +177,61 @@ test('Edit on a finalized report asks first; Cancel and Escape leave it locked',
   await page.keyboard.press('Escape');
   await expect(confirm).toHaveCount(0);
   await expect(firstText).toBeDisabled();
+  expect(reopens).toBe(0);
 });
+
+test('the reopen prompt opens in view above the action bar, with space between its buttons (issue #538)', async ({ page, request }) => {
+  const marker = `E2E-EditConfirmLayout-${Date.now()}`;
+  await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
+  // A short window, so the form scrolls and the action bar sticks to the bottom of the window.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openReviewFromList(page, marker);
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  await page.click('.review-actions button:has-text("Edit")');
+  const confirm = page.locator('#edit-confirm');
+  const reopen = confirm.getByRole('button', { name: 'Reopen' });
+  const cancel = confirm.getByRole('button', { name: 'Cancel' });
+  await expect(reopen).toBeFocused();
+
+  const [reopenBox, cancelBox] = await Promise.all([reopen.boundingBox(), cancel.boundingBox()]);
+  expect(cancelBox!.x - (reopenBox!.x + reopenBox!.width), 'space between Reopen and Cancel').toBeGreaterThanOrEqual(8);
+
+  // The prompt ends above the sticky action bar once its scroll settles, so the bar does not cover it.
+  const bar = page.locator('.review-actions');
+  await expect
+    .poll(async () => {
+      const [c, b] = await Promise.all([confirm.boundingBox(), bar.boundingBox()]);
+      return c!.y + c!.height <= b!.y;
+    }, { message: 'the prompt is above the action bar', timeout: TIMEOUT.ui })
+    .toBe(true);
+});
+
+test('a failed reopen shows the reason and leaves the report finalized', async ({ page, request }) => {
+  const marker = `E2E-ReopenFail-${Date.now()}`;
+  await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
+  await openReviewFromList(page, marker);
+  await page.route('**/reports/*/reopen', (route) =>
+    route.fulfill({ status: 409, json: { detail: 'Only a finalized report can be reopened.' } })
+  );
+
+  await startEditingExpectingFailure(page);
+  await expect(page.locator('#save-error')).toContainText('Only a finalized report can be reopened.');
+  await expect(page.locator('.report-heading-meta')).toContainText('Finalized');
+  await expect(page.getByTestId('field-list').locator('textarea').first()).toBeDisabled();
+  await expect(page.locator('.review-actions button:has-text("Edit")')).toBeEnabled();
+
+  // Try again reopens it once the server agrees.
+  await page.unroute('**/reports/*/reopen');
+  await page.locator('#save-error').getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('#save-error')).toHaveCount(0);
+  await expect(page.locator('.report-heading-meta')).toContainText('In review');
+});
+
+async function startEditingExpectingFailure(page: Page) {
+  await page.click('.review-actions button:has-text("Edit")');
+  await page.locator('#edit-confirm').getByRole('button', { name: 'Reopen' }).click();
+}
 
 test('the banner lines up with the fields instead of being inset twice', async ({ page }) => {
   // Below 900px the scan pane is gone and the fields use the full width, so the two edges compare directly.
@@ -402,23 +463,23 @@ test('a saved draft: edits are guarded until saved, and saving keeps the screen'
   expect(await leavingIsGuarded(page)).toBe(false);
 });
 
-test('a finalized report being edited: guarded until saved, then read-only again', async ({ page, request }) => {
+test('a reopened report: guarded until saved, and read-only again once finalized', async ({ page, request }) => {
   const marker = `E2E-GuardFinal-${Date.now()}`;
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, finalize: true });
   await openReviewFromList(page, marker);
   await startEditing(page);
+  // Reopening changes no field, so there is nothing to guard yet.
+  expect(await leavingIsGuarded(page)).toBe(false);
   await page.getByTestId('field-list').locator('textarea').first().fill('Changed after finalizing');
   expect(await leavingIsGuarded(page)).toBe(true);
 
   await page.click('button:has-text("Save corrections")');
-  await expect(page.locator('.review-actions button:has-text("Edit")')).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('.toast', { hasText: 'Saved' })).toBeVisible({ timeout: 20_000 });
   expect(await leavingIsGuarded(page)).toBe(false);
 
-  // Cancelling an edit throws the changes away, so there is nothing left to guard.
-  await startEditing(page);
-  await page.getByTestId('field-list').locator('textarea').first().fill('Never saved');
+  await page.getByTestId('field-list').locator('textarea').first().fill('Changed again');
   expect(await leavingIsGuarded(page)).toBe(true);
-  await page.click('.review-actions button:has-text("Cancel")');
+  await saveAndFinalize(page);
   expect(await leavingIsGuarded(page)).toBe(false);
 });
 

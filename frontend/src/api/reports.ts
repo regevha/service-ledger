@@ -3,8 +3,9 @@ import type { Report, ReportListItem, ReportStatus, ReportType } from './types';
 
 // ---------- Reports ----------
 
-export function createReport(payload: { technician_name?: string | null }): Promise<Report> {
-  return apiFetch('/reports', { method: 'POST', body: JSON.stringify(payload) });
+// A report starts empty: its lab manager is its instrument's (technician_name on the report, read-only).
+export function createReport(): Promise<Report> {
+  return apiFetch('/reports', { method: 'POST', body: JSON.stringify({}) });
 }
 
 export function getReport(reportId: string): Promise<Report> {
@@ -129,6 +130,11 @@ export function updateReportFields(
 
 export function finalizeReport(reportId: string): Promise<Report> {
   return apiFetch(`/reports/${reportId}/finalize`, { method: 'POST' });
+}
+
+/** Finalized -> in review, so the report can be changed again (issue #504). Already in review: returned as is. */
+export function reopenReport(reportId: string): Promise<Report> {
+  return apiFetch(`/reports/${reportId}/reopen`, { method: 'POST' });
 }
 
 // Not routed through apiFetch — same reasoning as reportsExportUrl/
