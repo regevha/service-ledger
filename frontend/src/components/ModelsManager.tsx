@@ -14,6 +14,7 @@ import { useMakerNames } from './MakerSuggestions';
 import { SuggestInput } from './SuggestInput';
 import { ModelPage } from './ModelPage';
 import { RowMenu } from './RowMenu';
+import { LoadError } from './LoadError';
 import { showToast } from '../toast';
 import { useFormLeaveGuard } from '../navigationGuard';
 
@@ -190,6 +191,8 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
   const [types, setTypes] = useState<InstrumentType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Why the list could not be loaded: shown with Try again in place of the list, never as "No models yet".
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -200,9 +203,10 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
       .then(([m, t]) => {
         setModels(m);
         setTypes(t);
+        setLoadError(null);
         setError(null);
       })
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Could not load the models.'))
+      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : 'Could not load the models.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -325,6 +329,8 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
           <div className="spinner" />
           <div>Loading models…</div>
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void load()} />
       ) : models.length === 0 ? (
         <div className="empty-hint">No models yet.</div>
       ) : (
