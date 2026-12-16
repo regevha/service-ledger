@@ -1,0 +1,24 @@
+id: SL-210
+title: 'Azure deploy: the seed job fails with "unrecognized arguments: -c"; add SKIP_SEED'
+owner: lead
+branch: SL-210-deploy-seed-job
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- deploy/azure/deploy.sh
+- deploy/azure/README.md
+- docs/tasks/SL-210.yml
+- docs/tasks/SL-210.md
+read_first:
+- deploy/azure/deploy.sh (write_migrate_job_yaml and the one-off seed job step)
+mode: direct
+ui: false
+acceptance: []
+# Direct change (owner hit it while deploying, 2026-12-16). The Azure CLI reads the "-c" of
+# `--command sh --args -c "..."` as one of its own options, so `az containerapp job create` stops with
+# "unrecognized arguments". Fix: define the seed job in a YAML file, as the migration job already is
+# (command ["sh", "-c"], args [the seed command]). Add SKIP_SEED=1 to skip the seed step, for an environment
+# that is restored from a backup next. Acceptance: `bash -n deploy/azure/deploy.sh` passes; the generated seed
+# YAML parses and holds the same image, secrets, command and limits as the old command line; SKIP_SEED=1 skips
+# only that step. Not run on Azure here (the owner runs it).
