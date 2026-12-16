@@ -199,6 +199,16 @@ export function ReportDetailScreen({
     }
   }
 
+  // Not read to the end yet: a draft or a classified report with no fields. One received by email is always
+  // shown as such. One uploaded in the app (SL-193) is too when it has no template to show its form with;
+  // with a template its empty form stays (fields can be typed in) and a note above it offers Continue.
+  // Continue needs the scan.
+  const unread =
+    !!report && (report.status === 'draft' || report.status === 'classified') && Object.keys(report.extracted_fields ?? {}).length === 0;
+  const fromEmail = report?.source?.channel === 'email';
+  const hasScan = !!report?.attachments[0];
+  const continueReport = onContinue && report && hasScan ? () => confirmLeave(() => onContinue(report.id)) : undefined;
+
   // report.instrument_id (raw ReportOut, §9) rather than item's own
   // instrument_model/instrument_serial_number — those are already resolved
   // display strings (§7), not the id this screen needs to navigate with.
@@ -287,7 +297,20 @@ export function ReportDetailScreen({
           <div className="spinner" />
           <div>{busyLabel ?? 'Loading report…'}</div>
         </div>
-      ) : report?.source?.channel === 'email' && (report.status === 'draft' || report.status === 'classified') && Object.keys(report.extracted_fields ?? {}).length === 0 ? (
+      ) : report && unread && !fromEmail && !template && hasScan ? (
+        // A draft with no scan has nothing to continue: it keeps the plain hint below, as before (owner's
+        // decision covers drafts that have a document).
+        <div className="unread-panel" data-testid="unread-panel">
+          <h2 className="section-title">Not read yet</h2>
+          <div id="unread-explanation" className="banner banner-info">
+            <strong>Not finished.</strong> This report was uploaded in the app, but reading it stopped before it was done. Choose Continue to read it now.
+          </div>
+          <div className="ei-actions">
+            {continueReport && <button className="btn primary" data-testid="report-continue" aria-describedby="unread-explanation" onClick={continueReport}>Continue</button>}
+            <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>
+          </div>
+        </div>
+      ) : report && unread && fromEmail ? (
         <div className="unread-panel">
           <h2 className="section-title">Not read yet</h2>
           <div id="unread-explanation" className="banner banner-info">
@@ -303,6 +326,12 @@ export function ReportDetailScreen({
         </div>
       ) : report && template ? (
         <>
+          {unread && continueReport && (
+            <div className="banner banner-info" data-testid="unread-note">
+              <span id="unread-note-text"><strong>Not read yet.</strong> Reading this report stopped before its fields were read. Choose Continue to read them now, or type them in below.</span>{' '}
+              <button className="btn small" data-testid="report-continue" aria-describedby="unread-note-text" onClick={continueReport}>Continue</button>
+            </div>
+          )}
           {highlight && highlightOn && (
             <SearchMatches
               query={highlight}

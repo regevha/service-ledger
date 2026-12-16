@@ -3,7 +3,7 @@ import { useElementWidth } from '../hooks/useElementWidth';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
-import { TrendViewSwitch, formatDate } from './InstrumentTrendChart';
+import { formatDate } from './InstrumentTrendChart';
 import { reportTypeColor } from '../reportTypeColor';
 import { barExtent, formatWorkingDays, hasDowntimeBar } from '../downtime';
 
@@ -87,15 +87,8 @@ function axisTicks(from: number, to: number, maxTicks: number): Tick[] {
   return previous;
 }
 
-export function WorkTimeline({
-  reports,
-  showTable,
-  onShowTable,
-}: {
-  reports: ReportListItem[];
-  showTable: boolean;
-  onShowTable: (table: boolean) => void;
-}) {
+/** The work dates as a timeline, with the same reports as a table just below it (issue #449: no switch). */
+export function WorkTimeline({ reports }: { reports: ReportListItem[] }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const measured = useElementWidth(cardRef, 640);
   const width = Math.max(MIN_W, measured);
@@ -250,162 +243,155 @@ export function WorkTimeline({
   return (
     <div className="trend-chart-card" ref={cardRef}>
       <div className="trend-chart-head">
-        {/* The table carries each type's color beside its name, so the legend is only for the timeline. */}
+        {/* The legend is for the timeline; the table below carries each type's color beside its name too. */}
         <div className="legend-row">
-          {!showTable && typesPresent.map((k) => (
+          {typesPresent.map((k) => (
             <span className="legend-item" key={k}>
               <span className="legend-key" style={{ background: colorOf(k) }} />
               {REPORT_TYPE_LABEL[k as keyof typeof REPORT_TYPE_LABEL]}
             </span>
           ))}
-          {!showTable && hasBars && <span className="legend-item muted">Bar: fault noticed to service</span>}
+          {hasBars && <span className="legend-item muted">Bar: fault noticed to service</span>}
         </div>
-        <TrendViewSwitch showTable={showTable} onChange={onShowTable} pictureLabel="Timeline" />
       </div>
-      {!showTable && (
-        <div className="timeline-zoom" role="group" aria-label="Zoom the timeline">
-          <button type="button" className="btn small" aria-label="Zoom in" disabled={!canZoomIn} onClick={() => zoomTo(0.5)}>
-            +
-          </button>
-          <button type="button" className="btn small" aria-label="Zoom out" disabled={!zoomed} onClick={() => zoomTo(2)}>
-            −
-          </button>
-          <button type="button" className="btn small" disabled={!zoomed} onClick={() => setView(null)}>
-            Reset
-          </button>
-          {zoomed && <span className="muted">Drag the timeline to move</span>}
-        </div>
-      )}
+      <div className="timeline-zoom" role="group" aria-label="Zoom the timeline">
+        <button type="button" className="btn small" aria-label="Zoom in" disabled={!canZoomIn} onClick={() => zoomTo(0.5)}>
+          +
+        </button>
+        <button type="button" className="btn small" aria-label="Zoom out" disabled={!zoomed} onClick={() => zoomTo(2)}>
+          −
+        </button>
+        <button type="button" className="btn small" disabled={!zoomed} onClick={() => setView(null)}>
+          Reset
+        </button>
+        {zoomed && <span className="muted">Drag the timeline to move</span>}
+      </div>
 
-      {!showTable && (
-        <div className="trend-chart-wrap timeline-wrap">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            role="group"
-            aria-label={`Work dates: ${dated.length} report${dated.length === 1 ? '' : 's'}, ${formatDate(dated[0].report_date)} to ${formatDate(dated[dated.length - 1].report_date)}`}
-            className={`timeline-svg${zoomed ? ' timeline-pannable' : ''}`}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
-            onClick={(e) => e.target === e.currentTarget && setSelectedId(null)}
-          >
-            <line x1={MARGIN.left} x2={width - MARGIN.right} y1={axisY} y2={axisY} className="trend-grid" />
-            {ticks.map((t) => (
-              <g key={t.day}>
-                <line x1={xAt(t.day)} x2={xAt(t.day)} y1={axisY} y2={axisY + 5} className="trend-grid" />
-                <text x={xAt(t.day)} y={axisY + 20} textAnchor="middle" className="trend-tick-label" data-testid="timeline-tick">
-                  {t.label}
-                </text>
+      <div className="trend-chart-wrap timeline-wrap">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          role="group"
+          aria-label={`Work dates: ${dated.length} report${dated.length === 1 ? '' : 's'}, ${formatDate(dated[0].report_date)} to ${formatDate(dated[dated.length - 1].report_date)}`}
+          className={`timeline-svg${zoomed ? ' timeline-pannable' : ''}`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onClick={(e) => e.target === e.currentTarget && setSelectedId(null)}
+        >
+          <line x1={MARGIN.left} x2={width - MARGIN.right} y1={axisY} y2={axisY} className="trend-grid" />
+          {ticks.map((t) => (
+            <g key={t.day}>
+              <line x1={xAt(t.day)} x2={xAt(t.day)} y1={axisY} y2={axisY + 5} className="trend-grid" />
+              <text x={xAt(t.day)} y={axisY + 20} textAnchor="middle" className="trend-tick-label" data-testid="timeline-tick">
+                {t.label}
+              </text>
+            </g>
+          ))}
+          {visible.map((r) => {
+            const e = extentOf(r);
+            const cy = axisY - 14 - (rowOf.get(r.id) ?? 0) * rowH;
+            const isSel = r.id === selectedId;
+            const common = {
+              'data-testid': e.bar ? 'timeline-bar' : 'timeline-dot',
+              fill: colorOf(r.report_type),
+              tabIndex: 0,
+              role: 'button',
+              'aria-label': labelOf(r),
+              'aria-expanded': isSel,
+              onClick: () => toggle(r.id),
+              onKeyDown: (ev: KeyboardEvent<SVGElement>) => onDotKey(ev, r.id),
+            };
+            return (
+              <g key={r.id} onPointerDown={(ev) => ev.stopPropagation()}>
+                {e.bar ? (
+                  <>
+                    <rect x={e.x - 4} y={cy - Math.max(dotR + 6, 12)} width={e.width + 8} height={Math.max(dotR + 6, 12) * 2} fill="transparent" className="timeline-hit" onClick={() => toggle(r.id)} />
+                    <rect
+                      {...common}
+                      className={`timeline-bar${isSel ? ' timeline-dot-selected' : ''}`}
+                      x={e.x}
+                      y={cy - dotR}
+                      width={e.width}
+                      height={dotR * 2}
+                      rx={dotR}
+                    >
+                      <title>{labelOf(r)}</title>
+                    </rect>
+                  </>
+                ) : (
+                  <>
+                    {/* A larger invisible target, so a dot is easy to hit with a finger. */}
+                    <circle cx={e.x + dotR} cy={cy} r={Math.max(dotR + 6, 12)} fill="transparent" className="timeline-hit" onClick={() => toggle(r.id)} />
+                    <circle {...common} className={`timeline-dot${isSel ? ' timeline-dot-selected' : ''}`} cx={e.x + dotR} cy={cy} r={dotR}>
+                      <title>{labelOf(r)}</title>
+                    </circle>
+                  </>
+                )}
               </g>
-            ))}
-            {visible.map((r) => {
-              const e = extentOf(r);
-              const cy = axisY - 14 - (rowOf.get(r.id) ?? 0) * rowH;
-              const isSel = r.id === selectedId;
-              const common = {
-                'data-testid': e.bar ? 'timeline-bar' : 'timeline-dot',
-                fill: colorOf(r.report_type),
-                tabIndex: 0,
-                role: 'button',
-                'aria-label': labelOf(r),
-                'aria-expanded': isSel,
-                onClick: () => toggle(r.id),
-                onKeyDown: (ev: KeyboardEvent<SVGElement>) => onDotKey(ev, r.id),
-              };
-              return (
-                <g key={r.id} onPointerDown={(ev) => ev.stopPropagation()}>
-                  {e.bar ? (
-                    <>
-                      <rect x={e.x - 4} y={cy - Math.max(dotR + 6, 12)} width={e.width + 8} height={Math.max(dotR + 6, 12) * 2} fill="transparent" className="timeline-hit" onClick={() => toggle(r.id)} />
-                      <rect
-                        {...common}
-                        className={`timeline-bar${isSel ? ' timeline-dot-selected' : ''}`}
-                        x={e.x}
-                        y={cy - dotR}
-                        width={e.width}
-                        height={dotR * 2}
-                        rx={dotR}
-                      >
-                        <title>{labelOf(r)}</title>
-                      </rect>
-                    </>
-                  ) : (
-                    <>
-                      {/* A larger invisible target, so a dot is easy to hit with a finger. */}
-                      <circle cx={e.x + dotR} cy={cy} r={Math.max(dotR + 6, 12)} fill="transparent" className="timeline-hit" onClick={() => toggle(r.id)} />
-                      <circle {...common} className={`timeline-dot${isSel ? ' timeline-dot-selected' : ''}`} cx={e.x + dotR} cy={cy} r={dotR}>
-                        <title>{labelOf(r)}</title>
-                      </circle>
-                    </>
-                  )}
-                </g>
-              );
-            })}
-          </svg>
-          {selected && (
-            <div
-              className="timeline-card"
-              data-testid="timeline-card"
-              role="dialog"
-              aria-label="Report"
-              style={{ left: `${Math.min(85, Math.max(15, (xAt(dayNumber(selected.report_date)) / width) * 100))}%` }}
-            >
-              <div className="timeline-card-date">{formatDate(selected.report_date)}</div>
-              <div className="timeline-card-type">
-                <span className="timeline-chip" style={{ background: colorOf(selected.report_type) }} />
-                {selected.report_type ? REPORT_TYPE_LABEL[selected.report_type] : 'Report'}
-              </div>
-              {selected.technician_name && <div className="stat-label">{selected.technician_name}</div>}
-              {hasDowntimeBar(selected) && (
-                <div className="stat-label">
-                  Down {formatWorkingDays(selected.downtime_working_days)}, from {formatDate(selected.fault_noticed_date)}
-                </div>
-              )}
-              <div className="timeline-card-actions">
-                <a className="btn small primary" data-testid="timeline-open" href={`#/reports/${selected.id}`}>
-                  Open
-                </a>
-                <button type="button" className="btn small" onClick={() => setSelectedId(null)}>
-                  Close
-                </button>
-              </div>
+            );
+          })}
+        </svg>
+        {selected && (
+          <div
+            className="timeline-card"
+            data-testid="timeline-card"
+            role="dialog"
+            aria-label="Report"
+            style={{ left: `${Math.min(85, Math.max(15, (xAt(dayNumber(selected.report_date)) / width) * 100))}%` }}
+          >
+            <div className="timeline-card-date">{formatDate(selected.report_date)}</div>
+            <div className="timeline-card-type">
+              <span className="timeline-chip" style={{ background: colorOf(selected.report_type) }} />
+              {selected.report_type ? REPORT_TYPE_LABEL[selected.report_type] : 'Report'}
             </div>
-          )}
-        </div>
-      )}
+            {selected.technician_name && <div className="stat-label">{selected.technician_name}</div>}
+            {hasDowntimeBar(selected) && (
+              <div className="stat-label">
+                Down {formatWorkingDays(selected.downtime_working_days)}, from {formatDate(selected.fault_noticed_date)}
+              </div>
+            )}
+            <div className="timeline-card-actions">
+              <a className="btn small primary" data-testid="timeline-open" href={`#/reports/${selected.id}`}>
+                Open
+              </a>
+              <button type="button" className="btn small" onClick={() => setSelectedId(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
-      {showTable && (
-        <div className="trend-table-wrap" tabIndex={0} role="region" aria-label="Work dates, as a table">
-          <table className="trend-table work-dates-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Downtime (working days)</th>
-                <th>Lab manager</th>
-                <th>Status</th>
+      <div className="trend-table-wrap" tabIndex={0} role="region" aria-label="Work dates, as a table">
+        <table className="trend-table work-dates-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Type</th>
+              <th>Downtime (working days)</th>
+              <th>Lab manager</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dated.map((r) => (
+              <tr key={r.id}>
+                <td>{formatDate(r.report_date)}</td>
+                <td>
+                  <span className="type-cell">
+                    <span className="timeline-chip" style={{ background: colorOf(r.report_type) }} />
+                    {r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}
+                  </span>
+                </td>
+                <td data-testid="downtime-cell">{r.status === 'finalized' ? (r.downtime_working_days ?? '') : ''}</td>
+                <td>{r.technician_name ?? '—'}</td>
+                <td>{STATUS_LABEL[r.status]}</td>
               </tr>
-            </thead>
-            <tbody>
-              {dated.map((r) => (
-                <tr key={r.id}>
-                  <td>{formatDate(r.report_date)}</td>
-                  <td>
-                    <span className="type-cell">
-                      <span className="timeline-chip" style={{ background: colorOf(r.report_type) }} />
-                      {r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}
-                    </span>
-                  </td>
-                  <td data-testid="downtime-cell">{r.status === 'finalized' ? (r.downtime_working_days ?? '') : ''}</td>
-                  <td>{r.technician_name ?? '—'}</td>
-                  <td>{STATUS_LABEL[r.status]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
       {undated > 0 && (
         <div className="stat-label">
           {undated} report{undated === 1 ? ' has' : 's have'} no work date and {undated === 1 ? 'is' : 'are'} not shown.
