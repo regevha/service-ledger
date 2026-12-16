@@ -1,3 +1,4 @@
+import { formatDate } from '../dates';
 import { SourceLine } from './email/SourceLine';
 import { showToast } from '../toast';
 import { useEffect, useState } from 'react';
@@ -34,10 +35,10 @@ import { SearchMatches } from './SearchMatches';
 import { LoadError } from './LoadError';
 
 function describeDuplicate(d: ReportDuplicate): string {
-  const article = /^[aeiou]/i.test(d.status) ? 'an' : 'a';
   const type = d.report_type ? `${REPORT_TYPE_LABEL[d.report_type].toLowerCase()} ` : '';
-  const who = d.technician_name ? ` by ${d.technician_name}` : '';
-  return `${article} ${d.status} ${type}report${who} from ${d.report_date ?? d.created_at.slice(0, 10)}`;
+  const article = /^[aeiou]/i.test(type) ? 'an' : 'a';
+  const who = d.technician_name ? `, lab manager ${d.technician_name}` : '';
+  return `${article} ${type}report from ${formatDate(d.report_date ?? d.created_at)} (${STATUS_LABEL[d.status]}${who})`;
 }
 
 /**
@@ -366,7 +367,7 @@ export function ReportDetailScreen({
           title={`${REPORT_TYPE_LABEL[template.report_type]}${instrument ? ` · ${instrument.name}` : ''}`}
           titleMeta={
             <>
-              {`${report.report_date ?? 'No report date'} · ${STATUS_LABEL[report.status]}`}
+              {`${report.report_date ? formatDate(report.report_date) : 'No report date'} · ${STATUS_LABEL[report.status]}`}
               {instrument && phone && (
                 <>
                   {' · '}

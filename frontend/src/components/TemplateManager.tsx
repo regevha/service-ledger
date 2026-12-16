@@ -15,7 +15,7 @@ const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 function importSummary(result: ImportResult) {
   const templates = `Added ${result.created} and updated ${result.updated} template(s).`;
   const added = ([
-    [result.types_created, 'instrument type'], [result.manufacturers_created, 'maker'], [result.models_created, 'model'],
+    [result.types_created, 'instrument type'], [result.manufacturers_created, 'manufacturer'], [result.models_created, 'model'],
   ] as const).flatMap(([n, noun]) => (n ? [count(n, noun)] : []));
   const parts = [
     ...(added.length ? [`added ${added.length > 1 ? `${added.slice(0, -1).join(', ')} and ${added.at(-1)}` : added[0]}`] : []),

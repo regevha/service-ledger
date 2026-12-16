@@ -3,7 +3,7 @@ import { useElementWidth } from '../hooks/useElementWidth';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
-import { formatDate } from './InstrumentTrendChart';
+import { formatDate } from '../dates';
 import { reportTypeColor } from '../reportTypeColor';
 import { barExtent, formatWorkingDays, hasDowntimeBar } from '../downtime';
 

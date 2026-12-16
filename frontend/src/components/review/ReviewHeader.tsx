@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { ScanToggleButton, type useScanPreview } from '../ScanPreview';
 import type { useReviewSearch } from '../../hooks/useReviewSearch';
 
-/** "Extracted in 14.2 s": how long reading the document took. Under a tenth of a second (the demo reader) says so. */
+/** "Read in 14.2 s": how long reading the document took. Under a tenth of a second (the demo reader) says so. */
 function extractionTimeText(seconds: number): string {
-  return seconds < 0.05 ? 'Extracted in under 0.1 s' : `Extracted in ${seconds.toFixed(1)} s`;
+  return seconds < 0.05 ? 'Read in under 0.1 s' : `Read in ${seconds.toFixed(1)} s`;
 }
 
 /** The heading row of the review screen: title, unit line, extraction time and the buttons beside it. */
@@ -62,7 +62,7 @@ export function ReviewHeader({
             title="Change the instrument or report type. Reading the document again replaces edits made here."
             onClick={onBack}
           >
-            ← Back to Classify
+            ← Back to report type
           </button>
         )}
         {!(phone && phoneScan) && (

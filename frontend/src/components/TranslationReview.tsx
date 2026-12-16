@@ -156,7 +156,7 @@ export function TranslationReview({
 
       {durations.length > 0 && (
         <div className="field-note" id="translation-durations">
-          Durations in the text: {durations.map((d) => `${d.printed} = ${d.hours} h`).join('; ')}. The extraction uses decimal hours.
+          Durations in the text: {durations.map((d) => `${d.printed} = ${d.hours} h`).join('; ')}. The reading uses decimal hours.
         </div>
       )}
 

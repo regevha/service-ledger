@@ -1,3 +1,4 @@
+import { formatDate } from '../dates';
 import { fieldLabel } from '../fieldLabels';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -101,13 +102,6 @@ export function formatValue(value: number, unit: string | null): string {
   const rounded = value.toFixed(1);
   if (!unit) return rounded;
   return unit === '%' ? `${rounded}%` : `${rounded} ${unit}`;
-}
-
-export function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 /**

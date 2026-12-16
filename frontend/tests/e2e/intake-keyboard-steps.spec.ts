@@ -28,7 +28,7 @@ test('Shift+Tab from the control after it reaches the file picker', async ({ pag
 
   await picker.setInputFiles(uniqueFixture(FIXTURE));
   await expect(page.getByTestId('intake-dropzone')).toContainText('confident-scan');
-  await expect(page.getByRole('button', { name: /Upload & classify/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Upload & read/ })).toBeEnabled();
 });
 
 test('the step bar counts the upload as step 1 until it is finished', async ({ page }) => {
@@ -42,14 +42,14 @@ test('the step bar counts the upload as step 1 until it is finished', async ({ p
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   await expect(page.getByTestId('intake-working')).toContainText('Uploading');
   await expect(activeStep(page)).toHaveText(/Upload/);
   await expect(page.locator('.steps .step.done')).toHaveCount(0);
 
   release();
-  await expect(activeStep(page)).toHaveText(/Classify|Review/, { timeout: TIMEOUT.flow });
+  await expect(activeStep(page)).toHaveText(/Report type|Review/, { timeout: TIMEOUT.flow });
 });
 
 test('when reading the document fails, the step bar stays on Classify and the message names the step', async ({ page }) => {
@@ -59,15 +59,15 @@ test('when reading the document fails, the step bar stays on Classify and the me
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   const error = page.getByTestId('intake-error');
   await expect(error).toBeVisible({ timeout: TIMEOUT.flow });
   await expect(error).toContainText('Reading the document failed');
   await expect(error).toContainText('confident-scan');
   await expect(error).toContainText('The reading service is down.');
-  await expect(activeStep(page)).toHaveText(/Classify/);
-  await expect(page.locator('.steps .step.failed')).toHaveText(/Classify/);
+  await expect(activeStep(page)).toHaveText(/Report type/);
+  await expect(page.locator('.steps .step.failed')).toHaveText(/Report type/);
   await expect(page.locator('.steps .step.done')).toHaveCount(1); // Upload is done
 });
 
@@ -81,7 +81,7 @@ test('a refused file offers another file, not the same retry, and removes the em
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   await expect(page.getByTestId('intake-error')).toContainText('The upload failed', { timeout: TIMEOUT.ui });
   await expect(page.getByTestId('intake-error')).toContainText('the limit is 5 MB');

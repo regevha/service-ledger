@@ -1,3 +1,4 @@
+import { formatDate } from '../dates';
 import { useState } from 'react';
 import { listReports, useReportPhotosEnabled, type Instrument, type ReportListItem } from '../api';
 import { useAsyncEffect } from '../hooks/useAsyncEffect';
@@ -107,7 +108,7 @@ export function InstrumentDetailScreen({
             </div>
             <div className="stat-tile">
               <span className="stat-value">
-                {mostRecent ? mostRecent.report_date ?? mostRecent.created_at.slice(0, 10) : '—'}
+                {mostRecent ? formatDate(mostRecent.report_date ?? mostRecent.created_at) : '—'}
               </span>
               <span className="stat-label">
                 {mostRecent
@@ -140,7 +141,7 @@ export function InstrumentDetailScreen({
                 <button className="instrument-report-row instrument-report-row-body" key={r.id} onClick={() => onOpenReport(r)}>
                   <span data-label="Type">{r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}</span>
                   <span data-label="Lab manager">{r.technician_name ?? '—'}</span>
-                  <span data-label="Report date">{r.report_date ?? '—'}</span>
+                  <span data-label="Report date">{formatDate(r.report_date)}</span>
                   <span data-label="Status">
                     <span className={`status-pill status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
                     {photoCountPill(r.photo_count, photosEnabled) && (

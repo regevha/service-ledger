@@ -250,7 +250,7 @@ test.describe('dates read YYYY-MM-DD everywhere', () => {
   test('the service date on the review screen is ISO too', async ({ page }) => {
     await page.goto('/#/new');
     await page.locator('input[type="file"]').setInputFiles({ name: 'confident-scan.pdf', mimeType: 'application/pdf', buffer: uniquePdf('%PDF-1.4 datefmt') });
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
     await expect(page.locator('#review-report-date')).toHaveAttribute('placeholder', 'YYYY-MM-DD');
   });

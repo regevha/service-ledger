@@ -68,7 +68,7 @@ async function startUpload(page: Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 }
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: /Prompt to send to Claude/ });

@@ -426,7 +426,7 @@ export function AnalyticsScreen() {
                 <ReportsPerModel rows={data.report_counts_by_model ?? []} countLabel={filters.status ? 'Reports' : 'Finalized reports'} matching={data.finalized_report_count ?? 0} />
               </ChartSection>
 
-              <ChartSection title="By place (institute, building, room)">
+              <ChartSection title="By place (institution, building, room)">
                 <PlaceCharts rows={data.place_rollups ?? []} reportsLabel={filters.status ? 'Reports' : 'Finalized reports'} />
               </ChartSection>
 

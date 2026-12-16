@@ -170,7 +170,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
 
   async function runExtraction(attId: string, reportId: string, tpl: ReportTemplate) {
     dispatchPhase({ type: 'working', label: 'Reading the fields from the document…' });
-    await attempt('Extraction failed unexpectedly.', () => void runExtraction(attId, reportId, tpl), async () => {
+    await attempt('Reading the fields failed unexpectedly.', () => void runExtraction(attId, reportId, tpl), async () => {
       // §3/§9: this only enqueues the job — app/worker.py is what actually
       // runs it — so wait for it to leave pending/extracting before reading
       // the result back.
@@ -179,7 +179,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       const job = await pollJob(submitted.id);
       const elapsedSeconds = (performance.now() - startedAt) / 1000;
       if (job.status === 'failed') {
-        failPhase(job.error_message || 'Extraction failed for an unknown reason.', () => void runExtraction(attId, reportId, tpl));
+        failPhase(job.error_message || 'Reading the fields failed for an unknown reason.', () => void runExtraction(attId, reportId, tpl));
         return;
       }
       const refreshed = await getReport(reportId);
@@ -274,14 +274,14 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
   async function runClassification(attId: string, reportId: string) {
     setUnitChosen(false);
     dispatchPhase({ type: 'working', label: 'Reading the instrument and visit type…' });
-    await attempt('Classification failed unexpectedly.', () => void runClassification(attId, reportId), async () => {
+    await attempt('Checking the report type failed unexpectedly.', () => void runClassification(attId, reportId), async () => {
       // §3/§9: submit returns a pending job immediately; app/worker.py picks
       // it up in the background and this polls until it's done.
       const submitted = await submitOrResume(`classify:${attId}`, () => classifyAttachment(attId));
       const job = await pollJob(submitted.id);
       if (job.status === 'failed') {
         failPhase(
-          job.error_message || 'Classification failed for an unknown reason.',
+          job.error_message || 'Checking the report type failed for an unknown reason.',
           () => void runClassification(attId, reportId)
         );
         return;
@@ -412,7 +412,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       if (!pickInstrumentId && report?.instrument_id) setPickInstrumentId(report.instrument_id);
       if (template?.report_type) setPickReportType(template.report_type);
       dispatchPhase({ type: 'show', name: 'confirm-classification' });
-    }, 'Going back to Classify and reading the document again replaces edits that are not saved.');
+    }, 'Going back to the report type and reading the document again replaces edits that are not saved.');
   }
 
   async function handleSaveFields(finalize: boolean): Promise<boolean> {

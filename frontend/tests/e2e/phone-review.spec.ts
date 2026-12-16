@@ -18,7 +18,7 @@ async function reachReview(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"], [data-testid="intake-error"]', { timeout: TIMEOUT.flow });
   await expect(page.locator('#placeholder-notice')).toBeVisible();
 }
@@ -41,8 +41,9 @@ async function seedFinalized(request: APIRequestContext, marker: string): Promis
 test.describe('on a phone', { tag: '@phone' }, () => {
 
   test('a long notice shows two lines and a More button that opens it', async ({ page }) => {
-    // A narrow phone, so the notice is more than two lines whatever the fonts of the machine are.
-    await page.setViewportSize({ width: 360, height: 800 });
+    // The narrowest phone in use (320 px), so the notice is more than two lines whatever the fonts of the
+    // machine are; at 360 px the shorter demo note (SL-205) fits in exactly two.
+    await page.setViewportSize({ width: 320, height: 800 });
     await reachReview(page);
     const text = page.locator('#placeholder-notice .notice-text');
     const more = page.locator('#placeholder-notice .notice-more');
@@ -89,7 +90,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.detail-nav-row button:has-text("View instrument")')).toHaveCount(0);
     await expect(page.locator('.report-heading-meta .link-button')).toBeVisible();
     await expect(page.locator('.report-heading')).toContainText(instrumentName);
-    await expect(page.locator('.report-heading-meta')).toContainText('2026-09-08 · Finalized');
+    await expect(page.locator('.report-heading-meta')).toContainText('Sep 8, 2026 · Finalized');
   });
 });
 

@@ -26,7 +26,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 async function readSampleWorkOrder(page: Page) {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf')));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   await confirmClassification(page);
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
@@ -164,7 +164,7 @@ test('Edit on a finalized report asks to reopen it; Cancel and Escape leave it l
   await page.click('.review-actions button:has-text("Edit")');
   const confirm = page.locator('#edit-confirm');
   await expect(confirm).toContainText(
-    'Reopen this report? It goes back to in review and leaves the finalized counts until you finalize it again.'
+    'Reopen this report? It goes back to In review and leaves the finalized counts until you finalize it again.'
   );
   await expect(confirm.getByRole('button', { name: 'Reopen' })).toBeFocused();
   await expect(firstText).toBeDisabled();
@@ -238,7 +238,7 @@ test('the banner lines up with the fields instead of being inset twice', async (
   await page.setViewportSize({ width: 800, height: 900 });
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: TIMEOUT.flow });
   const banner = page.locator('#placeholder-notice');
   await expect(banner).toBeVisible();
@@ -323,7 +323,7 @@ const CONFIDENT_SCAN = path.join(__dirname, 'fixtures', 'synthetic-confident-sca
 async function openIntakeReview(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
 }
 

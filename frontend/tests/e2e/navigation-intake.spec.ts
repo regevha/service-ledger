@@ -19,7 +19,7 @@ async function finalizeOne(page: import('@playwright/test').Page): Promise<strin
   await page.goto('/#/new');
   const made = nextReportId(page);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   const reportId = await made;
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
   await finalizeFromReview(page);
@@ -99,7 +99,7 @@ test.describe('intake flow', () => {
     // Cancel cannot stop the upload already on its way: it carries on in the background. Waiting for
     // its answer (and for the network to go quiet after it) is how the test knows the abandoned run is over.
     const abandonedUpload = page.waitForResponse((r) => r.request().method() === 'POST' && /\/reports\/[^/]+\/attachments$/.test(r.url()));
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
 
     const panel = page.getByTestId('intake-working');
     await expect(panel).toBeVisible();
@@ -124,7 +124,7 @@ test.describe('intake flow', () => {
     });
     await page.goto('/#/new');
     await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
     await finalizeFromReview(page);
     // The form is still there; the buttons say what is happening and cannot be pressed twice.
@@ -141,7 +141,7 @@ test.describe('intake flow', () => {
     const panel = page.getByTestId('intake-success');
     await expect(panel.locator('code')).toHaveCount(0);
     await expect(panel).not.toContainText(/[0-9a-f]{8}\b.*finalized/);
-    await expect(panel).toContainText(/Saved on \d{4}-\d{2}-\d{2}/);
+    await expect(panel).toContainText(/Saved on [A-Z][a-z]{2} \d{1,2}, \d{4}\./);
     await expect(page.locator('.steps .step.done')).toHaveCount(3);
     await expect(page.locator('.steps .step.active')).toHaveCount(0);
 
@@ -162,7 +162,7 @@ test.describe('intake flow', () => {
     // The sample work order's name is one of the stub's "needs confirming" markers (see manual-confirm.spec.ts).
     await page.goto('/#/new');
     await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf')));
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     const hint = page.locator('.section:has(.section-title:has-text("Detected from the document")) .hint-text');
     await expect(hint).toBeVisible({ timeout: TIMEOUT.flow });
     // The sample's report type is unclear, so the line names it instead of the general request.

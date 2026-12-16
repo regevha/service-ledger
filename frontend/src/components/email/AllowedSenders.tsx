@@ -1,3 +1,4 @@
+import { formatDate } from '../../dates';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { ApiError } from '../../api/http';
@@ -64,7 +65,7 @@ export function AllowedSenders() {
             </span>
             {row.receipts_opted_out && <span className="ei-sub">Sender unsubscribed</span>}
           </td>
-          <td data-label="Added"><time dateTime={row.created_at}>{new Date(row.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</time></td>
+          <td data-label="Added"><time dateTime={row.created_at}>{formatDate(row.created_at)}</time></td>
           <td data-label="Actions"><div className="ei-actions"><button className="btn small" disabled={busy} aria-label={`Edit ${row.value}`} onClick={(event) => { formTrigger.current = event.currentTarget; setRemoving(null); setForm(row); }}>Edit</button><button className="btn small danger" disabled={busy} aria-label={`Remove ${row.value}`} onClick={() => { setForm(null); setRemoving(row); }}>Remove</button></div></td>
         </tr>)}</tbody></table></div>}
   </>;

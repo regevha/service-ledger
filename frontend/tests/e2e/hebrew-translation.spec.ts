@@ -16,7 +16,7 @@ async function upload(page: import('@playwright/test').Page, name: string) {
     mimeType: 'application/pdf',
     buffer: uniquePdf('%PDF-1.4 fake scan'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 }
 
 test('a Hebrew document waits for review; QC pages are listed and can be included', async ({ page }) => {

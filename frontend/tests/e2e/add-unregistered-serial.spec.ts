@@ -43,7 +43,7 @@ test('a serial that is not registered offers the add-instrument panel, pre-fille
   ]);
   await page.goto('/#/new');
   await page.getByTestId('intake-file-input').setInputFiles({ name: `report-${stamp}.pdf`, mimeType: 'application/pdf', buffer: pdf });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   const panel = page.locator('#add-instrument-panel');
   await expect(panel).toBeVisible({ timeout: TIMEOUT.flow });
@@ -83,7 +83,7 @@ test('the add-instrument panel takes an institute and a room, creating a new ins
   ]);
   await page.goto('/#/new');
   await page.getByTestId('intake-file-input').setInputFiles({ name: `report-${stamp}.pdf`, mimeType: 'application/pdf', buffer: pdf });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   const panel = page.locator('#add-instrument-panel');
   await expect(panel).toBeVisible({ timeout: TIMEOUT.flow });
@@ -97,12 +97,12 @@ test('the add-instrument panel takes an institute and a room, creating a new ins
 
   // A room alone is refused here, as on the Instruments tab.
   await panel.locator('input[aria-label="Instrument room name"]').fill('Lab 3');
-  await expect(hint).toContainText('A room needs an institute');
+  await expect(hint).toContainText('A room needs an institution');
   await expect(add).toBeDisabled();
 
   // A new institute is said to be new, and the room in it too.
-  await panel.locator('input[aria-label="Instrument institute"]').fill(`  ${institute} `);
-  await expect(hint).toContainText('New institute · it will be added to Places');
+  await panel.locator('input[aria-label="Instrument institution"]').fill(`  ${institute} `);
+  await expect(hint).toContainText('New institution · it will be added to Places');
   await expect(hint).toContainText('New room · it will be added to Places');
   await expect(add).toBeEnabled();
   await add.click();

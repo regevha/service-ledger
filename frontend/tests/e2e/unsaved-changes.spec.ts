@@ -20,7 +20,7 @@ async function openIntakeReview(page: Page, startAt = '/') {
   await page.goto(startAt);
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
 }
 
@@ -136,7 +136,7 @@ test('nothing unsaved: tabs and Back to Classify just go, with no question', asy
 
   // Saved edits are no longer unsaved edits.
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
   await firstText(page).fill('Typed and saved');
   await page.click('button:has-text("Save corrections")');

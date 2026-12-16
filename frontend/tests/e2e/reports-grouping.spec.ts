@@ -129,8 +129,10 @@ for (const grouping of ['model', 'instrument'] as const) {
     expect(made.ok()).toBeTruthy();
     const unit = await made.json();
     const templates = await (await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model } })).json();
-    const dates = ['2026-02-03', '2026-03-04', '2026-01-02'];
-    for (const reportDate of dates) {
+    const isoDates = ['2026-02-03', '2026-03-04', '2026-01-02'];
+    // How the list shows each of those dates (one date format everywhere, SL-205).
+    const dates = ['Feb 3, 2026', 'Mar 4, 2026', 'Jan 2, 2026'];
+    for (const reportDate of isoDates) {
       await seedReport(request, { instrumentId: unit.id, templateId: templates[0].id, model, reportType: 'repair', reportDate, finalize: true });
     }
 
