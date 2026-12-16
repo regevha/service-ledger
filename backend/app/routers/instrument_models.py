@@ -8,12 +8,14 @@ merged unless a person asks for it here.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app import schemas
 from app.db import get_db
+from app.services import fault_patterns
 from app.services import model_records as svc
 
 router = APIRouter(tags=["instrument-models"])
@@ -36,6 +38,14 @@ def get_instrument_model_reliability(model_id: uuid.UUID, db: Session = Depends(
     """Days between repairs, common fault categories, parts and labor hours for
     a model's instruments (services/model_reliability.py)."""
     return svc.model_reliability(db, model_id)
+
+
+@router.get("/instrument-models/{model_id}/fault-patterns", response_model=schemas.ModelFaultPatternsOut)
+def get_instrument_model_fault_patterns(model_id: uuid.UUID, db: Session = Depends(get_db)):
+    """The model's active fault patterns: the same fault category or part on 2 or more of its units within
+    90 days, worked out now from finalized repair reports, with the repairs left out by reason
+    (services/fault_patterns.py). Nothing is stored."""
+    return fault_patterns.model_fault_patterns(db, model_id, date.today())
 
 
 @router.post("/instrument-models", response_model=schemas.InstrumentModelOut, status_code=201)
