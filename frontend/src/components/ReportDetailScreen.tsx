@@ -51,6 +51,7 @@ export function ReportDetailScreen({
   item,
   instruments,
   onBack,
+  backLabel = 'Back to reports',
   onDeleted,
   onOpenReport,
   onViewInstrument,
@@ -61,6 +62,8 @@ export function ReportDetailScreen({
   item: ReportListItem;
   instruments: Instrument[];
   onBack: () => void;
+  /** Where Back goes, in words: the Reports list, the instrument page, Home or Instruments. */
+  backLabel?: string;
   /** Called after the report has been deleted, instead of onBack, so the caller can refresh its list. */
   onDeleted: () => void;
   /** Open another report (the duplicate banner's "Open" button). */
@@ -220,7 +223,7 @@ export function ReportDetailScreen({
       <div className="detail-nav-row">
         <div className="detail-nav-links">
           <button className="btn small back-link" onClick={() => confirmLeave(onBack)}>
-            ← Back to reports
+            ← {backLabel}
           </button>
           {instrument && !phone && (
             <button className="btn small" onClick={() => confirmLeave(() => onViewInstrument(instrument.id))}>
