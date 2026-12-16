@@ -246,7 +246,7 @@ export function HomeScreen({
             {emailDrafts.count} email {emailDrafts.count === 1 ? 'draft needs' : 'drafts need'} action
           </a>}
         </div>
-        <div className={`stat-tile home-tile${overdue > 0 ? ' attention' : ''}`} data-testid="home-tile-overdue">
+        <div className={`stat-tile home-tile${!instrumentsFailed && overdue > 0 ? ' attention' : ''}`} data-testid="home-tile-overdue">
           <span className="stat-value">{instrumentsLoading || instrumentsFailed ? '–' : overdue}</span>
           <span className="stat-label">Instruments overdue for maintenance</span>
           <span className="home-tile-note">
