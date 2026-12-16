@@ -1,0 +1,38 @@
+id: SL-202
+title: Back goes where you came from (UX review should-fix 7)
+owner: frontend-dev
+branch: SL-202-back-where-you-came-from
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/App.tsx
+- frontend/src/components/ReportsListScreen.tsx
+- frontend/src/components/InstrumentDetailScreen.tsx
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/FieldAliasManager.tsx
+- frontend/src/components/AdminScreen.tsx
+- frontend/src/components/BackWhereYouCameFrom.test.tsx
+- frontend/tests/e2e/back-where-you-came-from.spec.ts
+- frontend/tests/e2e/instrument-detail.spec.ts
+- docs/tasks/SL-202.yml
+read_first:
+- frontend/src/components/ReportsListScreen.tsx (the screen stack and the path effect)
+- frontend/src/App.tsx (navigate, the Home and Instruments openers)
+mode: direct
+ui: true
+acceptance: []
+# Issue #558, item 1. Owner decided 2026-12-15: fix it (Back should go where the person came from).
+# Lead decisions 2026-12-16, logged in #558:
+# - A report or instrument page opened from Home or the Instruments tab: Back returns there and says so
+#   ("Back to Home", "Back to Instruments"). Choosing a tab forgets where the page was opened from.
+# - A report opened from the instrument page's timeline returns to that instrument page, as one opened from
+#   its list already did. Back on a report says where it goes ("Back to the instrument" or "Back to reports").
+# - Field aliases inside Admin has no Back link (Admin has no page to go back to); inside Templates it keeps
+#   "Back to templates".
+# - Putting the Instruments tab's sections and the model page in the address (so the browser's Back returns to
+#   them too) is a separate, later task. Until then a report or unit opened from the model page goes back to the
+#   Reports list: returning to the Instruments tab would not reopen the model page, so it would not be where the
+#   person came from either (decided after review, 2026-12-16).
+# - The remembered origin is set or cleared only when a move happens: "Stay" on the leave question keeps Back as it was.
+# - A page opened from New report or Batch keeps today's Back.
