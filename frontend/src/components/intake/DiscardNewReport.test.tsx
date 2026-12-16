@@ -38,7 +38,7 @@ describe('DiscardNewReport', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard this report' }));
     fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Discard this report' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard this report' })).toBe(document.activeElement);
     expect(deleteReport).not.toHaveBeenCalled();
     expect(onDiscarded).not.toHaveBeenCalled();
   });
@@ -54,5 +54,20 @@ describe('DiscardNewReport', () => {
     expect(onDiscarded).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Discard report' }));
     await waitFor(() => expect(onDiscarded).toHaveBeenCalledTimes(1));
+  });
+
+  it('a report already deleted elsewhere counts as discarded', async () => {
+    deleteReport.mockRejectedValueOnce(new ApiError(404, 'Report not found.'));
+    const onDiscarded = vi.fn();
+    render(<DiscardNewReport reportId="r-1" onDiscarded={onDiscarded} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Discard this report' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard report' }));
+    await waitFor(() => expect(onDiscarded).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('cannot be used while the report is being saved', () => {
+    render(<DiscardNewReport reportId="r-1" onDiscarded={vi.fn()} disabled />);
+    expect((screen.getByRole('button', { name: 'Discard this report' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

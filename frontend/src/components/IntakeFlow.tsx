@@ -435,7 +435,7 @@ export function IntakeFlow({
 
       {/* A new upload can be given up on Classify and Review (issue #558). A report opened from the list has its own Delete. */}
       {(phase.name === 'confirm-classification' || phase.name === 'review') && report && !resumeReportId && (
-        <DiscardNewReport key={report.id} reportId={report.id} onDiscarded={resetToIntake} />
+        <DiscardNewReport key={report.id} reportId={report.id} onDiscarded={resetToIntake} disabled={!!saving} />
       )}
 
       {phase.name === 'already-on-file' && (
