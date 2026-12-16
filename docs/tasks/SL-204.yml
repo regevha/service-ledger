@@ -1,0 +1,49 @@
+id: SL-204
+title: Slow readings say still reading, with a clear reason when reading fails (UX review should-fix 5)
+owner: frontend-dev
+branch: SL-204-slow-readings
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/api/attachments.ts
+- frontend/src/components/IntakeFlow.tsx
+- frontend/src/components/IntakeSlowReading.test.tsx
+- frontend/src/components/intake/StepBar.tsx
+- frontend/src/components/intake/WorkingPanel.tsx
+- frontend/src/components/intake/phases.ts
+- frontend/src/components/intake/useIntakeJobs.ts
+- frontend/src/components/intake/useIntakeSteps.ts
+- docs/tasks/SL-204.yml
+read_first:
+- Issue #555 item 1
+- frontend/src/api/attachments.ts (pollExtractionJob)
+- frontend/src/components/intake/useIntakeJobs.ts
+- frontend/src/components/intake/WorkingPanel.tsx
+mode: direct
+ui: true
+acceptance: []
+# Issue #555 item 1 (slow readings shown as failures). Owner decided 2026-12-15: fix it.
+# On New report a reading that passed 90 seconds showed the red "Reading the document failed" card while the
+# panel still said it was reading; a missing template got the same red card; a job no reader picked up was
+# never mentioned. Frontend only: no backend, contract or generated-schema change.
+# Lead decisions 2026-12-16:
+# - New report (and continuing a report) waits for a job with no time limit: the screen has Cancel, leaving the
+#   tab keeps the reading going, and the server already fails a job whose run died (stale heartbeat), so the
+#   wait ends with a reason rather than hanging. The poll looks every 0.4 s for the first 90 s, then every 2 s.
+# - "Still reading" shows once a job has been waited on for 90 seconds (the usual reading takes 10 to 60 s):
+#   "Still reading. This one is taking longer than usual. The screen moves on by itself when it is done."
+# - Reader not running: the signal is the job's own status. A job still pending (queued, not picked up) after
+#   30 seconds shows "The reader has not started on this report yet. It may be busy with other reports, or it
+#   may not be running. If nothing changes in a few minutes, ask whoever looks after ServiceLedger." The notice
+#   goes away by itself once the job starts. GET /admin/worker-status is not used: it is an Admin-screen
+#   endpoint and in on-demand mode it says nothing about whether a run is live; the job status covers both modes.
+# - A failed job keeps showing the server's reason (through plainMessage) under "Reading the document failed".
+# - No template: the card is blue (info) with its own title "No template for this report yet", the existing
+#   message and the Create template action; the step bar does not mark the step as failed.
+# - Continuing a report: the 5-minute limit now counts only time with no job to wait for (between two jobs of
+#   the mailbox chain), not a job that is still reading.
+# - Several-files screen (batchRun.ts) is unchanged: it keeps its own limits and shows a per-file message there,
+#   not the intake's red card.
+# - No e2e spec: showing "still reading" needs a job held past 90 seconds of real time, which is not reliable in
+#   Playwright; the four cases are covered by IntakeSlowReading.test.tsx with fake timers.
