@@ -101,3 +101,44 @@ class HomeFaultPatternsOut(BaseModel):
     total: int
     more: int
     items: list[HomeFaultPatternItemOut]
+
+
+class FaultPatternSummaryPartOut(BaseModel):
+    """One parts row of a listed report, as stored; the name scrubbed again."""
+
+    part_name: str | None
+    part_number: str | None
+    qty: int | float | None
+
+
+class FaultPatternSummaryRowOut(BaseModel):
+    """One listed repair: never a report id, instrument name, person or link (AC-18)."""
+
+    serial_number: str
+    report_date: date
+    fault_categories: list[str]
+    parts: list[FaultPatternSummaryPartOut]
+    fault_description: str | None
+    root_cause: str | None
+
+
+class FaultPatternSummaryOut(BaseModel):
+    """GET /instrument-models/{model_id}/fault-patterns/summary: the vendor summary of one pattern for one
+    institute, exactly what the PDF and CSV hold (AC-16 to AC-20, AC-23). `institution` null is "No
+    institute recorded"; units at other institutes are only counted (`units_elsewhere`)."""
+
+    title: str
+    model_name: str
+    manufacturer: str | None
+    pattern_kind: FaultPatternKind
+    pattern_label: str
+    rule: str
+    institution: str | None
+    first_date: date
+    newest_date: date
+    units_listed: int
+    repairs_listed: int
+    units_elsewhere: int
+    made_on: date
+    rows: list[FaultPatternSummaryRowOut]
+    left_out_note: str
