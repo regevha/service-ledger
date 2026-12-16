@@ -342,6 +342,39 @@ def test_people_contacts_contracts_ids_and_links_never_go_in(client, db_session)
             assert absent not in text, absent
 
 
+def test_the_listed_reports_own_people_are_removed_from_free_text_without_a_role_label(client, db_session):
+    a = _unit(client, "TST-4101", institution=UNI, lab_manager="Brisa Nonreal")
+    b = _unit(client, "TST-4102", institution=UNI)
+    t = _template(client)
+    _report(
+        db_session, a, t, 30,
+        {"fault_category": ["Laser"], "fault_description": "Talvo Imagin swapped the board, Brisa Nonreal agreed"},
+        technician_name="Talvo Imagin",
+    )
+    second = _report(
+        db_session, b, t, 12,
+        {"fault_category": ["Laser"], "fault_description": "Reported by the Madeupco inbox; nonreal fault seen"},
+    )
+    db_session.add(
+        models.ReportSource(
+            report_id=second,
+            channel=models.ReportSourceChannel.email,
+            sender_address="desk@madeupco.example",
+            sender_label="Madeupco",
+            received_at=datetime.now(timezone.utc),
+            original_filename="scan-invented-78.pdf",
+        )
+    )
+    db_session.commit()
+
+    preview, pdf, csv_text = _all_three(client, _model_id(client), pattern="category:Laser")
+    descriptions = [r["fault_description"] for r in preview["rows"]]
+    assert descriptions == ["swapped the board, agreed", "Reported by the inbox; fault seen"]
+    for text in (json.dumps(preview), pdf, csv_text):
+        for absent in ("Talvo", "Imagin", "Brisa", "Nonreal", "nonreal", "Madeupco", "madeupco"):
+            assert absent not in text, absent
+
+
 def test_csv_cells_are_guarded_against_formulas(client, db_session):
     a, b = _unit(client, "TST-5001", institution=UNI), _unit(client, "TST-5002", institution=UNI)
     t = _template(client)

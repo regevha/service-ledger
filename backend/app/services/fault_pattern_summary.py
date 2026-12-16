@@ -36,6 +36,7 @@ from reportlab.platypus import (  # type: ignore[import-untyped]  # no stubs; as
     Table,
     TableStyle,
 )
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -89,11 +90,28 @@ def _tidy(text: str) -> str:
 
 class _Cleaner:
     """Scrubs free text again and removes the given words (other institutes' serial numbers and names),
-    whole value, case ignored. A value that ends up empty is None."""
+    whole value, case ignored, and the listed reports' own people as whole words: the technician's and lab
+    manager's names whole and each part of 3 or more letters, an email sender's label and address whole.
+    A value that ends up empty is None."""
 
-    def __init__(self, hidden: set[str]):
+    def __init__(self, hidden: set[str], people: set[str] | None = None, phrases: set[str] | None = None):
         words = sorted({w.strip() for w in hidden if w and w.strip()}, key=len, reverse=True)
         self._pattern = re.compile("|".join(re.escape(w) for w in words), re.IGNORECASE) if words else None
+        # A person's name goes whole and part by part; a phrase (an email sender's label or address) only whole,
+        # so a label like "Service desk" does not take the plain words out of every row.
+        names = {p.strip() for p in phrases or set() if p and p.strip()}
+        for person in people or set():
+            person = person.strip()
+            if not person:
+                continue
+            names.add(person)
+            names |= {part for part in re.split(r"[\s,.;]+", person) if len(part) >= 3}
+        ordered = sorted(names, key=len, reverse=True)
+        self._people = (
+            re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in ordered) + r")(?!\w)", re.IGNORECASE)
+            if ordered
+            else None
+        )
 
     def __call__(self, value: object) -> str | None:
         if isinstance(value, bool) or value is None:
@@ -103,6 +121,8 @@ class _Cleaner:
         out = scrub_text(str(value))
         if self._pattern is not None:
             out = _tidy(self._pattern.sub("", out))
+        if self._people is not None:
+            out = _tidy(self._people.sub("", out))
         return out.strip() or None
 
 
@@ -195,7 +215,21 @@ def build_summary(
     elsewhere = {r.report.instrument_id for r in pattern.repairs} - {r.report.instrument_id for r in listed}
     hidden = {name for gid, name in groups.items() if gid != chosen and name}
     hidden |= {r.report.instrument.serial_number for r in pattern.repairs if r.report.instrument_id in elsewhere and r.report.instrument}
-    clean = _Cleaner(hidden)
+    # The listed reports' own people (AC-18): written without a role label they slip past scrub_text.
+    people: set[str] = set()
+    senders: set[str] = set()
+    listed_ids = [r.report.id for r in listed]
+    for repair in listed:
+        manager = repair.report.instrument.lab_manager if repair.report.instrument else None
+        people |= {v for v in (repair.report.technician_name, manager) if v}
+    if listed_ids:
+        for label, address in db.execute(
+            select(models.ReportSource.sender_label, models.ReportSource.sender_address).where(
+                models.ReportSource.report_id.in_(listed_ids)
+            )
+        ):
+            senders |= {v for v in (label, address) if v}
+    clean = _Cleaner(hidden, people, senders)
 
     rows = []
     for repair in listed:
