@@ -2,7 +2,8 @@ import { stepOf, type Phase } from './phases';
 
 export function StepBar({ phase }: { phase: Phase }) {
   const stepIndex = stepOf(phase);
-  const failed = phase.name === 'error' ? phase.step : -1;
+  // A card with its own title (no template yet) is not a failure, so the step is not marked failed.
+  const failed = phase.name === 'error' && !phase.title ? phase.step : -1;
   const steps = ['Upload', 'Classify', 'Review & finalize'];
   return (
     <div className="steps" data-testid="intake-steps">

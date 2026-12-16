@@ -104,6 +104,7 @@ export function IntakeFlow({
     discardDraft,
     submitOrResume,
     pollJob,
+    jobWait,
   } = useIntakeJobs(resumeReportId);
   const [resumeWaiting, setResumeWaiting] = useState(false);
   const activeRef = useRef(active);
@@ -187,13 +188,17 @@ export function IntakeFlow({
         if (!alive()) return;
         setReport(current);
         // The mailbox worker owns its chaining: observe it rather than enqueue another chain.
-        const deadline = Date.now() + 300_000;
+        // The limit is on time with no job to wait for (between two jobs of the chain); a job itself is
+        // waited for as long as it reads, as on a new upload.
+        let deadline = Date.now() + 300_000;
         while (state.source?.read_state === 'queued' && intakeResumeStep(state) !== 'already-read') {
           if (!alive()) return;
           const job = Object.values(state.latest_jobs).find((value) => value && !['succeeded', 'failed'].includes(value.status));
           dispatchPhase({ type: 'working', label: job?.kind === 'translate' ? 'Translating the report…' : job?.kind === 'extract' ? 'Reading the fields from the document…' : 'Reading the instrument and visit type…' });
-          if (job) await pollJob(job.id, { timeoutMs: 300_000 });
-          else await new Promise((resolve) => setTimeout(resolve, 500));
+          if (job) {
+            await pollJob(job.id);
+            deadline = Date.now() + 300_000;
+          } else await new Promise((resolve) => setTimeout(resolve, 500));
           if (!alive()) return;
           state = await getIntakeState(resumeReportId!);
           if (Date.now() > deadline) throw new Error('The report is still being read. Check again in a moment.');
@@ -352,6 +357,7 @@ export function IntakeFlow({
           label={phase.label}
           fileName={file?.name}
           slow={liveClaude}
+          wait={jobWait}
           onCancel={() => void handleCancel()}
         />
       )}
@@ -471,10 +477,11 @@ export function IntakeFlow({
 
       {phase.name === 'error' && (
         <div className="section">
-          <div className="state-card state-crit" role="alert" data-testid="intake-error">
-            <span className="state-icon" aria-hidden="true">!</span>
+          {/* A step that needs something first (a template) is not a failure: blue, under its own title. */}
+          <div className={phase.title ? 'state-card state-info' : 'state-card state-crit'} role={phase.title ? 'status' : 'alert'} data-testid="intake-error">
+            <span className="state-icon" aria-hidden="true">{phase.title ? 'i' : '!'}</span>
             <div>
-              <div className="state-title">{STEP_FAILED[phase.step] ?? 'Something went wrong'}{file ? ` (${file.name})` : ''}.</div>
+              <div className="state-title">{phase.title ?? STEP_FAILED[phase.step] ?? 'Something went wrong'}{file ? ` (${file.name})` : ''}.</div>
               {phase.message}
             </div>
           </div>
