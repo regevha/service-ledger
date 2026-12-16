@@ -134,6 +134,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instrument-models/{model_id}/fault-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instrument Model Fault Patterns
+         * @description The model's active fault patterns: the same fault category or part on 2 or more of its units within
+         *     90 days, worked out now from finalized repair reports, with the repairs left out by reason
+         *     (services/fault_patterns.py). Nothing is stored.
+         */
+        get: operations["get_instrument_model_fault_patterns_instrument_models__model_id__fault_patterns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instrument-models/{model_id}/merge": {
         parameters: {
             query?: never;
@@ -1690,6 +1712,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home/fault-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home Fault Patterns
+         * @description The Home card: active fault patterns of every model, newest repair first, the first 5 and how many
+         *     more (services/fault_patterns.py).
+         */
+        get: operations["get_home_fault_patterns_home_fault_patterns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/read-accuracy": {
         parameters: {
             query?: never;
@@ -2135,6 +2178,110 @@ export interface components {
          */
         ExtractionJobStatus: "pending" | "classifying" | "extracting" | "translating" | "awaiting_approval" | "succeeded" | "failed";
         /**
+         * FaultPatternInstitutionOut
+         * @description Affected units per institution; `institution_id` null is the group "no institution recorded".
+         */
+        FaultPatternInstitutionOut: {
+            /** Institution Id */
+            institution_id: string | null;
+            /** Name */
+            name: string | null;
+            /** Unit Count */
+            unit_count: number;
+        };
+        /**
+         * FaultPatternLeftOutOut
+         * @description Finalized repairs of the model left out of the patterns, by reason.
+         */
+        FaultPatternLeftOutOut: {
+            /** Without Date */
+            without_date: number;
+            /** After Today */
+            after_today: number;
+            /** Without Fault Category */
+            without_fault_category: number;
+            /** Without Parts Table */
+            without_parts_table: number;
+        };
+        /**
+         * FaultPatternOut
+         * @description One active pattern of a model. `key` names it for the summary endpoints.
+         */
+        FaultPatternOut: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fault_category" | "part";
+            /** Fault Category */
+            fault_category: string | null;
+            /** Part Name */
+            part_name: string | null;
+            /** Part Number */
+            part_number: string | null;
+            /** Label */
+            label: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Repair Count */
+            repair_count: number;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** New */
+            new: boolean;
+            /** Units */
+            units: components["schemas"]["FaultPatternUnitOut"][];
+            /** Institutions */
+            institutions: components["schemas"]["FaultPatternInstitutionOut"][];
+        };
+        /**
+         * FaultPatternRepairOut
+         * @description One repair report in a pattern; the screen links it to its report page.
+         */
+        FaultPatternRepairOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+        };
+        /**
+         * FaultPatternUnitOut
+         * @description An affected instrument and its repairs in the pattern, oldest first.
+         */
+        FaultPatternUnitOut: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /** Name */
+            name: string;
+            /** Serial Number */
+            serial_number: string;
+            /** Institution Id */
+            institution_id: string | null;
+            /** Institution */
+            institution: string | null;
+            /** Repairs */
+            repairs: components["schemas"]["FaultPatternRepairOut"][];
+        };
+        /**
          * FieldAliasGroupIn
          * @description A set of at least two field names that mean the same thing. Names are
          *     trimmed; two names that match once case, spaces, underscores and hyphens are
@@ -2337,6 +2484,57 @@ export interface components {
             count: number;
             /** Items */
             items?: components["schemas"]["HomeEmailDraftOut"][];
+        };
+        /**
+         * HomeFaultPatternItemOut
+         * @description One row of the Home card; it opens the model's page at its Fault patterns part.
+         */
+        HomeFaultPatternItemOut: {
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fault_category" | "part";
+            /** Label */
+            label: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Repair Count */
+            repair_count: number;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** New */
+            new: boolean;
+        };
+        /**
+         * HomeFaultPatternsOut
+         * @description GET /home/fault-patterns: the first `HOME_LIMIT` active patterns of every model.
+         */
+        HomeFaultPatternsOut: {
+            /** Min Units */
+            min_units: number;
+            /** Window Days */
+            window_days: number;
+            /** New Days */
+            new_days: number;
+            /** Total */
+            total: number;
+            /** More */
+            more: number;
+            /** Items */
+            items: components["schemas"]["HomeFaultPatternItemOut"][];
         };
         /**
          * HomeFinalizedOut
@@ -2925,6 +3123,33 @@ export interface components {
             instrument_count: number;
             /** Repeat */
             repeat: boolean;
+        };
+        /**
+         * ModelFaultPatternsOut
+         * @description GET /instrument-models/{model_id}/fault-patterns.
+         */
+        ModelFaultPatternsOut: {
+            /** Min Units */
+            min_units: number;
+            /** Window Days */
+            window_days: number;
+            /** New Days */
+            new_days: number;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Lookback From
+             * Format: date
+             */
+            lookback_from: string;
+            /** Repairs Considered */
+            repairs_considered: number;
+            left_out: components["schemas"]["FaultPatternLeftOutOut"];
+            /** Patterns */
+            patterns: components["schemas"]["FaultPatternOut"][];
         };
         /**
          * ModelReliabilityOut
@@ -4606,6 +4831,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelReliabilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instrument_model_fault_patterns_instrument_models__model_id__fault_patterns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelFaultPatternsOut"];
                 };
             };
             /** @description Validation Error */
@@ -7498,6 +7754,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeSummaryOut"];
+                };
+            };
+        };
+    };
+    get_home_fault_patterns_home_fault_patterns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFaultPatternsOut"];
                 };
             };
         };
