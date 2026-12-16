@@ -14,6 +14,8 @@ files_touched:
 - frontend/src/components/intake/phases.ts
 - frontend/src/components/intake/useIntakeJobs.ts
 - frontend/src/components/intake/useIntakeSteps.ts
+- frontend/tests/e2e/concurrency.spec.ts
+- frontend/tests/e2e/intake-resume.spec.ts
 - docs/tasks/SL-204.yml
 read_first:
 - Issue #555 item 1
@@ -45,5 +47,14 @@ acceptance: []
 #   the mailbox chain), not a job that is still reading.
 # - Several-files screen (batchRun.ts) is unchanged: it keeps its own limits and shows a per-file message there,
 #   not the intake's red card.
-# - No e2e spec: showing "still reading" needs a job held past 90 seconds of real time, which is not reliable in
-#   Playwright; the four cases are covered by IntakeSlowReading.test.tsx with fake timers.
+# - E2e: no new spec for "still reading" (a job held past 90 seconds of real time is not reliable in Playwright);
+#   the cases are covered by IntakeSlowReading.test.tsx with fake timers. Two specs relied on the 90 s give-up
+#   that this task removed and are rewritten: concurrency.spec.ts now expects the not-started notice past 30 s
+#   (no error card, Cancel kept) and the flow moving on by itself once the job is released; intake-resume.spec.ts
+#   reaches Try again through one job look answered with a 500 and still checks that it resumes the same job.
+# Lead decisions 2026-12-16 (fix round after review):
+# - A reading still running after 5 minutes of waiting (a run that died with no reader left stays "extracting",
+#   since the server recovers such jobs only from inside a running reader) drops "moves on by itself" and says
+#   "Still reading. This one is taking much longer than usual. If nothing changes in a few minutes, ask whoever
+#   looks after ServiceLedger." Cancel stays.
+# - The blue no-template card is role="status", not role="alert": it is not a failure.

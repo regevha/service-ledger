@@ -472,7 +472,7 @@ export function IntakeFlow({
       {phase.name === 'error' && (
         <div className="section">
           {/* A step that needs something first (a template) is not a failure: blue, under its own title. */}
-          <div className={phase.title ? 'state-card state-info' : 'state-card state-crit'} role="alert" data-testid="intake-error">
+          <div className={phase.title ? 'state-card state-info' : 'state-card state-crit'} role={phase.title ? 'status' : 'alert'} data-testid="intake-error">
             <span className="state-icon" aria-hidden="true">{phase.title ? 'i' : '!'}</span>
             <div>
               <div className="state-title">{phase.title ?? STEP_FAILED[phase.step] ?? 'Something went wrong'}{file ? ` (${file.name})` : ''}.</div>

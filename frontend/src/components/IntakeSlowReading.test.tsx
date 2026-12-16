@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Issue #555 item 1 (SL-204): a slow reading says it is still reading and moves on by itself; a failed reading
-// gives its reason; a missing template has its own message; a reading no reader has picked up says so.
+// gives its reason; a missing template has its own message; a reading no reader has picked up says so; a reading
+// that runs on for five minutes stops promising to move on by itself and says whom to ask.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { IntakeFlow } from './IntakeFlow';
@@ -162,6 +163,27 @@ describe('a slow reading on New report', () => {
   });
 });
 
+describe('a reading that never ends', () => {
+  it('stops saying it moves on by itself after five minutes and says whom to ask, keeping Cancel', async () => {
+    // A run that died with no reader left: the job stays "extracting" on the server.
+    scripts.extract = (s) => ({ status: s < 1 ? 'pending' : 'extracting' });
+    await startUpload();
+    await wait(100);
+    expect(screen.getByTestId('intake-still-reading').textContent).toMatch(/moves on by itself/);
+    expect(screen.queryByTestId('intake-reading-long')).toBeNull();
+
+    await wait(210);
+    const notice = screen.getByTestId('intake-reading-long');
+    expect(notice.textContent).toMatch(/Still reading/);
+    expect(notice.textContent).not.toMatch(/moves on by itself/);
+    expect(notice.textContent).toMatch(/If nothing changes in a few minutes, ask whoever looks after ServiceLedger\./);
+    expect(screen.queryByTestId('intake-still-reading')).toBeNull();
+    expect(screen.queryByTestId('intake-error')).toBeNull();
+    expect(screen.getByTestId('intake-working')).toBeTruthy();
+    expect(screen.getByTestId('intake-cancel')).toBeTruthy();
+  });
+});
+
 describe('a reading that failed', () => {
   it('shows the reason the server gave', async () => {
     scripts.extract = (s) => ({
@@ -189,13 +211,14 @@ describe('no template for the report', () => {
     expect(card.textContent).toMatch(/There is no Preventive maintenance template for Analyser \/ Model X yet/);
     expect(card.textContent).not.toMatch(/Reading the document failed/);
     expect(card.className).toMatch(/state-info/);
+    expect(card.getAttribute('role')).toBe('status');
     expect(document.querySelector('.steps .step.failed')).toBeNull();
   });
 });
 
 describe('a reading no reader has picked up', () => {
   it('says the reader has not started and may not be running, then goes on once it starts', async () => {
-    scripts.classify = (s) => ({ status: s < 50 ? 'pending' : s < 52 ? 'classifying' : 'succeeded' });
+    scripts.classify = (s) => ({ status: s < 50 ? 'pending' : s < 80 ? 'classifying' : 'succeeded' });
     await startUpload();
     await wait(10);
     expect(screen.queryByTestId('intake-reader-not-started')).toBeNull();
@@ -208,8 +231,14 @@ describe('a reading no reader has picked up', () => {
     expect(notice.textContent).not.toMatch(/job|worker/i);
     expect(screen.queryByTestId('intake-error')).toBeNull();
 
+    // The reader has started but not finished: the notice is gone while the working screen is still up.
     await wait(20);
     expect(screen.queryByTestId('intake-reader-not-started')).toBeNull();
+    expect(screen.getByTestId('intake-working')).toBeTruthy();
+    expect(screen.queryByTestId('intake-error')).toBeNull();
+
+    await wait(40);
+    expect(screen.queryByTestId('intake-working')).toBeNull();
     expect(screen.queryByTestId('intake-error')).toBeNull();
     expect(document.querySelector('.steps .step.active')?.textContent).toMatch(/Review & finalize/);
   });

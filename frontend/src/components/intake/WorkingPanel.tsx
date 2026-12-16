@@ -36,6 +36,11 @@ export function WorkingPanel({
             The reader has not started on this report yet. It may be busy with other reports, or it may not be running. If
             nothing changes in a few minutes, ask whoever looks after ServiceLedger.
           </div>
+        ) : wait === 'long' ? (
+          <div className="working-detail" role="status" data-testid="intake-reading-long">
+            Still reading. This one is taking much longer than usual. If nothing changes in a few minutes, ask whoever looks
+            after ServiceLedger.
+          </div>
         ) : wait === 'slow' ? (
           <div className="working-detail" role="status" data-testid="intake-still-reading">
             Still reading. This one is taking longer than usual. The screen moves on by itself when it is done.

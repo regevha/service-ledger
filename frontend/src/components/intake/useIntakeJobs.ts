@@ -5,13 +5,18 @@ import { ApiError, PollAborted, cancelExtractionJob, deleteReport, pollExtractio
 export const NOT_STARTED_AFTER_MS = 30_000;
 /** How long a reading may run before the screen says it is still reading (the usual reading takes 10 to 60 seconds). */
 export const SLOW_AFTER_MS = 90_000;
+/**
+ * How long a reading may run before the screen stops promising to move on by itself: a run that died with no
+ * reader left to notice stays "reading" on the server, so past this the screen says whom to ask.
+ */
+export const LONG_AFTER_MS = 300_000;
 
 /**
  * What the working screen says about the job it waits on: null while all is as usual, 'slow' once a
- * reading has run past SLOW_AFTER_MS, 'not-started' while no reader has picked the job up after
- * NOT_STARTED_AFTER_MS (the job is still queued).
+ * reading has run past SLOW_AFTER_MS, 'long' once it has run past LONG_AFTER_MS, 'not-started' while no
+ * reader has picked the job up after NOT_STARTED_AFTER_MS (the job is still queued).
  */
-export type JobWait = 'slow' | 'not-started' | null;
+export type JobWait = 'slow' | 'long' | 'not-started' | null;
 
 /**
  * The job and draft bookkeeping behind the intake wizard's cancel button: which job and draft the
@@ -79,7 +84,8 @@ export function useIntakeJobs(preserveReportId?: string) {
   // Wait for a job, remembering which one so Cancel can stop it. Returns only if the screen was
   // not cancelled meanwhile; otherwise it throws and the step ends quietly (see attempt).
   // There is no time limit: a slow reading is waited for (the screen says it is still reading and moves
-  // on by itself), Cancel stops the wait, and a reading whose run died is failed by the server.
+  // on by itself), Cancel stops the wait, and a reading whose run died is failed by the server. A run that
+  // died with no reader left stays "reading", so after LONG_AFTER_MS the screen says whom to ask instead.
   async function pollJob(jobId: string) {
     if (cancelledRef.current) {
       // Cancel was pressed while this job was being submitted, before it could be stopped by id.
@@ -98,12 +104,15 @@ export function useIntakeJobs(preserveReportId?: string) {
           // The person reading a prompt before it is sent (debug) is not the reader being slow.
           if (current.status === 'awaiting_approval') waitStart.at = Date.now();
           const waited = Date.now() - waitStart.at;
+          const running = current.status !== 'pending' && current.status !== 'awaiting_approval';
           setJobWait(
             current.status === 'pending' && waited >= NOT_STARTED_AFTER_MS
               ? 'not-started'
-              : current.status !== 'pending' && current.status !== 'awaiting_approval' && waited >= SLOW_AFTER_MS
-                ? 'slow'
-                : null
+              : running && waited >= LONG_AFTER_MS
+                ? 'long'
+                : running && waited >= SLOW_AFTER_MS
+                  ? 'slow'
+                  : null
           );
         },
       });
