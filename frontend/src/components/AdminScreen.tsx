@@ -66,7 +66,7 @@ export function AdminScreen({ section, onSection, instruments }: { section: stri
         {current === 'email' ? (
           <EmailIntakeScreen section={section} onHeldCount={setHeldCount} />
         ) : current === 'aliases' ? (
-          <FieldAliasManagerScreen onBack={() => onSection('export')} />
+          <FieldAliasManagerScreen />
         ) : current === 'appearance' ? (
           <Appearance />
         ) : current === 'translation-review' ? (

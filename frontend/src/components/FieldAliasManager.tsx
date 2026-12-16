@@ -128,7 +128,8 @@ function GroupForm({
   );
 }
 
-export function FieldAliasManagerScreen({ onBack }: { onBack: () => void }) {
+/** `onBack` is left out where the screen is a section of its own (Admin), which has no page to go back to. */
+export function FieldAliasManagerScreen({ onBack }: { onBack?: () => void }) {
   // The list is kept with the version it answers, so reloading is a version bump
   // and "loading" is simply "the latest version has not answered yet".
   const [version, setVersion] = useState(0);
@@ -184,9 +185,11 @@ export function FieldAliasManagerScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onBack}>
-        ← Back to templates
-      </button>
+      {onBack && (
+        <button type="button" className="btn small back-link" onClick={onBack}>
+          ← Back to templates
+        </button>
+      )}
       <div className="section-title-row">
         <div className="section-title">Field aliases</div>
         <button type="button" className="btn small primary" id="new-alias-group" onClick={() => setEditing('new')}>
