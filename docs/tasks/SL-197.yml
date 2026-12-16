@@ -9,6 +9,7 @@ files_touched:
 - frontend/src/components/template/FieldSchemaEditor.tsx
 - frontend/src/components/template/ItemSchemaEditor.tsx
 - frontend/src/components/template/FieldSchemaEditor.test.tsx
+- frontend/src/styles/03-analytics-tables.css
 - docs/tasks/SL-197.yml
 read_first:
 - UX review finding D14
@@ -20,4 +21,7 @@ acceptance: []
 # Issue #558, part 3 (edits thrown away). Owner, 2026-12-15: "There should be undo."
 # After Remove, the editor shows "Field removed. Undo" in place of the field; Undo puts the field back where it was,
 # with its options or table columns. The notice goes when another field is removed or the template is saved.
-# The translation check undo (finding B8) follows once the must-fix PRs are merged, since it touches IntakeFlow.
+# The translation check undo (finding B8) is SL-198.
+# Lead decision 2026-12-15: the "Field removed" and "Column removed" notices get their own class
+# (schema-removed-notice) instead of the row classes, so code and tests that count field or column rows are not
+# thrown off (seen in template-manager-improvements.spec on #565).

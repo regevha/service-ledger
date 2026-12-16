@@ -1,0 +1,21 @@
+id: SL-200
+title: The Reports list status cell wraps its pills, so the photo count is not cut off (UX review should-fix 1)
+owner: frontend-dev
+branch: SL-200-status-pills-wrap
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/styles/02-banners-fields-reports.css
+- frontend/src/styles/07-report-page-and-phone.css
+- frontend/tests/e2e/reports-status-wrap.spec.ts
+- docs/tasks/SL-200.yml
+read_first:
+- frontend/src/components/reports/ReportRow.tsx (the Status cell)
+- frontend/src/styles/04-instrument-detail.css (the same fix on the instrument page, issue #535)
+mode: direct
+ui: true
+acceptance: []
+# Owner, 2026-12-15, "Yes" to the UX review's top 4 (the three must-fix and should-fix 1): on narrow screens the
+# Reports list status column cuts off the photo count pill. The cell wraps its pills onto a second line, as the
+# instrument page does (#535).

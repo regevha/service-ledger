@@ -8,6 +8,7 @@ import {
   type Manufacturer,
 } from '../api';
 import { showToast } from '../toast';
+import { useFormLeaveGuard } from '../navigationGuard';
 
 /**
  * The Makers list under the Instruments tab. A maker is a record of its own: "BD" and
@@ -31,12 +32,14 @@ function MakerForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(existing?.name ?? '');
-  const [aliases, setAliases] = useState((existing?.aliases ?? []).join('; '));
+  // What the form opened with: it has unsaved edits while it differs from this.
+  const [opened] = useState(() => ({ name: existing?.name ?? '', aliases: (existing?.aliases ?? []).join('; ') }));
+  const [name, setName] = useState(opened.name);
+  const [aliases, setAliases] = useState(opened.aliases);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setSaving(true);
     setError(null);
     const payload = { name: name.trim(), aliases: parseAliases(aliases) };
@@ -45,16 +48,27 @@ function MakerForm({
       else await createManufacturer(payload);
       showToast(existing ? 'Maker saved' : 'Maker added');
       onSaved();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save this maker.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  const leave = useFormLeaveGuard(name !== opened.name || aliases !== opened.aliases, async () => {
+    if (saving) return false;
+    if (name.trim() === '') {
+      setError('Not saved: the maker needs a name.');
+      return false;
+    }
+    return save();
+  });
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
         ← Back to makers
       </button>
       <div className="section-title">{existing ? `Edit ${existing.name}` : 'New maker'}</div>
@@ -87,7 +101,7 @@ function MakerForm({
         Case, spaces and punctuation are ignored. A name or other name can belong to only one maker.
       </div>
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={() => void save()} disabled={saving || name.trim() === ''}>
