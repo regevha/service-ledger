@@ -51,7 +51,7 @@ done
 
 if poller_exists; then
   echo "== Holding the email poller"
-  hold_poller
+  hold_poller || { FAILED=1; echo "   Run this again to hold the poller." >&2; }
 fi
 
 if [[ "$WITH_DB" == "1" ]]; then

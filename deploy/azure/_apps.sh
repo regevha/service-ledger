@@ -41,23 +41,32 @@ poller_held_cron() {  # prints the schedule kept by hold_poller, nothing if the 
     --query "properties.template.containers[0].env[?name=='PAUSED_CRON'].value | [0]" 2>/dev/null || true
 }
 
-hold_poller() {  # holds the schedule and stops runs in progress
-  local job="job-email-$NAME" cron
-  if [[ -n "$(poller_held_cron)" ]]; then
-    echo "   $job: schedule already held"
+hold_poller() {  # holds the schedule and stops runs in progress; returns 1 if it could not
+  local job="job-email-$NAME" held cron
+  held="$(poller_held_cron)"
+  cron="$(az containerapp job show -g "$RG" -n "$job" --query properties.configuration.scheduleTriggerConfig.cronExpression -o tsv)" || return 1
+  if [[ -n "$held" ]]; then
+    # Already held. setup-email-intake.sh apply may have set a schedule since, so make sure it is the yearly one.
+    if [[ "$cron" != "$POLLER_HOLD_CRON" ]]; then
+      az containerapp job update -g "$RG" -n "$job" --cron-expression "$POLLER_HOLD_CRON" -o none || return 1
+    fi
+    echo "   $job: schedule already held ('$held' kept)"
   else
-    cron="$(az containerapp job show -g "$RG" -n "$job" --query properties.configuration.scheduleTriggerConfig.cronExpression -o tsv)"
-    az containerapp job update -g "$RG" -n "$job" --set-env-vars "PAUSED_CRON=$cron" --cron-expression "$POLLER_HOLD_CRON" -o none
+    # An empty or yearly schedule here means it could not be read or is held already: never keep that as the real one.
+    if [[ -z "$cron" || "$cron" == "$POLLER_HOLD_CRON" ]]; then
+      echo "   $job: could not read its real schedule (got '$cron'); not holding it" >&2; return 1
+    fi
+    az containerapp job update -g "$RG" -n "$job" --set-env-vars "PAUSED_CRON=$cron" --cron-expression "$POLLER_HOLD_CRON" -o none || return 1
     echo "   $job: schedule '$cron' held (it now runs once a year)"
   fi
   az containerapp job stop -g "$RG" -n "$job" -o none 2>/dev/null || true
 }
 
-release_poller() {  # puts the kept schedule back; the setting goes only after the schedule is back
+release_poller() {  # puts the kept schedule back; the setting goes only after the schedule is back; returns 1 if it could not
   local job="job-email-$NAME" cron
   cron="$(poller_held_cron)"
   if [[ -z "$cron" ]]; then echo "   $job: schedule not held, left as it is"; return 0; fi
-  az containerapp job update -g "$RG" -n "$job" --cron-expression "$cron" -o none
-  az containerapp job update -g "$RG" -n "$job" --remove-env-vars PAUSED_CRON -o none
+  az containerapp job update -g "$RG" -n "$job" --cron-expression "$cron" -o none || return 1
+  az containerapp job update -g "$RG" -n "$job" --remove-env-vars PAUSED_CRON -o none || return 1
   echo "   $job: schedule '$cron' back"
 }

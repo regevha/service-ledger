@@ -52,7 +52,7 @@ done
 
 if poller_exists; then
   echo "== Email poller"
-  if [[ "$FAILED" == "0" ]]; then release_poller
+  if [[ "$FAILED" == "0" ]]; then release_poller || { FAILED=1; echo "   Run this again to put the poller's schedule back." >&2; }
   else echo "   schedule still held, because an app did not start; run this again" >&2; fi
 fi
 

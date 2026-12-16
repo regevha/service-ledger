@@ -76,9 +76,15 @@ done
 
 if poller_exists; then
   # A poller run would read new mail into the database that is about to be replaced.
+  # If pause.sh held it already, it stays held after the restore (the apps are started either way).
   echo "== Holding the email poller"
-  POLLER_HELD=1
-  hold_poller
+  if [[ -n "$(poller_held_cron)" ]]; then
+    echo "   held already by pause.sh; it stays held (run ./deploy/azure/resume.sh $NAME to release it)"
+    az containerapp job stop -g "$RG" -n "job-email-$NAME" -o none 2>/dev/null || true
+  else
+    hold_poller || { echo "Not restoring while the poller may still run." >&2; exit 1; }
+    POLLER_HELD=1
+  fi
 fi
 
 if az containerapp job show -g "$RG" -n "job-worker-$NAME" -o none 2>/dev/null; then

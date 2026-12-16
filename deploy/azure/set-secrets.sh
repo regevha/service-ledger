@@ -79,10 +79,13 @@ case "$ACTION" in
     [[ ${#SHARED_PASSWORD} -ge 12 ]] || { echo "the password must be at least 12 characters" >&2; exit 1; }
     az containerapp secret set -g "$RG" -n "$API" --secrets "shared-password=$SHARED_PASSWORD" -o none
     az containerapp update -g "$RG" -n "$API" --set-env-vars SECRETS_CHANGED_AT="$STAMP" -o none
-    # Each poller run starts a new container, which reads the new value.
-    if [[ "$HAS_POLLER" == "1" ]]; then az containerapp job secret set -g "$RG" -n "$POLLER" --secrets "shared-password=$SHARED_PASSWORD" -o none; fi
     echo "The shared password was changed. Everyone signed in must use the new one."
     if [[ "$GENERATED" == "1" ]]; then echo "New shared password (shown once): $SHARED_PASSWORD"; fi
+    # Each poller run starts a new container, which reads the new value.
+    if [[ "$HAS_POLLER" == "1" ]]; then
+      az containerapp job secret set -g "$RG" -n "$POLLER" --secrets "shared-password=$SHARED_PASSWORD" -o none \
+        || echo "Could not copy the password to $POLLER; run ./deploy/azure/setup-email-intake.sh $NAME apply" >&2
+    fi
     unset SHARED_PASSWORD
     ;;
 esac
