@@ -10,6 +10,7 @@ CLAUDE.md
 docs/team/lead.md
 docs/team/lessons.md
 .claude/agents/
+.claude/skills/wave-agent-report/
 .github/ISSUE_TEMPLATE/
 .github/pull_request_template.md
 docs/tasks/README.md
