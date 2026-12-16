@@ -1,0 +1,42 @@
+id: SL-206
+title: Pattern engine, model and Home pattern endpoints, generated API types, tests
+owner: backend-dev
+branch: SL-206-fault-pattern-engine
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- backend/app/services/fault_patterns.py
+- backend/app/services/model_reliability.py
+- backend/app/schemas/fault_patterns.py
+- backend/app/schemas/__init__.py
+- backend/app/routers/instrument_models.py
+- backend/app/routers/home.py
+- frontend/src/generated/api-schema.ts
+- backend/tests/test_fault_patterns.py
+- backend/tests/test_fault_patterns_api.py
+- docs/tasks/SL-206.yml
+- docs/tasks/SL-206.md
+read_first:
+- docs/features/fleet-fault-patterns/API.md (Rules the engine follows; GET .../fault-patterns; GET /home/fault-patterns)
+- docs/PLAN.md#fleet-fault-patterns (Decisions D-3, D-5 to D-9)
+- backend/app/services/model_reliability.py
+- backend/app/services/analytics/fleet.py (the components_replaced loop, about lines 45-70)
+- backend/app/services/places.py (text_of)
+- backend/app/routers/instrument_models.py
+- backend/app/routers/home.py
+- backend/tests/test_model_reliability.py (how repairs are seeded)
+mode: team
+ui: false
+acceptance: [AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-21, AC-22]
+# Backend only (D-1): AC-09, AC-10, AC-12 to AC-14 are met when the API returns what those screens show.
+# Move the reliability repairs query into a shared helper in model_reliability.py and use it here; do not edit
+# test_model_reliability.py: it must pass unchanged, and the hand-off records the /reliability JSON of each demo
+# model before and after the change (a throwaway database) as the AC-11 evidence.
+# Tests (with a fixed `today`): 2 units 40 days apart make a pattern, 120 days apart do not (AC-01); part by number,
+# by name ignoring case and spacing, and a numberless row with two candidate numbers (AC-02, D-7); a maintenance
+# report replacing the same part on 3 units and drafts or reports in review make no pattern (AC-03); two repairs on
+# one unit are one unit and two repairs (AC-04); a further repair grows the one pattern (AC-05); left-out counts
+# (AC-06, D-8); units at two invented institutions both count (AC-07); un-finalizing a report or moving an instrument
+# to another model changes the result on the next call (AC-08); Home order, top 5, more, new at 14 and 15 days, and
+# the empty case (AC-12 to AC-14); 404 for an unknown model. Run the CI codegen step to refresh api-schema.ts.
