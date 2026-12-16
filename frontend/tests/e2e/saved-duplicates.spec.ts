@@ -69,7 +69,7 @@ test('a saved report with the same work order on the same instrument shows a dup
 
   const banner = page.locator('#saved-duplicate-notice');
   await expect(banner).toContainText('Possible duplicate');
-  await expect(banner).toContainText(`by ${marker}`);
+  await expect(banner).toContainText(`lab manager ${marker}`);
   await expect(banner).toContainText(`same work order (${wo}) on this instrument`);
 
   // The button opens the other report, which flags this one in turn.
