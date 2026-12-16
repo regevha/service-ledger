@@ -1,0 +1,188 @@
+id: SL-205
+title: One name per thing, plain words and one date format (UX review should-fix 18)
+owner: frontend-dev
+branch: SL-205-one-name-one-date
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/api/attachments.ts
+- frontend/src/batchState.ts
+- frontend/src/components/AccuracyScreen.tsx
+- frontend/src/components/AddInstrumentPanel.tsx
+- frontend/src/components/AnalyticsScreen.tsx
+- frontend/src/components/AskReportsBox.tsx
+- frontend/src/components/AskSheet.tsx
+- frontend/src/components/BatchIntake.tsx
+- frontend/src/components/ConfidenceBadge.tsx
+- frontend/src/components/FieldAliasManager.tsx
+- frontend/src/components/FleetList.tsx
+- frontend/src/components/HomeScreen.tsx
+- frontend/src/components/InstrumentDetailScreen.tsx
+- frontend/src/components/InstrumentForm.tsx
+- frontend/src/components/InstrumentManager.tsx
+- frontend/src/components/InstrumentTrendChart.tsx
+- frontend/src/components/LaborHoursChart.tsx
+- frontend/src/components/MaintenanceBadge.tsx
+- frontend/src/components/MakersManager.tsx
+- frontend/src/components/ModelComparison.tsx
+- frontend/src/components/ModelPage.tsx
+- frontend/src/components/PlaceCharts.tsx
+- frontend/src/components/PlacesManager.tsx
+- frontend/src/components/ReportDetailScreen.test.tsx
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/ReviewScreen.tsx
+- frontend/src/components/TemplateManager.tsx
+- frontend/src/components/TemplatePdfPicker.tsx
+- frontend/src/components/TemplateTransfer.tsx
+- frontend/src/components/TranslationReview.tsx
+- frontend/src/components/WorkTimeline.tsx
+- frontend/src/components/email/AllowedSenders.tsx
+- frontend/src/components/email/EmailIntakeScreen.tsx
+- frontend/src/components/email/SourceLine.tsx
+- frontend/src/components/intake/ConfirmClassificationScreen.tsx
+- frontend/src/components/intake/DoneScreen.tsx
+- frontend/src/components/intake/IntakeScreen.tsx
+- frontend/src/components/intake/StepBar.tsx
+- frontend/src/components/intake/serialNotices.ts
+- frontend/src/components/intake/useIntakeSteps.ts
+- frontend/src/components/reportFilters/filterSummary.ts
+- frontend/src/components/reports/ReportRow.tsx
+- frontend/src/components/review/ConfirmBanners.tsx
+- frontend/src/components/review/ReportDateField.tsx
+- frontend/src/components/review/ReviewField.tsx
+- frontend/src/components/review/ReviewHeader.tsx
+- frontend/src/dates.ts
+- frontend/src/keptSearch.ts
+- frontend/src/labels.ts
+- frontend/src/navigationGuard.test.ts
+- frontend/src/placeUtils.ts
+- frontend/tests/e2e-live/live-claude-smoke.spec.ts
+- frontend/tests/e2e/accessibility-dark.spec.ts
+- frontend/tests/e2e/accessibility.spec.ts
+- frontend/tests/e2e/add-unregistered-serial.spec.ts
+- frontend/tests/e2e/batch-upload.spec.ts
+- frontend/tests/e2e/classify-reason-and-instrument-line.spec.ts
+- frontend/tests/e2e/concurrency.spec.ts
+- frontend/tests/e2e/continue-unfinished.spec.ts
+- frontend/tests/e2e/drag-drop.spec.ts
+- frontend/tests/e2e/duplicate-detection.spec.ts
+- frontend/tests/e2e/error-states.spec.ts
+- frontend/tests/e2e/extraction-time.spec.ts
+- frontend/tests/e2e/flagged-field-aria.spec.ts
+- frontend/tests/e2e/happy-path.spec.ts
+- frontend/tests/e2e/hebrew-translation.spec.ts
+- frontend/tests/e2e/html-reports.spec.ts
+- frontend/tests/e2e/installation-upgrade.spec.ts
+- frontend/tests/e2e/instrument-institution.spec.ts
+- frontend/tests/e2e/instrument-management.spec.ts
+- frontend/tests/e2e/instrument-types.spec.ts
+- frontend/tests/e2e/intake-cancel.spec.ts
+- frontend/tests/e2e/intake-keyboard-steps.spec.ts
+- frontend/tests/e2e/intake-plain-wording.spec.ts
+- frontend/tests/e2e/intake-resume.spec.ts
+- frontend/tests/e2e/leave-without-saving.spec.ts
+- frontend/tests/e2e/lists-forms-ux.spec.ts
+- frontend/tests/e2e/makers-screen.spec.ts
+- frontend/tests/e2e/manual-confirm.spec.ts
+- frontend/tests/e2e/model-page.spec.ts
+- frontend/tests/e2e/navigation-intake.spec.ts
+- frontend/tests/e2e/new-report-multi-file.spec.ts
+- frontend/tests/e2e/not-a-service-report.spec.ts
+- frontend/tests/e2e/offline-wording.spec.ts
+- frontend/tests/e2e/optional-and-choice-fields.spec.ts
+- frontend/tests/e2e/phone-layout.spec.ts
+- frontend/tests/e2e/phone-nav-toast.spec.ts
+- frontend/tests/e2e/phone-polish.spec.ts
+- frontend/tests/e2e/phone-review-editing.spec.ts
+- frontend/tests/e2e/phone-review.spec.ts
+- frontend/tests/e2e/photo-upload.spec.ts
+- frontend/tests/e2e/place-filters.spec.ts
+- frontend/tests/e2e/place-hints.spec.ts
+- frontend/tests/e2e/places-screen.spec.ts
+- frontend/tests/e2e/prompt-review.spec.ts
+- frontend/tests/e2e/read-accuracy.spec.ts
+- frontend/tests/e2e/reports-search.spec.ts
+- frontend/tests/e2e/review-screen-ux.spec.ts
+- frontend/tests/e2e/screens.spec.ts
+- frontend/tests/e2e/serial-matching.spec.ts
+- frontend/tests/e2e/service-date.spec.ts
+- frontend/tests/e2e/template-suggestion.spec.ts
+- frontend/tests/e2e/template-transfer.spec.ts
+- frontend/tests/e2e/unsaved-changes.spec.ts
+- docs/tasks/SL-205.yml
+read_first:
+- UX review should-fix 18 (issue #557)
+- frontend/src/labels.ts
+- frontend/src/components/InstrumentTrendChart.tsx (the old formatDate)
+mode: direct
+ui: true
+acceptance: []
+# Issue #557 (UX review should-fix 18): one plain name per thing, one date format, no setup message in the demo.
+# Owner said fix it on 2026-12-15. Frontend only: API field names, status values, data-testid and id values are
+# unchanged; only the words on screen change. Dates in date inputs, CSV exports, file names and API calls stay ISO.
+#
+# Lead decisions 2026-12-16:
+# 1. Report status labels: draft "Draft", classified "Not read yet", extracted "Ready to check", in_review
+#    "In review" (this casing everywhere), finalized "Finalized". "Approved" is not used for a report.
+# 2. One name per thing: Manufacturer (not Maker; the Makers screen and menu are "Manufacturers"), Institution
+#    (not Institute), Labor hours (not Work hours), Lab manager (not Technician, where it means the instrument's
+#    lab manager). The search box on Home and Reports says "Search", not "Ask".
+# 3. New report steps in plain words: no classify, classification, extraction, extract, placeholder or demo value
+#    on screen. "report type" / "check the type" for classify, "reading" / "read" for extraction. The
+#    "Back to Classify" button is "Back to report type". Test ids unchanged.
+# 4. One date format on screen, "Nov 20, 2026", from one shared helper (frontend/src/dates.ts). Chart axis ticks
+#    may keep short forms.
+# 5. The review screen's stub-mode notice is a short neutral note with no setup words; its id stays
+#    placeholder-notice.
+#
+# Old -> new text on screen (for checking the e2e changes):
+# Statuses (labels.ts STATUS_LABEL): "Classified" -> "Not read yet"; "Extracted" -> "Ready to check".
+# Batch screen: state "Approved" -> "Finalized"; "N approved" -> "N finalized"; "You check and approve each one"
+#   -> "You check and finalize each one".
+# Reading accuracy: "was approved without a change to what was read" -> "was finalized without a change ...";
+#   "a check and an Approve" -> "a check and Finalize"; "Reports approved with no edit" -> "Reports finalized with
+#   no edit". (The "Approved" column of corrected values is about a field value, not a report, and is unchanged.)
+# Reopen confirm: "It goes back to in review" -> "It goes back to In review".
+# Duplicate notices (new report and saved report): "a finalized repair report by NAME from 2026-11-20" ->
+#   "a malfunction / repair report from Nov 20, 2026 (Finalized, lab manager NAME)" (status label, not raw value).
+# Manufacturers screen: "Makers" -> "Manufacturers" (heading and switcher tab); "+ New maker" -> "+ New
+#   manufacturer"; "New maker" -> "New manufacturer"; "Add maker" -> "Add manufacturer"; "← Back to makers" ->
+#   "← Back to manufacturers"; column and data-label "Maker" -> "Manufacturer"; "Maker saved/added/deleted" ->
+#   "Manufacturer saved/added/deleted"; "Loading makers…", "No makers yet.", "Confirm delete maker", "Delete the
+#   maker …", "Not saved: the maker needs a name.", "Could not save this maker.", "Could not load the makers.",
+#   "The maker of N instruments …", "only one maker", hint text: maker -> manufacturer throughout.
+#   Switcher aria-label "Instruments, models, makers or places" -> "Instruments, models, manufacturers or places".
+# Template transfer: kind "Maker" -> "Manufacturer"; "maker X" -> "manufacturer X"; "take the new maker" /
+#   "left with no maker" / "Another maker already answers" -> manufacturer; legend "Instrument types, makers and
+#   models" -> "Instrument types, manufacturers and models"; import note "1 maker" -> "1 manufacturer".
+# Institution: "Institute" -> "Institution" (instrument form label, add-instrument panel "Institution (optional)"
+#   and aria-label "Instrument institution", place kind, Places screen texts, Fleet list, Analytics "By place
+#   (institution, building, room)", place chart switch "Institutions"); "Existing institute · …" / "New institute ·
+#   it will be added to Places" / "A room needs an institute: fill in the institute too." / "Not saved: a room
+#   needs an institute." / "Renaming changes the institute of …" -> institution.
+# Labor hours: place chart tab "Work hours" -> "Labor hours"; aria "Work hours per instrument" -> "Labor hours
+#   per instrument".
+# Lab manager: model page column and data-label "Technician" -> "Lab manager".
+# Search box: label "Ask in plain words" -> "Search in plain words"; Home label "Ask about your reports" ->
+#   "Search your reports"; button "Show" / "Show reports" -> "Search"; phone sheet aria "Ask in plain words" ->
+#   "Search in plain words".
+# New report: step "Classify" -> "Report type"; button "Upload & classify" -> "Upload & read"; "Confirm & continue
+#   to extraction →" -> "Confirm & continue to reading →"; "← Back to Classify" -> "← Back to report type";
+#   "Extracted in X s" -> "Read in X s"; badge "demo value" -> "sample value"; badge "placeholder" -> "sample
+#   value"; "the document is classified again" -> "the document is read again"; errors "Extraction failed
+#   unexpectedly." / "Extraction failed for an unknown reason." -> "Reading the fields failed …"; "Classification
+#   failed unexpectedly." / "… for an unknown reason." -> "Checking the report type failed …"; "Going back to
+#   Classify and reading …" -> "Going back to the report type and reading …"; "Extraction job ID did not finish
+#   within Ns." -> "Reading the document did not finish within N s."; field aliases "the review screen and
+#   extraction do not use these" -> "the review screen and the reading do not use these"; translation "The
+#   extraction uses decimal hours." -> "The reading uses decimal hours.".
+# Review notice (id placeholder-notice): "No API key is set, so these values are placeholders, not read from the
+#   document. Check every field against the scan." -> "Sample values for the demo, not read from the document.
+#   Check each one against the scan."
+# Dates: raw YYYY-MM-DD and browser-locale dates on screen -> "Nov 20, 2026": report list date column and
+#   "uploaded/received" date, report page meta line ("2026-09-08 · Finalized" -> "Sep 8, 2026 · Finalized"),
+#   instrument page report history and "Most recent activity" tile, done screen "Saved on …" and summary, Home
+#   (heading "Wednesday, Dec 16, 2026", email drafts, unfinished uploads, due dates, waiting rows), maintenance
+#   badge, accuracy tables, allowed senders, template PDF picker, filter summary and fallback date chips.
+#   Times keep the same date format: "Nov 20, 2026, 2:05 PM" (received by email, mailbox checks).
