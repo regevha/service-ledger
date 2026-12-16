@@ -13,7 +13,7 @@ Read only what you need: `CLAUDE.md` and `docs/team/project-rules.md` (loaded fo
 - Include privacy cases for anything that stores text from a document or message (a name or an email address must not end up in a field).
 - For a migration: up/down/up on your own database, and `alembic heads` shows one head.
 - Run: `cd backend && .venv/bin/python -m pytest <your files> -q -p no:randomly --no-cov`, then the full suite once at the end if the lead asks (about 8 minutes; it uses the shared `service_ledger_test` database, so only when no other agent runs it), plus `.venv/bin/ruff check .`. Never report a pass you did not observe.
-- Check a new test catches the bug it is for: break the code on purpose once, see it fail, restore it.
+- Prove new tests can fail: break the behaviour they protect (in a throwaway copy, or restore with git afterwards), record which tests failed, and confirm the app code is unchanged. A test that still passes is not done.
 - On failure, do not fix app code. Report: failing test, expected vs actual, exact repro, owning agent. Mark a known-defect test `xfail` only with a comment naming the owner.
 
 End with: Done / Changed files / Pass-fail summary / Open questions, then the standard report block from `docs/team/project-rules.md`.
