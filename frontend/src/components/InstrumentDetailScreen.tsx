@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { listReports, useReportPhotosEnabled, type Instrument, type ReportListItem } from '../api';
 import { useAsyncEffect } from '../hooks/useAsyncEffect';
+import { LoadError } from './LoadError';
 import { MaintenanceBadge } from './MaintenanceBadge';
 import { INSTRUMENT_STATUS_LABEL, REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { InstrumentTrendSection } from './InstrumentTrendChart';
@@ -19,6 +20,7 @@ export function InstrumentDetailScreen({
   instruments,
   focusTrend = false,
   onBack,
+  backLabel = 'Back to reports',
   onOpenReport,
 }: {
   instrumentId: string;
@@ -26,6 +28,8 @@ export function InstrumentDetailScreen({
   /** Opened from a "Trend" link: the Trend section is open and scrolled into view. */
   focusTrend?: boolean;
   onBack: () => void;
+  /** Where Back goes, in words: the Reports list unless the page was opened from Home or Instruments. */
+  backLabel?: string;
   onOpenReport: (item: ReportListItem) => void;
 }) {
   // The fleet is small and already fully loaded by App's own useEffect
@@ -35,7 +39,7 @@ export function InstrumentDetailScreen({
   const photosEnabled = useReportPhotosEnabled() === true;
 
   const [items, setItems] = useState<ReportListItem[]>([]);
-  const { loading, error } = useAsyncEffect(
+  const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       const list = await listReports({ instrument_id: instrumentId });
       if (!isCancelled()) setItems(list);
@@ -62,13 +66,14 @@ export function InstrumentDetailScreen({
   return (
     <div className="section">
       <button className="btn small back-link" onClick={onBack}>
-        ← Back to reports
+        ← {backLabel}
       </button>
 
-      {error && <div className="banner banner-warn">{error}</div>}
+      {error && <LoadError message={error} onRetry={retry} />}
 
       {!instrument ? (
-        <div className="empty-hint">This instrument could not be found.</div>
+        // After a failed load the error above is the whole story; "could not be found" would be a guess.
+        !error && <div className="empty-hint">This instrument could not be found.</div>
       ) : (
         <>
           <div className="instrument-header">
@@ -92,6 +97,9 @@ export function InstrumentDetailScreen({
 
           <InstrumentTrendSection instrumentId={instrumentId} reports={items} focus={focusTrend} />
 
+          {/* While the reports failed to load, no counts or "No reports on file": the error above says what happened. */}
+          {!error && (
+          <>
           <div className="stat-row">
             <div className="stat-tile">
               <span className="stat-value">{items.length}</span>
@@ -142,6 +150,8 @@ export function InstrumentDetailScreen({
                 </button>
               ))}
             </div>
+          )}
+          </>
           )}
         </>
       )}

@@ -29,13 +29,23 @@ import { defaultOrder, sortReports, type SortState } from '../reportSort';
 // three screens sharing this one tab — a small nav stack (rather than three
 // independent booleans) so "back" from a report opened via the instrument
 // page returns to that instrument page, not all the way out to the list.
+// A screen opened from an address set outside this tab (Home, the Instruments tab) is marked `fromOutside`:
+// its Back goes where the person came from when the app says where that is (`outsideBack`), else to the list.
+type InstrumentScreen = {
+  kind: 'instrument';
+  instrumentId: string;
+  /** Opened from a "Trend" link: show the Trend section first. */
+  trend?: boolean;
+  fromOutside?: boolean;
+};
 type ReportsScreen =
   | { kind: 'list' }
-  | { kind: 'instrument'; instrumentId: string; /** Opened from a "Trend" link: show the Trend section first. */ trend?: boolean }
+  | InstrumentScreen
   | {
       kind: 'report';
       item: ReportListItem;
-      returnTo: { kind: 'list' } | { kind: 'instrument'; instrumentId: string };
+      returnTo: { kind: 'list' } | InstrumentScreen;
+      fromOutside?: boolean;
       /** The search text the report was opened from; its matches are highlighted on the report screen. */
       highlight?: string;
     };
@@ -58,6 +68,7 @@ export function ReportsListScreen({
   initialFilters,
   onInitialFiltersUsed,
   onContinue,
+  outsideBack,
 }: {
   instruments: Instrument[];
   fieldConfidenceThreshold: number;
@@ -69,6 +80,8 @@ export function ReportsListScreen({
   initialFilters?: ReportFilters;
   onInitialFiltersUsed?: () => void;
   onContinue?: (reportId: string) => void;
+  /** Set when the app opened this tab from Home or Instruments: Back on that page returns there. */
+  outsideBack?: { label: string; go: () => void };
 }) {
   // Starts from what was just asked on Home, else from the search kept since the last visit (see keptSearch.ts).
   const { kept } = useKeptSearch();
@@ -103,11 +116,17 @@ export function ReportsListScreen({
   // pre-save one. InstrumentDetailScreen needs nothing extra: it's unmounted
   // while a report is open and fetches fresh when it mounts again.
   const [refreshNonce, setRefreshNonce] = useState(0);
+  // A report link (the address bar) that could not be opened for a reason other than "not found": the list
+  // stays, with a notice and Try again. Bumping `openAttempt` asks for the report again.
+  const [openFailed, setOpenFailed] = useState(false);
+  const [openAttempt, setOpenAttempt] = useState(0);
 
   const { status: chosenStatus, ...withoutStatus } = filters;
   const withoutStatusKey = JSON.stringify(withoutStatus);
   const statusCounts = useStatusCounts(withoutStatusKey, refreshNonce);
 
+  // Bumped by the list's Try again: the saved filters above it load again too, so one button brings back both.
+  const [listRetries, setListRetries] = useState(0);
   const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       const page = await listReportsPage(filters, REPORTS_PAGE_SIZE, 0);
@@ -140,6 +159,7 @@ export function ReportsListScreen({
   const current = screenPath(screen);
   const lastCurrent = useRef(current);
   useEffect(() => {
+    setOpenFailed(false);
     if (path === current) return;
     if (path === '') {
       setScreen({ kind: 'list' });
@@ -148,26 +168,31 @@ export function ReportsListScreen({
     if (path.startsWith('instrument/')) {
       const rest = path.slice('instrument/'.length);
       const trend = rest.endsWith('/trend');
-      setScreen({ kind: 'instrument', instrumentId: trend ? rest.slice(0, -'/trend'.length) : rest, trend });
+      setScreen({ kind: 'instrument', instrumentId: trend ? rest.slice(0, -'/trend'.length) : rest, trend, fromOutside: true });
       return;
     }
+    // A report link on the instrument page (the work timeline) comes back to that page, as its list does.
+    const returnTo: { kind: 'list' } | InstrumentScreen = screen.kind === 'instrument' ? screen : { kind: 'list' };
     // The list endpoint gives the full list item the detail screen takes; unfiltered,
     // so the current filters can't hide it.
     let cancelled = false;
     getReportItem(path)
       .then((item) => {
-        if (!cancelled) setScreen({ kind: 'report', item, returnTo: { kind: 'list' } });
+        if (!cancelled) setScreen({ kind: 'report', item, returnTo, fromOutside: returnTo.kind === 'list' });
       })
       .catch((e: unknown) => {
-        // A report that no longer exists, or an address that is not a report: back to the list. Any other failure leaves the screen as it is.
-        if (!cancelled && e instanceof ApiError && (e.status === 404 || e.status === 422)) onPath?.('');
+        // A report that no longer exists, or an address that is not a report: back to the list. Any other
+        // failure (the server down, a timeout) leaves the screen as it is and says so, with Try again.
+        if (cancelled) return;
+        if (e instanceof ApiError && (e.status === 404 || e.status === 422)) onPath?.('');
+        else setOpenFailed(true);
       });
     return () => {
       cancelled = true;
     };
     // Only a new path from outside should open something; `current` changing is the other effect's business.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [path, openAttempt]);
   useEffect(() => {
     // Only a real change of screen counts: a screen opened from a link must not be reset to the
     // list while it is still loading (this effect also runs once on mount).
@@ -183,16 +208,26 @@ export function ReportsListScreen({
   }
 
   if (screen.kind === 'report') {
+    const outside = screen.fromOutside && screen.returnTo.kind === 'list' ? outsideBack : undefined;
+    const back = () => (outside ? outside.go() : leaveReport(screen.returnTo));
     return (
       <ReportDetailScreen
         key={screen.item.id}
         item={screen.item}
         onContinue={onContinue}
         instruments={instruments}
-        onBack={() => leaveReport(screen.returnTo)}
-        onDeleted={() => leaveReport(screen.returnTo)}
-        onOpenReport={(other) => setScreen({ kind: 'report', item: other, returnTo: screen.returnTo })}
-        onViewInstrument={(instrumentId) => leaveReport({ kind: 'instrument', instrumentId })}
+        onBack={back}
+        backLabel={outside ? outside.label : screen.returnTo.kind === 'instrument' ? 'Back to the instrument' : 'Back to reports'}
+        onDeleted={back}
+        onOpenReport={(other) => setScreen({ kind: 'report', item: other, returnTo: screen.returnTo, fromOutside: screen.fromOutside })}
+        onViewInstrument={(instrumentId) =>
+          leaveReport({
+            kind: 'instrument',
+            instrumentId,
+            // Still the page opened from Home or Instruments: keep its Back.
+            fromOutside: Boolean(outside) || (screen.returnTo.kind === 'instrument' && screen.returnTo.instrumentId === instrumentId && screen.returnTo.fromOutside),
+          })
+        }
         fieldConfidenceThreshold={fieldConfidenceThreshold}
         highlight={screen.highlight}
       />
@@ -200,14 +235,16 @@ export function ReportsListScreen({
   }
 
   if (screen.kind === 'instrument') {
-    const instrumentId = screen.instrumentId;
+    const instrumentScreen = screen;
+    const outside = screen.fromOutside ? outsideBack : undefined;
     return (
       <InstrumentDetailScreen
-        instrumentId={instrumentId}
+        instrumentId={screen.instrumentId}
         instruments={instruments}
         focusTrend={screen.trend}
-        onBack={() => setScreen({ kind: 'list' })}
-        onOpenReport={(item) => setScreen({ kind: 'report', item, returnTo: { kind: 'instrument', instrumentId } })}
+        onBack={() => (outside ? outside.go() : setScreen({ kind: 'list' }))}
+        backLabel={outside?.label}
+        onOpenReport={(item) => setScreen({ kind: 'report', item, returnTo: instrumentScreen })}
       />
     );
   }
@@ -247,6 +284,8 @@ export function ReportsListScreen({
         filters={filters}
         setFilters={setFilters}
         instruments={instruments}
+        savedFiltersRetryKey={listRetries}
+        pageFailed={!!error}
         extra={
           filters.instrument_id && (
             <button
@@ -263,9 +302,20 @@ export function ReportsListScreen({
       {statusCounts && (
         <StatusPills statusCounts={statusCounts} chosenStatus={chosenStatus} setFilters={setFilters} />
       )}
-      {error && <LoadError message={error} onRetry={retry} />}
+      {openFailed && (
+        <LoadError message="Could not open this report." onRetry={() => setOpenAttempt((n) => n + 1)} />
+      )}
 
-      {loading ? (
+      {/* A failed load shows only the error: no "No reports match" hint and no rows from an earlier load. */}
+      {error ? (
+        <LoadError
+          message={error}
+          onRetry={() => {
+            retry();
+            setListRetries((n) => n + 1);
+          }}
+        />
+      ) : loading ? (
         <div className="working-panel">
           <div className="spinner" />
           <div>Loading reports…</div>

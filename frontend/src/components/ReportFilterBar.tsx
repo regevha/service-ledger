@@ -40,6 +40,8 @@ export function ReportFilterBar<F extends BarFilters>({
   summaryExtra = [],
   testId,
   onClear,
+  savedFiltersRetryKey,
+  pageFailed,
 }: {
   filters: F;
   setFilters: Dispatch<SetStateAction<F>>;
@@ -55,6 +57,9 @@ export function ReportFilterBar<F extends BarFilters>({
   testId?: string;
   /** Extra clean-up when "Clear filters" is pressed (the bar already resets what it owns). */
   onClear?: () => void;
+  /** Passed on to the saved filters (see SavedFilters' retryKey and pageFailed). */
+  savedFiltersRetryKey?: number;
+  pageFailed?: boolean;
 }) {
   const [technicianInput, setTechnicianInput] = useState(filters.technician ?? '');
   const places = usePlaces();
@@ -139,6 +144,8 @@ export function ReportFilterBar<F extends BarFilters>({
       <div className="filters-summary">{toggle}</div>
       <SavedFilters
         filters={filters as ReportFilters}
+        retryKey={savedFiltersRetryKey}
+        pageFailed={pageFailed}
         onApply={(applied) => {
           setFilters(applied as unknown as F);
           setTechnicianInput(applied.technician ?? '');

@@ -134,6 +134,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instrument-models/{model_id}/fault-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instrument Model Fault Patterns
+         * @description The model's active fault patterns: the same fault category or part on 2 or more of its units within
+         *     90 days, worked out now from finalized repair reports, with the repairs left out by reason
+         *     (services/fault_patterns.py). Nothing is stored.
+         */
+        get: operations["get_instrument_model_fault_patterns_instrument_models__model_id__fault_patterns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary
+         * @description The vendor summary of one active pattern for one institute, exactly what the PDF and CSV hold
+         *     (services/fault_pattern_summary.py). Built now; nothing is stored.
+         */
+        get: operations["get_fault_pattern_summary_instrument_models__model_id__fault_patterns_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary Pdf
+         * @description The same summary as a PDF, one pattern per file.
+         */
+        get: operations["get_fault_pattern_summary_pdf_instrument_models__model_id__fault_patterns_summary_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/fault-patterns/summary.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fault Pattern Summary Csv
+         * @description The same summary's rows as a CSV; every cell through the reports export's formula guard.
+         */
+        get: operations["get_fault_pattern_summary_csv_instrument_models__model_id__fault_patterns_summary_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/instrument-models/{model_id}/merge": {
         parameters: {
             query?: never;
@@ -1690,6 +1773,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home/fault-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home Fault Patterns
+         * @description The Home card: active fault patterns of every model, newest repair first, the first 5 and how many
+         *     more (services/fault_patterns.py).
+         */
+        get: operations["get_home_fault_patterns_home_fault_patterns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/read-accuracy": {
         parameters: {
             query?: never;
@@ -2135,6 +2239,193 @@ export interface components {
          */
         ExtractionJobStatus: "pending" | "classifying" | "extracting" | "translating" | "awaiting_approval" | "succeeded" | "failed";
         /**
+         * FaultPatternInstitutionOut
+         * @description Affected units per institution; `institution_id` null is the group "no institution recorded".
+         */
+        FaultPatternInstitutionOut: {
+            /** Institution Id */
+            institution_id: string | null;
+            /** Name */
+            name: string | null;
+            /** Unit Count */
+            unit_count: number;
+        };
+        /**
+         * FaultPatternLeftOutOut
+         * @description Finalized repairs of the model left out of the patterns, by reason.
+         */
+        FaultPatternLeftOutOut: {
+            /** Without Date */
+            without_date: number;
+            /** After Today */
+            after_today: number;
+            /** Without Fault Category */
+            without_fault_category: number;
+            /** Without Parts Table */
+            without_parts_table: number;
+        };
+        /**
+         * FaultPatternOut
+         * @description One active pattern of a model. `key` names it for the summary endpoints.
+         */
+        FaultPatternOut: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fault_category" | "part";
+            /** Fault Category */
+            fault_category: string | null;
+            /** Part Name */
+            part_name: string | null;
+            /** Part Number */
+            part_number: string | null;
+            /** Label */
+            label: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Repair Count */
+            repair_count: number;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** New */
+            new: boolean;
+            /** Units */
+            units: components["schemas"]["FaultPatternUnitOut"][];
+            /** Institutions */
+            institutions: components["schemas"]["FaultPatternInstitutionOut"][];
+        };
+        /**
+         * FaultPatternRepairOut
+         * @description One repair report in a pattern; the screen links it to its report page.
+         */
+        FaultPatternRepairOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+        };
+        /**
+         * FaultPatternSummaryOut
+         * @description GET /instrument-models/{model_id}/fault-patterns/summary: the vendor summary of one pattern for one
+         *     institute, exactly what the PDF and CSV hold (AC-16 to AC-20, AC-23). `institution` null is "No
+         *     institute recorded"; units at other institutes are only counted (`units_elsewhere`).
+         */
+        FaultPatternSummaryOut: {
+            /** Title */
+            title: string;
+            /** Model Name */
+            model_name: string;
+            /** Manufacturer */
+            manufacturer: string | null;
+            /**
+             * Pattern Kind
+             * @enum {string}
+             */
+            pattern_kind: "fault_category" | "part";
+            /** Pattern Label */
+            pattern_label: string;
+            /** Rule */
+            rule: string;
+            /** Institution */
+            institution: string | null;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** Units Listed */
+            units_listed: number;
+            /** Repairs Listed */
+            repairs_listed: number;
+            /** Units Elsewhere */
+            units_elsewhere: number;
+            /**
+             * Made On
+             * Format: date
+             */
+            made_on: string;
+            /** Rows */
+            rows: components["schemas"]["FaultPatternSummaryRowOut"][];
+            /** Left Out Note */
+            left_out_note: string;
+        };
+        /**
+         * FaultPatternSummaryPartOut
+         * @description One parts row of a listed report, as stored; the name scrubbed again.
+         */
+        FaultPatternSummaryPartOut: {
+            /** Part Name */
+            part_name: string | null;
+            /** Part Number */
+            part_number: string | null;
+            /** Qty */
+            qty: number | null;
+        };
+        /**
+         * FaultPatternSummaryRowOut
+         * @description One listed repair: never a report id, instrument name, person or link (AC-18).
+         */
+        FaultPatternSummaryRowOut: {
+            /** Serial Number */
+            serial_number: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+            /** Fault Categories */
+            fault_categories: string[];
+            /** Parts */
+            parts: components["schemas"]["FaultPatternSummaryPartOut"][];
+            /** Fault Description */
+            fault_description: string | null;
+            /** Root Cause */
+            root_cause: string | null;
+        };
+        /**
+         * FaultPatternUnitOut
+         * @description An affected instrument and its repairs in the pattern, oldest first.
+         */
+        FaultPatternUnitOut: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /** Name */
+            name: string;
+            /** Serial Number */
+            serial_number: string;
+            /** Institution Id */
+            institution_id: string | null;
+            /** Institution */
+            institution: string | null;
+            /** Repairs */
+            repairs: components["schemas"]["FaultPatternRepairOut"][];
+        };
+        /**
          * FieldAliasGroupIn
          * @description A set of at least two field names that mean the same thing. Names are
          *     trimmed; two names that match once case, spaces, underscores and hyphens are
@@ -2337,6 +2628,57 @@ export interface components {
             count: number;
             /** Items */
             items?: components["schemas"]["HomeEmailDraftOut"][];
+        };
+        /**
+         * HomeFaultPatternItemOut
+         * @description One row of the Home card; it opens the model's page at its Fault patterns part.
+         */
+        HomeFaultPatternItemOut: {
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /** Model Name */
+            model_name: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fault_category" | "part";
+            /** Label */
+            label: string;
+            /** Unit Count */
+            unit_count: number;
+            /** Repair Count */
+            repair_count: number;
+            /**
+             * Newest Date
+             * Format: date
+             */
+            newest_date: string;
+            /** New */
+            new: boolean;
+        };
+        /**
+         * HomeFaultPatternsOut
+         * @description GET /home/fault-patterns: the first `HOME_LIMIT` active patterns of every model.
+         */
+        HomeFaultPatternsOut: {
+            /** Min Units */
+            min_units: number;
+            /** Window Days */
+            window_days: number;
+            /** New Days */
+            new_days: number;
+            /** Total */
+            total: number;
+            /** More */
+            more: number;
+            /** Items */
+            items: components["schemas"]["HomeFaultPatternItemOut"][];
         };
         /**
          * HomeFinalizedOut
@@ -2925,6 +3267,33 @@ export interface components {
             instrument_count: number;
             /** Repeat */
             repeat: boolean;
+        };
+        /**
+         * ModelFaultPatternsOut
+         * @description GET /instrument-models/{model_id}/fault-patterns.
+         */
+        ModelFaultPatternsOut: {
+            /** Min Units */
+            min_units: number;
+            /** Window Days */
+            window_days: number;
+            /** New Days */
+            new_days: number;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /**
+             * Lookback From
+             * Format: date
+             */
+            lookback_from: string;
+            /** Repairs Considered */
+            repairs_considered: number;
+            left_out: components["schemas"]["FaultPatternLeftOutOut"];
+            /** Patterns */
+            patterns: components["schemas"]["FaultPatternOut"][];
         };
         /**
          * ModelReliabilityOut
@@ -4606,6 +4975,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelReliabilityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instrument_model_fault_patterns_instrument_models__model_id__fault_patterns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelFaultPatternsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_instrument_models__model_id__fault_patterns_summary_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultPatternSummaryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_pdf_instrument_models__model_id__fault_patterns_summary_pdf_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary as a PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_fault_pattern_summary_csv_instrument_models__model_id__fault_patterns_summary_csv_get: {
+        parameters: {
+            query: {
+                /** @description The pattern's `key` from GET /instrument-models/{model_id}/fault-patterns. */
+                pattern: string;
+                /** @description An institute place id, or "none" for the units with no institute recorded. May be left out when every affected unit is in one group. */
+                institution?: string | null;
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary's rows as a CSV. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
                 };
             };
             /** @description Validation Error */
@@ -7498,6 +8006,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeSummaryOut"];
+                };
+            };
+        };
+    };
+    get_home_fault_patterns_home_fault_patterns_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeFaultPatternsOut"];
                 };
             };
         };

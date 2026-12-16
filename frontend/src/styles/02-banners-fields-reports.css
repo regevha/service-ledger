@@ -363,6 +363,19 @@
 .report-row-body:hover {
   background: var(--accent-soft);
 }
+/* The Status cell holds the status pill and, with photos or email, a photo count and a By email pill. On a narrow
+   column they wrap onto a second line instead of being cut off at the cell's edge (UX review should-fix 1; the
+   instrument page does the same, issue #535). */
+.report-row-body > span[data-label='Status'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.report-row-body > span[data-label='Status'] .photo-count-pill {
+  margin-left: 0;
+}
 
 .status-pill {
   font-size: 0.75rem;

@@ -31,6 +31,7 @@ import { RowMenu } from './RowMenu';
 import { PhotoStrip } from './photos/PhotoStrip';
 import { reportDeleteText } from '../photoStrip';
 import { SearchMatches } from './SearchMatches';
+import { LoadError } from './LoadError';
 
 function describeDuplicate(d: ReportDuplicate): string {
   const article = /^[aeiou]/i.test(d.status) ? 'an' : 'a';
@@ -51,6 +52,7 @@ export function ReportDetailScreen({
   item,
   instruments,
   onBack,
+  backLabel = 'Back to reports',
   onDeleted,
   onOpenReport,
   onViewInstrument,
@@ -61,6 +63,8 @@ export function ReportDetailScreen({
   item: ReportListItem;
   instruments: Instrument[];
   onBack: () => void;
+  /** Where Back goes, in words: the Reports list, the instrument page, Home or Instruments. */
+  backLabel?: string;
   /** Called after the report has been deleted, instead of onBack, so the caller can refresh its list. */
   onDeleted: () => void;
   /** Open another report (the duplicate banner's "Open" button). */
@@ -114,9 +118,10 @@ export function ReportDetailScreen({
     };
   }, [item.id, duplicatesNonce]);
 
-  // `setError` is reused below by handleDelete — a failure deleting lands in
-  // this same banner. A failed save is shown on the review screen instead.
-  const { loading, error, setError } = useAsyncEffect(
+  // A failed load shows the plain notice with Try again. A failed delete has its own banner (deleteError
+  // below), and a failed save is shown on the review screen instead.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       const r = await getReport(item.id);
       if (isCancelled()) return;
@@ -187,6 +192,7 @@ export function ReportDetailScreen({
   async function handleDelete() {
     if (!report) return;
     setBusyLabel('Deleting report…');
+    setDeleteError(null);
     try {
       // A finalized report is service history; the confirm text below says so,
       // and confirming sends force.
@@ -194,10 +200,20 @@ export function ReportDetailScreen({
       onDeleted();
     } catch (e) {
       setConfirmingDelete(false);
-      setError(e instanceof ApiError ? e.message : 'Could not delete this report.');
+      setDeleteError(e instanceof ApiError ? e.message : 'Could not delete this report.');
       setBusyLabel(null);
     }
   }
+
+  // Not read to the end yet: a draft or a classified report with no fields. One received by email is always
+  // shown as such. One uploaded in the app (SL-193) is too when it has no template to show its form with;
+  // with a template its empty form stays (fields can be typed in) and a note above it offers Continue.
+  // Continue needs the scan.
+  const unread =
+    !!report && (report.status === 'draft' || report.status === 'classified') && Object.keys(report.extracted_fields ?? {}).length === 0;
+  const fromEmail = report?.source?.channel === 'email';
+  const hasScan = !!report?.attachments[0];
+  const continueReport = onContinue && report && hasScan ? () => confirmLeave(() => onContinue(report.id)) : undefined;
 
   // report.instrument_id (raw ReportOut, §9) rather than item's own
   // instrument_model/instrument_serial_number — those are already resolved
@@ -210,7 +226,7 @@ export function ReportDetailScreen({
       <div className="detail-nav-row">
         <div className="detail-nav-links">
           <button className="btn small back-link" onClick={() => confirmLeave(onBack)}>
-            ← Back to reports
+            ← {backLabel}
           </button>
           {instrument && !phone && (
             <button className="btn small" onClick={() => confirmLeave(() => onViewInstrument(instrument.id))}>
@@ -280,14 +296,28 @@ export function ReportDetailScreen({
         </div>
       )}
 
-      {error && <div className="banner banner-warn">{error}</div>}
+      {error && <LoadError message={error} onRetry={retry} />}
+      {deleteError && <div className="banner banner-warn">{deleteError}</div>}
 
       {loading || busyLabel ? (
         <div className="working-panel">
           <div className="spinner" />
           <div>{busyLabel ?? 'Loading report…'}</div>
         </div>
-      ) : report?.source?.channel === 'email' && (report.status === 'draft' || report.status === 'classified') && Object.keys(report.extracted_fields ?? {}).length === 0 ? (
+      ) : error ? null : report && unread && !fromEmail && !template && hasScan ? (
+        // A draft with no scan has nothing to continue: it keeps the plain hint below, as before (owner's
+        // decision covers drafts that have a document).
+        <div className="unread-panel" data-testid="unread-panel">
+          <h2 className="section-title">Not read yet</h2>
+          <div id="unread-explanation" className="banner banner-info">
+            <strong>Not finished.</strong> This report was uploaded in the app, but reading it stopped before it was done. Choose Continue to read it now.
+          </div>
+          <div className="ei-actions">
+            {continueReport && <button className="btn primary" data-testid="report-continue" aria-describedby="unread-explanation" onClick={continueReport}>Continue</button>}
+            <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>
+          </div>
+        </div>
+      ) : report && unread && fromEmail ? (
         <div className="unread-panel">
           <h2 className="section-title">Not read yet</h2>
           <div id="unread-explanation" className="banner banner-info">
@@ -303,6 +333,12 @@ export function ReportDetailScreen({
         </div>
       ) : report && template ? (
         <>
+          {unread && continueReport && (
+            <div className="banner banner-info" data-testid="unread-note">
+              <span id="unread-note-text"><strong>Not read yet.</strong> Reading this report stopped before its fields were read. Choose Continue to read them now, or type them in below.</span>{' '}
+              <button className="btn small" data-testid="report-continue" aria-describedby="unread-note-text" onClick={continueReport}>Continue</button>
+            </div>
+          )}
           {highlight && highlightOn && (
             <SearchMatches
               query={highlight}
