@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Stops paying for the apps and the database between test rounds without
 # deleting anything. Stops the API and the worker, then the database, unless
-# you add --keep-db. Undo with resume.sh.
+# you add --keep-db. If email intake is set up, the poller job's schedule is held
+# (both ways) so it does not run against stopped apps or a stopped database.
+# Undo with resume.sh.
 #
 # Usage:   ./deploy/azure/pause.sh <name>              apps and the database
 #          ./deploy/azure/pause.sh <name> --keep-db    apps only, database stays up
@@ -46,6 +48,11 @@ for app in "${APPS[@]}"; do
   if wait_app_status "$app" Stopped; then echo "   $app: stopped"; else FAILED=1; fi
 done
 [[ "$FAILED" == "0" ]] || echo "   Check in the portal (the app's Overview page) and run this again." >&2
+
+if poller_exists; then
+  echo "== Holding the email poller"
+  hold_poller
+fi
 
 if [[ "$WITH_DB" == "1" ]]; then
   echo "== Stopping the database $PG"

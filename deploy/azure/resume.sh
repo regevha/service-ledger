@@ -2,7 +2,8 @@
 # Starts an environment paused with pause.sh: the database first (if it was
 # stopped) and waits until it is ready, then the API and the worker. Jobs that
 # were running when the worker stopped are recovered at its start (its log says
-# "Recovered N job(s)").
+# "Recovered N job(s)"). Last, the email poller's schedule comes back if pause.sh
+# held it.
 #
 # Usage:   ./deploy/azure/resume.sh <name>
 # Needs:   Azure CLI logged in (az login), the containerapp extension.
@@ -48,6 +49,12 @@ for app in "${APPS[@]}"; do
   if wait_app_status "$app" Running; then echo "   $app: running"
   else FAILED=1; echo "   Check: az containerapp logs show -g $RG -n $app --tail 50" >&2; fi
 done
+
+if poller_exists; then
+  echo "== Email poller"
+  if [[ "$FAILED" == "0" ]]; then release_poller
+  else echo "   schedule still held, because an app did not start; run this again" >&2; fi
+fi
 
 echo
 echo "Resumed. Worker log: az containerapp logs show -g $RG -n worker-$NAME --tail 20"

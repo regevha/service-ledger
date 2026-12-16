@@ -1,0 +1,36 @@
+id: SL-211
+title: 'Azure scripts: pause.sh, resume.sh, restore.sh and set-secrets.sh handle the email poller job (#491)'
+owner: lead
+branch: SL-211-email-poller-scripts
+wave: 1
+depends_on: [SL-210]
+migration: false
+files_touched:
+- deploy/azure/_apps.sh
+- deploy/azure/pause.sh
+- deploy/azure/resume.sh
+- deploy/azure/restore.sh
+- deploy/azure/set-secrets.sh
+- deploy/azure/setup-email-intake.sh
+- deploy/azure/README.md
+- docs/tasks/SL-211.yml
+- docs/tasks/SL-211.md
+read_first:
+- deploy/azure/setup-email-intake.sh (the poller job job-email-<name>: schedule, secrets, USE_LIVE_CLAUDE)
+- deploy/azure/update.sh (how it already handles job-email-<name> when it exists)
+mode: direct
+ui: false
+acceptance: []
+# Direct change, the owner's pick (2026-12-16). Issue #491: the scripts other than update.sh do not know the
+# scheduled email poller job job-email-<name> that setup-email-intake.sh creates. Each script handles it only
+# when it exists, as update.sh does:
+# - pause.sh holds the poller's schedule (keeps the real cron expression on the job so resume.sh can put it back)
+#   and stops runs in progress, with or without --keep-db; resume.sh puts the schedule back after the API runs.
+# - restore.sh holds the poller's schedule and stops its runs while the database is replaced, and puts the
+#   schedule back at the end, also when the restore fails.
+# - set-secrets.sh: password copies the new shared password to the poller; key and key-off set its USE_LIVE_CLAUDE
+#   to follow the API (the poller has no API key of its own). README and setup-email-intake.sh's closing note no
+#   longer ask to run setup-email-intake.sh again after set-secrets.sh.
+# Acceptance: `bash -n` and shellcheck (if installed) pass on every changed script; a run of each script against a
+# stand-in for the Azure CLI shows the poller commands when the job exists and none when it does not. Not run on
+# Azure here (the owner runs it). Depends on SL-210 because both change deploy/azure/README.md.
