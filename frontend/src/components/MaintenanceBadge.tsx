@@ -2,7 +2,6 @@ import { formatDate } from '../dates';
 import type { MaintenanceState } from '../api';
 import { MAINTENANCE_STATE_LABEL } from '../labels';
 
-
 /** The maintenance state of an instrument as a small pill. The due date, when
  *  there is one, is in the tooltip and, for the states that need action, in the
  *  text itself. Renders nothing for a retired instrument (state is null). */

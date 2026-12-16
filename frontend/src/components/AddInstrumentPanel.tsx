@@ -187,7 +187,7 @@ export function AddInstrumentPanel({
       {error && <div className="banner banner-crit">{error}</div>}
       <div className="cta-row">
         <button className="btn primary" disabled={disabled || !ready} onClick={() => void submit()}>
-          Add instrument &amp; classify again →
+          Add instrument &amp; read again →
         </button>
       </div>
     </div>

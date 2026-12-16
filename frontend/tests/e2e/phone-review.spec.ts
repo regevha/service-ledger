@@ -41,8 +41,9 @@ async function seedFinalized(request: APIRequestContext, marker: string): Promis
 test.describe('on a phone', { tag: '@phone' }, () => {
 
   test('a long notice shows two lines and a More button that opens it', async ({ page }) => {
-    // A narrow phone, so the notice is more than two lines whatever the fonts of the machine are.
-    await page.setViewportSize({ width: 360, height: 800 });
+    // The narrowest phone in use (320 px), so the notice is more than two lines whatever the fonts of the
+    // machine are; at 360 px the shorter demo note (SL-205) fits in exactly two.
+    await page.setViewportSize({ width: 320, height: 800 });
     await reachReview(page);
     const text = page.locator('#placeholder-notice .notice-text');
     const more = page.locator('#placeholder-notice .notice-more');
