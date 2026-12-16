@@ -175,13 +175,10 @@ def test_unknown_ids_are_404(client):
 
 def test_the_window_comes_from_the_setting(client, db_session, monkeypatch: pytest.MonkeyPatch):
     _, unit, _, _ = _setup(client, db_session)
-    monkeypatch.setenv("REPEAT_REPAIR_WINDOW_DAYS", "30")
-    get_settings.cache_clear()
-    try:
-        out = _ok(client, f"/instruments/{unit}/repeat-repairs")
-    finally:
-        monkeypatch.delenv("REPEAT_REPAIR_WINDOW_DAYS")
-        get_settings.cache_clear()
+    # Patch the cached settings object, never clear the cache: modules that kept get_settings() at import
+    # (the attachments router) would then keep the old object while later tests patch the new one.
+    monkeypatch.setattr(get_settings(), "repeat_repair_window_days", 30)
+    out = _ok(client, f"/instruments/{unit}/repeat-repairs")
     assert out["window_days"] == 30 and out["repeats"] == []
 
 
