@@ -88,7 +88,7 @@ The user: "I'm sure that faces should not be stored." The rule is that no stored
 - AC-30 (must): Logs never hold a caption, a photo's bytes or its file name; only the photo's id, size and whether a face was blurred on the server.
 
 ### US-8 Photos stay inside the app (must)
-- AC-31 (must): Photos are never in the vendor summary of fleet fault patterns, the CSV export, the report PDF, any email the app sends, or any prompt to the model (R-9).
+- AC-31 (must): Photos are never in the vendor summary of fleet fault patterns, the CSV export, the report PDF, any email the app sends, or any prompt to the model (R-9). The vendor summary is planned and does not exist yet; today the fleet analytics (`/analytics/fleet`, `/analytics/models`) are what the test checks, and the vendor summary gets the same test when it is built.
 - AC-32 (must): The demo seed adds a few photos to invented reports, made from drawn or generated images with no people and no real labels (R-11).
 
 ## Privacy
