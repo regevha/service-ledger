@@ -187,7 +187,7 @@ def _repair(report: models.Report) -> _Repair:
     return _Repair(report, report.report_date, fault_categories_of(fields), _part_rows(fields) or [])
 
 
-def _institution_of(instrument: models.Instrument) -> models.Place | None:
+def institution_of(instrument: models.Instrument) -> models.Place | None:
     """The institution on the instrument's place chain (a room, a faculty or the institution itself)."""
     place = instrument.place
     while place is not None and place.kind != INSTITUTION:
@@ -203,7 +203,7 @@ def _pattern_out(pattern: _Pattern, today: date) -> schemas.FaultPatternOut:
     for repairs in by_unit.values():
         instrument = repairs[0].report.instrument
         assert instrument is not None  # the repairs query joins the instrument
-        institution = _institution_of(instrument)
+        institution = institution_of(instrument)
         units.append(
             schemas.FaultPatternUnitOut(
                 instrument_id=instrument.id,
@@ -239,6 +239,24 @@ def _pattern_out(pattern: _Pattern, today: date) -> schemas.FaultPatternOut:
     )
 
 
+def _considered(db: Session, model_id: uuid.UUID, today: date) -> list[models.Report]:
+    """The model's finalized repairs dated in the lookback (lookback_from..today), with their instruments."""
+    return (
+        finalized_repairs_query(db, model_id)
+        .options(joinedload(models.Report.instrument))
+        .filter(models.Report.report_date >= lookback_from(today), models.Report.report_date <= today)
+        .all()
+    )
+
+
+def active_pattern(db: Session, model_id: uuid.UUID, key: str, today: date) -> _Pattern | None:
+    """The model's active pattern with this key (its repairs oldest first, each with its report and
+    instrument), or None when no active pattern has it. The caller checks that the model exists. Used by
+    the vendor summary (services/fault_pattern_summary.py), so it lists exactly the pattern's repairs."""
+    found = _patterns([_repair(r) for r in _considered(db, model_id, today)], today)
+    return next((p for p in found if p.key == key), None)
+
+
 def model_fault_patterns(db: Session, model_id: uuid.UUID, today: date) -> schemas.ModelFaultPatternsOut:
     """The active patterns of one model, with their evidence and the left-out counts (AC-01 to AC-10)."""
     if db.get(models.InstrumentModel, model_id) is None:
@@ -247,11 +265,7 @@ def model_fault_patterns(db: Session, model_id: uuid.UUID, today: date) -> schem
     repairs = finalized_repairs_query(db, model_id)
     without_date = repairs.filter(models.Report.report_date.is_(None)).count()
     after_today = repairs.filter(models.Report.report_date > today).count()
-    considered = (
-        repairs.options(joinedload(models.Report.instrument))
-        .filter(models.Report.report_date >= start, models.Report.report_date <= today)
-        .all()
-    )
+    considered = _considered(db, model_id, today)
     without_category = without_parts = 0
     for report in considered:
         fields = report.extracted_fields or {}
