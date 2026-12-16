@@ -408,8 +408,8 @@ The December 12 [product brief](features/fleet-fault-patterns/PRODUCT.md) is the
 
 | ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
-| SL-206 | Pattern engine, model and Home pattern endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-21, AC-22 (API level) | todo |
-| SL-207 | Vendor summary: preview, PDF and CSV for one institute, privacy tests | backend-dev | 2 | SL-206 | AC-16 (API level), AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-23 | todo |
+| SL-206 | Pattern engine, model and Home pattern endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-21, AC-22 (API level) | done |
+| SL-207 | Vendor summary: preview, PDF and CSV for one institute, privacy tests | backend-dev | 2 | SL-206 | AC-16 (API level), AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-23 | done |
 
 Order: sequential. Both tasks add endpoints, so both touch `backend/app/routers/instrument_models.py`, `backend/app/schemas/fault_patterns.py` and `frontend/src/generated/api-schema.ts` (CI's "Frontend API types match the backend" step regenerates it from the backend's OpenAPI and fails when it is out of date); SL-207 also needs SL-206's engine. Each task writes and runs its own tests; no separate tester task, because every "a tester checks" criterion is a backend test the implementer can write against invented data (the reviewer audits them). Specs: `docs/tasks/SL-206.yml` and `SL-207.yml`.
 
@@ -431,7 +431,7 @@ Conventions: constants `MIN_UNITS = 2`, `WINDOW_DAYS = 90`, `NEW_DAYS = 14`, `HO
 | D-10 | The summary's dates are those of the listed (this institute's) rows only, and the serial numbers and names of other groups are removed from free text after the scrub, so nothing about units elsewhere leaks beyond their count (AC-23). Instrument names are not in the summary (AC-17 asks for serial numbers; names can hold internal words). On screen and in the files, an institution is called "Institute" (UI wording convention). | architect |
 | D-11 | The summary preview is its own JSON endpoint built by the same code as the PDF and CSV, so it shows exactly what the files hold (AC-16). The CSV holds the rows only; the "more units elsewhere" line and the left-out note are in the preview and the PDF. File names carry only the date. | architect |
 
-Known limits: `scrub_text` does not recognise a work-order number or an arbitrary name written in running text without a role label (the brief asks for the same scrub as stored values, R-9); the PDF uses the report PDF's fonts.
+Known limits: `scrub_text` does not recognise a work-order number or an arbitrary name written in running text without a role label (the brief asks for the same scrub as stored values, R-9); the PDF uses the report PDF's fonts. Added after SL-207: the vendor summary also removes the listed reports' own technician and lab manager names (whole, case ignored; each part of 3 or more letters only as written) and each email sender's label and address (whole, case ignored), so a part of a name equal to an ordinary capitalised word is also removed; a name written with a Hebrew one-letter prefix (ו, ה, ב, כ, ל, מ, ש) is not caught; other institutes' serial numbers and names are removed as substrings, so a short name can cut into a longer word; part numbers are not scrubbed (stored values, as the contract lists them).
 
 ### Contract change requests
 
