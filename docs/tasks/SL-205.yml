@@ -186,3 +186,8 @@ acceptance: []
 #   (heading "Wednesday, Dec 16, 2026", email drafts, unfinished uploads, due dates, waiting rows), maintenance
 #   badge, accuracy tables, allowed senders, template PDF picker, filter summary and fallback date chips.
 #   Times keep the same date format: "Nov 20, 2026, 2:05 PM" (received by email, mailbox checks).
+# Lead decisions 2026-12-16 (after review): "Add instrument & classify again" becomes "Add instrument & read again".
+# phone-review.spec's long-notice test uses a 320 px phone: the shorter demo note fits in two lines at 360 px.
+# The model comparison table shows the instrument status label (Active, ...) instead of the raw value.
+# Left as is: the Reading accuracy screen's "Approved" column (a field value, not a report) and the message for a
+# Hebrew or scanned file when no reading service is set up (meant for an administrator in a real deployment).
