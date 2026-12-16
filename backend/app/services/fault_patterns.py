@@ -41,7 +41,7 @@ def lookback_from(today: date) -> date:
     return today - timedelta(days=2 * WINDOW_DAYS)
 
 
-def _normalized(value: object) -> str:
+def normalized(value: object) -> str:
     """Whitespace removed, case ignored; '' for nothing."""
     if value is None or isinstance(value, bool):
         return ""
@@ -58,7 +58,7 @@ class _Row:
     norm_number: str
 
 
-def _part_rows(fields: dict) -> list[_Row] | None:
+def part_rows(fields: dict) -> list[_Row] | None:
     """The report's parts rows; None when it has no parts table (missing or not a list). Rows that are not
     objects or have no part name are skipped, as the fleet analytics does."""
     table = fields.get("components_replaced")
@@ -69,11 +69,11 @@ def _part_rows(fields: dict) -> list[_Row] | None:
         if not isinstance(entry, dict):
             continue
         name = entry.get("part_name")
-        norm_name = _normalized(name)
+        norm_name = normalized(name)
         if not norm_name:
             continue
         number = entry.get("part_number")
-        norm_number = _normalized(number)
+        norm_number = normalized(number)
         rows.append(_Row(str(name).strip(), str(number).strip() if norm_number else None, norm_name, norm_number))
     return rows
 
@@ -184,7 +184,7 @@ def _patterns(repairs: list[_Repair], today: date) -> list[_Pattern]:
 def _repair(report: models.Report) -> _Repair:
     fields = report.extracted_fields or {}
     assert report.report_date is not None
-    return _Repair(report, report.report_date, fault_categories_of(fields), _part_rows(fields) or [])
+    return _Repair(report, report.report_date, fault_categories_of(fields), part_rows(fields) or [])
 
 
 def institution_of(instrument: models.Instrument) -> models.Place | None:
@@ -271,7 +271,7 @@ def model_fault_patterns(db: Session, model_id: uuid.UUID, today: date) -> schem
         fields = report.extracted_fields or {}
         if not fault_categories_of(fields):
             without_category += 1
-        if _part_rows(fields) is None:
+        if part_rows(fields) is None:
             without_parts += 1
     return schemas.ModelFaultPatternsOut(
         min_units=MIN_UNITS,

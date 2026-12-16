@@ -29,12 +29,12 @@ MIN_REPAIRS = 3
 TOP_PARTS = 10
 
 
-def finalized_repairs_query(db: Session, model_id: uuid.UUID | None = None) -> Query[models.Report]:
-    """The finalized repair reports of instruments that have a model, joined to their instrument; of one
-    model when `model_id` is given. A repair is a report whose template snapshot says `repair`. Shared by
-    the Reliability figures and the fault patterns (services/fault_patterns.py), so both count the same
-    repairs."""
-    query = (
+def finalized_repairs_base_query(db: Session) -> Query[models.Report]:
+    """The finalized repair reports of every instrument, with or without a model, joined to their
+    instrument. A repair is a report whose template snapshot says `repair`. The base of
+    finalized_repairs_query below; the repeat repair flag (services/repeat_repairs.py) uses it directly, so
+    an instrument with no model is checked too."""
+    return (
         db.query(models.Report)
         .join(models.Instrument, models.Report.instrument_id == models.Instrument.id)
         .filter(
@@ -42,6 +42,13 @@ def finalized_repairs_query(db: Session, model_id: uuid.UUID | None = None) -> Q
             models.Report.template_snapshot["report_type"].astext == models.ReportType.repair.value,
         )
     )
+
+
+def finalized_repairs_query(db: Session, model_id: uuid.UUID | None = None) -> Query[models.Report]:
+    """The finalized repair reports of instruments that have a model, joined to their instrument; of one
+    model when `model_id` is given. Shared by the Reliability figures and the fault patterns
+    (services/fault_patterns.py), so both count the same repairs."""
+    query = finalized_repairs_base_query(db)
     if model_id is not None:
         return query.filter(models.Instrument.model_id == model_id)
     return query.filter(models.Instrument.model_id.isnot(None))

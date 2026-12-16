@@ -15,6 +15,7 @@ from app.schemas.home import *  # noqa: F401,F403
 from app.schemas.instrument_models import *  # noqa: F401,F403
 from app.schemas.instruments import *  # noqa: F401,F403
 from app.schemas.places import *  # noqa: F401,F403
+from app.schemas.repeat_repairs import *  # noqa: F401,F403
 from app.schemas.report_photos import *  # noqa: F401,F403
 from app.schemas.reports import *  # noqa: F401,F403
 from app.schemas.saved_filters import *  # noqa: F401,F403
