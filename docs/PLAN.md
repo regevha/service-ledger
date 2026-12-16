@@ -437,3 +437,40 @@ Known limits: `scrub_text` does not recognise a work-order number or an arbitrar
 
 | Date | From | Change | Status |
 |---|---|---|---|
+
+## Repeat repair flag
+
+The December 13 [product brief](features/repeat-repair-flag/PRODUCT.md) is the source of the acceptance criteria. Contracts: [API](features/repeat-repair-flag/API.md) and [data model](features/repeat-repair-flag/DATA_MODEL.md) (no schema change). Backend only; planned 2026-12-16.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-208 | Repeat repair engine, window setting, instrument, report, model and Home endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-11, AC-13 to AC-18, AC-20 to AC-22, AC-24 (screens at API level) | todo |
+| SL-209 | Demo seed with invented instruments: a repeat by fault category, one by part only, one outside the window, one that cannot be compared | db-engineer | 2 | SL-208 | AC-23 | todo |
+
+Order: sequential. SL-209's test reads the seeded data back through SL-208's engine to prove each state shows, so it starts after SL-208 is merged; the two tasks share no file. Each task writes and runs its own tests; no separate tester task (every criterion is a backend test against invented data; the reviewer audits them). Specs: `docs/tasks/SL-208.yml` and `SL-209.yml`.
+
+Conventions: setting `REPEAT_REPAIR_WINDOW_DAYS` (`Settings.repeat_repair_window_days`), default 365, a whole number of at least 1 (else the app refuses to start), documented in `backend/.env.example`; no deploy script change (the default applies until the owner sets it). Constants `HOME_DAYS = 30` and `HOME_LIMIT = 6` in `backend/app/services/repeat_repairs.py` (fixed); the share's minimum reuses `model_reliability.MIN_REPAIRS` (3). Service functions take `window_days` and `today` as arguments; the router passes the setting and `date.today()`. Test data: invented model, maker and instrument names and `TST-0001` style serial numbers only, never the demo seed's or any real one (AC-22).
+
+### Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D-1 | Backend first, no screens: AC-02, AC-03, AC-06, AC-07, AC-09 to AC-11 (display), AC-13 to AC-15 are met at the API level (the API returns what those screens show). AC-12 (relabel "repeat fault" to "recurring on one unit") is frontend-only and waits. No file under `frontend/` changes except the generated `api-schema.ts`, which CI requires. All UI goes to the external UI developer; a new UI is coming. | owner, 2026-12-16 |
+| D-2 | Nothing stored (R-6): no migration, no table, no new package. The demo seed (SL-209) writes rows into existing tables only. | owner, 2026-12-16 |
+| D-3 | AC-17 is decided in the brief: a second repair visit (for example to fit a part that was on order) is flagged. No manual "planned" mark. | owner, 2026-12-16 |
+| D-4 | Same repairs as Reliability and fleet patterns (finalized, `report_type` repair). The base query moves into a helper in `services/model_reliability.py` that has no model filter, so an instrument with no model is checked too; `finalized_repairs_query` builds on it and its results do not change (`test_model_reliability.py` and the fleet tests pass unchanged). | architect |
+| D-5 | New endpoints, no new fields on existing ones: `GET /instruments/{id}/repeat-repairs`, `GET /reports/{id}/repeat-repair`, `GET /instrument-models/{id}/repeat-repairs`, `GET /home/repeat-repairs`. The model figures get their own endpoint rather than fields on `/reliability`, so the Reliability response and its figures cannot change (as fleet D-5). All four live in one new router, `routers/repeat_repairs.py`, so the busy `reports.py` and `instruments.py` routers are not touched; `main.py` gets one include line. | lead, 2026-12-16 (new endpoints); architect (paths, one router) |
+| D-6 | Match rule reconciled with fleet patterns (R-11): the category reading, the parts row reader and the normalization are the fleet engine's (made public in `services/fault_patterns.py` as `part_rows` and `normalized`, behaviour unchanged). Two rows are one part when both numbers are present and equal, otherwise when the names are equal (R-3). Fleet D-7's "a numberless row joins a number only when its name has exactly one number on the model" is a grouping rule; a repeat compares two reports, so R-3 is applied directly. The only difference: a numberless row whose name carries two or more numbers on the model matches by name here, and stays apart there. | architect |
+| D-7 | Dates: service date is `report_date`; a later repair's start is `fault_noticed_date` when set and not after its `report_date`, else `report_date`. A pair needs the earlier service date strictly before the later one (R-7, no same-day pairs) and on or before the later start, with the start at most the window after it. A fault noticed before the earlier repair's service date does not pair with that repair. `days_between` shown is between the two service dates. | architect |
+| D-8 | Not checked (AC-11, AC-21): no report date, or nothing to compare (no fault category and no usable parts row; an empty, missing or non-list parts table is no parts). The model's n (AC-09) is the checked repairs; the share is withheld while n is below 3. A dated later repair left unpaired while a candidate in the window, or the repair itself, had nothing to compare is listed once as "could not compare" (AC-23), with the side that had nothing. | architect |
+| D-9 | Home period: the later repair's `finalized_at` is on or after 00:00 UTC of today minus 30 days, as `/home/summary` counts. A finalized repair with no `finalized_at` is not listed. Order: finalized newest first. `?all=true` returns every row of the period for the "see all" link. | architect |
+| D-10 | The report endpoint answers for any report (`checked: false` with a reason for a draft, a PM or installation report, a repair with no date or nothing to compare), so the report page can always call it; 404 only for an unknown report. | architect |
+
+### Waits for the new UI
+
+The instrument page's "Repeat repairs" notice and the "Repeat repair" mark in its report history (AC-02 to AC-04), the two report-page lines (AC-06, AC-07), the model page's repeat-repairs line, per-unit column and not-checked note (AC-09 to AC-11), the relabel of the "repeat fault" tag to "recurring on one unit" in `frontend/src/components/ModelReliabilitySection.tsx` (AC-12), and the Home card with its "see all" link (AC-13 to AC-15). The review-screen hint (AC-19) is `later` in the brief and not planned. The lead files one issue for these.
+
+### Contract change requests
+
+| Date | From | Change | Status |
+|---|---|---|---|
