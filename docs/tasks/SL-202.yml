@@ -31,5 +31,8 @@ acceptance: []
 # - Field aliases inside Admin has no Back link (Admin has no page to go back to); inside Templates it keeps
 #   "Back to templates".
 # - Putting the Instruments tab's sections and the model page in the address (so the browser's Back returns to
-#   them too) is a separate, later task.
+#   them too) is a separate, later task. Until then a report or unit opened from the model page goes back to the
+#   Reports list: returning to the Instruments tab would not reopen the model page, so it would not be where the
+#   person came from either (decided after review, 2026-12-16).
+# - The remembered origin is set or cleared only when a move happens: "Stay" on the leave question keeps Back as it was.
 # - A page opened from New report or Batch keeps today's Back.

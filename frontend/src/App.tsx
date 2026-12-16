@@ -137,13 +137,15 @@ export default function App() {
   // Templates tab builds a template for it). New report with no report named goes back to the flow that
   // is there, a continued report included; `fresh` starts a new one instead.
   const navigate = useCallback(
-    (next: View, sub = '', opts: { force?: boolean; fresh?: boolean } = {}) => {
+    (next: View, sub = '', opts: { force?: boolean; fresh?: boolean; from?: 'home' | 'instruments' | null } = {}) => {
       if (next === 'new' && !sub && !opts.fresh) sub = resumeRef.current ?? '';
       const hash = `#/${next}${sub ? `/${sub}` : ''}`;
       const go = () => {
         // A pending template request only lives while the Templates tab is showing it.
         if (next !== 'templates') setTemplateRequest(null);
-        if (next !== 'reports') setReportsFrom(null);
+        // Set only once the move happens, so "Stay" on the leave question keeps the page's Back as it was.
+        if (opts.from) setReportsFrom(opts.from);
+        else if (next !== 'reports' || !sub || opts.from === null) setReportsFrom(null);
         if (next === 'new') setResumeReportId(sub || undefined);
         shownHash.current = hash;
         if (window.location.hash !== hash) window.location.hash = hash;
@@ -154,14 +156,8 @@ export default function App() {
     },
     [requestLeave]
   );
-  const openFrom = (from: 'home' | 'instruments', sub: string) => {
-    setReportsFrom(from);
-    navigate('reports', sub);
-  };
-  const selectView = (next: View) => {
-    setReportsFrom(null);
-    navigate(next);
-  };
+  const openFrom = (from: 'home' | 'instruments', sub: string) => navigate('reports', sub, { from });
+  const selectView = (next: View) => navigate(next, '', { from: null });
 
   // A question about instruments ("more than 2 repairs this year") is answered on the Instruments tab, not by a report search.
   const [instrumentAsk, setInstrumentAsk] = useState<InstrumentAsk | null>(null);
@@ -194,7 +190,7 @@ export default function App() {
         () => {
           shownHash.current = hash;
           if (next.view !== 'templates') setTemplateRequest(null);
-          if (next.view !== 'reports') setReportsFrom(null);
+          if (next.view !== 'reports' || !next.sub) setReportsFrom(null);
           if (next.view === 'new') setResumeReportId(next.sub || undefined);
           setRoute(next);
         },
@@ -422,10 +418,7 @@ export default function App() {
                   ? {
                       label: reportsFrom === 'home' ? 'Back to Home' : 'Back to Instruments',
                       // The page's own Back has already asked about unsaved edits, so this does not ask again.
-                      go: () => {
-                        setReportsFrom(null);
-                        navigate(reportsFrom, '', { force: true });
-                      },
+                      go: () => navigate(reportsFrom, '', { force: true, from: null }),
                     }
                   : undefined
               }

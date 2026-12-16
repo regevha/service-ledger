@@ -220,7 +220,14 @@ export function ReportsListScreen({
         backLabel={outside ? outside.label : screen.returnTo.kind === 'instrument' ? 'Back to the instrument' : 'Back to reports'}
         onDeleted={back}
         onOpenReport={(other) => setScreen({ kind: 'report', item: other, returnTo: screen.returnTo, fromOutside: screen.fromOutside })}
-        onViewInstrument={(instrumentId) => leaveReport({ kind: 'instrument', instrumentId, fromOutside: Boolean(outside) })}
+        onViewInstrument={(instrumentId) =>
+          leaveReport({
+            kind: 'instrument',
+            instrumentId,
+            // Still the page opened from Home or Instruments: keep its Back.
+            fromOutside: Boolean(outside) || (screen.returnTo.kind === 'instrument' && screen.returnTo.instrumentId === instrumentId && screen.returnTo.fromOutside),
+          })
+        }
         fieldConfidenceThreshold={fieldConfidenceThreshold}
         highlight={screen.highlight}
       />
