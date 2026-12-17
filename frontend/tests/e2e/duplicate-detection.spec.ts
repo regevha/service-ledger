@@ -17,13 +17,12 @@ async function uploadAndClassify(page: import('@playwright/test').Page, name: st
   // Same address as the last call is only a hash change; reload so each upload starts from a fresh screen.
   await page.reload();
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Duplicate');
   await page.locator('input[type="file"]').setInputFiles({
     name,
     mimeType: 'application/pdf',
     buffer: Buffer.from(contents),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   // Either end of classification: straight through to review, or the manual
   // confirm step (which other specs' extra instruments can cause).
   await expect(page.locator('#review-report-date, .class-row').first()).toBeVisible({ timeout: TIMEOUT.flow });
@@ -71,13 +70,12 @@ test('the same file as a report that was already read is refused and opens the e
   // Loading the same bytes again through the UI is turned away…
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Second Try');
   await page.locator('input[type="file"]').setInputFiles({
     name: `again_${marker}.pdf`,
     mimeType: 'application/pdf',
     buffer: Buffer.from(bytes),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await expect(page.locator('#already-on-file-notice')).toBeVisible({ timeout: TIMEOUT.flow });
 
   // …and leaves no empty draft behind from the refused attempt.

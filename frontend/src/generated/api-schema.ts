@@ -892,6 +892,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/uploads/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Upload */
+        post: operations["inspect_upload_uploads_inspect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/uploads/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compose Upload */
+        post: operations["compose_upload_uploads_compose_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/{report_id}/attachments": {
         parameters: {
             query?: never;
@@ -1020,8 +1054,8 @@ export interface paths {
          * Get Attachment Field Locations
          * @description Where each field of this document's report was read from, so the review screen can draw the fields on
          *     the PDF. A value is looked up among the page's words, using what the reading first produced (so a field
-         *     a person has since corrected still points at the spot it came from). A scan or photo has no text to search,
-         *     so `has_text` is false and the only positions are the boxes the model gave when it read the picture.
+         *     a person has since corrected still points at the spot it came from). Evidence crops are returned separately
+         *     from value highlights so label context and local OCR never appear as precise field positions.
          */
         get: operations["get_attachment_field_locations_attachments__attachment_id__field_locations_get"];
         put?: never;
@@ -1791,6 +1825,18 @@ export interface components {
             /** Interval Minutes */
             interval_minutes: number;
         };
+        /** Body_compose_upload_uploads_compose_post */
+        Body_compose_upload_uploads_compose_post: {
+            /** Files */
+            files: string[];
+            /** Selection */
+            selection: string;
+        };
+        /** Body_inspect_upload_uploads_inspect_post */
+        Body_inspect_upload_uploads_inspect_post: {
+            /** File */
+            file: string;
+        };
         /** Body_upload_attachment_reports__report_id__attachments_post */
         Body_upload_attachment_reports__report_id__attachments_post: {
             /** File */
@@ -1942,6 +1988,12 @@ export interface components {
             /** Handled */
             handled: number;
         };
+        /** ExcerptPageOut */
+        ExcerptPageOut: {
+            /** Page */
+            page: number;
+            crop: components["schemas"]["RectOut"];
+        };
         /** ExportRequest */
         ExportRequest: {
             /** Ids */
@@ -2029,6 +2081,29 @@ export interface components {
             created_at: string;
         };
         /**
+         * FieldExcerptOut
+         * @description Page context for reviewing the source, independent of precise value highlights.
+         */
+        FieldExcerptOut: {
+            /** Page */
+            page: number;
+            crop: components["schemas"]["RectOut"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "label" | "value" | "model" | "template" | "ocr" | "comparison" | "timesheet";
+            /** Continuation */
+            continuation?: components["schemas"]["ExcerptPageOut"][];
+            /** Pairs */
+            pairs?: components["schemas"]["FieldExcerptPairOut"][];
+        };
+        /** FieldExcerptPairOut */
+        FieldExcerptPairOut: {
+            title: components["schemas"]["RectOut"];
+            cell: components["schemas"]["RectOut"];
+        };
+        /**
          * FieldLocationOut
          * @description Where one field's value sits on the document. `source` is "text" when it was found among the page's
          *     words and "template" when it is the position the template gives. `ambiguous` means the same text is on the
@@ -2057,9 +2132,18 @@ export interface components {
             has_text: boolean;
             /** Page Count */
             page_count: number;
+            /**
+             * Kind
+             * @default pages
+             */
+            kind: string;
             /** Fields */
             fields: {
                 [key: string]: components["schemas"]["FieldLocationOut"];
+            };
+            /** Excerpts */
+            excerpts?: {
+                [key: string]: components["schemas"]["FieldExcerptOut"];
             };
         };
         /**
@@ -3288,6 +3372,14 @@ export interface components {
          * @description §9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP.
          */
         ReportFieldsUpdate: {
+            /** Expected Extraction Id */
+            expected_extraction_id?: string | null;
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Review Section */
+            review_section?: number | null;
+            /** Checked Fields */
+            checked_fields?: string[] | null;
             /** Extracted Fields */
             extracted_fields?: {
                 [key: string]: unknown;
@@ -3370,6 +3462,7 @@ export interface components {
             extracted_fields: {
                 [key: string]: unknown;
             };
+            review_state?: components["schemas"]["ReviewStateOut"] | null;
             /** Technician Name */
             technician_name: string | null;
             /** Issuer */
@@ -3506,6 +3599,39 @@ export interface components {
          * @enum {string}
          */
         ReportType: "repair" | "preventive_maintenance" | "installation_upgrade";
+        /** ReviewStateOut */
+        ReviewStateOut: {
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Section
+             * @default 0
+             */
+            section: number;
+            /** Extraction Id */
+            extraction_id?: string | null;
+            /** Field Confidences */
+            field_confidences?: {
+                [key: string]: number;
+            };
+            /** Checked Fields */
+            checked_fields?: string[];
+            /**
+             * Placeholder Values
+             * @default false
+             */
+            placeholder_values: boolean;
+        };
+        /** ReviewVersion */
+        ReviewVersion: {
+            /** Expected Revision */
+            expected_revision?: number | null;
+            /** Expected Extraction Id */
+            expected_extraction_id: string | null;
+        };
         /**
          * SampleScanOut
          * @description GET /report-templates/sample-scans: a stored PDF the template editor can
@@ -5659,7 +5785,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReviewVersion"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -5868,6 +5998,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_upload_uploads_inspect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_upload_uploads_inspect_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compose_upload_uploads_compose_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_compose_upload_uploads_compose_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
             };
             /** @description Validation Error */
             422: {

@@ -1,24 +1,25 @@
 import { useAsyncEffect } from '../hooks/useAsyncEffect';
 import { getIntakeState } from '../api/emailIntake';
-import { ApiError, getReport, getReportTemplate, getTranslation, PollAborted } from '../api';
 import { SourceLine } from './email/SourceLine';
 import { intakeResumeStep, manualClassification } from './intake/intakeResume';
-import { useEffect, useReducer, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useReducer, useState } from 'react';
+import { ReportCompletionContext } from '../reportCompletionContext';
+import { createDocumentViewport, DocumentViewport } from '../hooks/useDocumentViewport';
 import { PromptReview } from './PromptReview';
-import { attachmentFileUrl, reportPdfUrl, type Instrument, type ReportTemplate } from '../api';
+import type { BatchItem } from '../batchState';
+import { ApiError, attachmentFileUrl, getReport, getTranslation, PollAborted, reportPdfUrl, type Instrument, type ReportTemplate, type ReportType } from '../api';
 import { REPORT_TYPE_LABEL } from '../labels';
 import type { TemplateRequest } from '../templateRequest';
 import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useConfirmLeave, useNavigationGuard } from '../navigationGuard';
-import { reviewSnapshot } from '../reviewSnapshot';
 import { sameDowntime, downtimeOf } from '../downtime';
+import { useReviewDraft } from '../hooks/useReviewDraft';
 import { ReviewScreen } from './ReviewScreen';
 import { TranslationReview } from './TranslationReview';
 import { ConfirmClassificationScreen } from './intake/ConfirmClassificationScreen';
 import { DoneScreen } from './intake/DoneScreen';
 import { IntakeScreen } from './intake/IntakeScreen';
 import { SerialAndDuplicateNotices, TemplateNotices } from './intake/IntakeNotices';
-import { StepBar } from './intake/StepBar';
 import { useReviewState } from './intake/useReviewState';
 import { useIntakeSteps } from './intake/useIntakeSteps';
 import { useTranslationReview } from './intake/useTranslationReview';
@@ -41,11 +42,9 @@ import { STEP_FAILED, phaseReducer, templateApplies, type Phase } from './intake
  * classification/extraction results, the technician's in-progress
  * corrections) lives here, local to the flow that produces it.
  */
-
-
-
 export function IntakeFlow({
   resumeReportId,
+  start, onStartConsumed, queueCount, onQueueUpdate,
   instruments,
   instrumentsError,
   fieldConfidenceThreshold,
@@ -61,6 +60,10 @@ export function IntakeFlow({
   templateCreated,
 }: {
   resumeReportId?: string;
+  start?: { files: File[] } | { resume: BatchItem } | null;
+  onStartConsumed?: () => void;
+  queueCount?: number;
+  onQueueUpdate?: (id: string, patch: Partial<BatchItem>) => void;
   instruments: Instrument[];
   instrumentsError: string | null;
   fieldConfidenceThreshold: number;
@@ -78,12 +81,17 @@ export function IntakeFlow({
   onCreateTemplate?: (request: TemplateRequest) => void;
   /** Opens the several-files screen; without it the intake screen shows no link to it. */
   onOpenBatch?: () => void;
-  /** Two or more PDFs were chosen or dropped on the intake screen: open the several-files screen with them. */
+  /** Route several files to the queue or page grouping. */
   onBatchFiles?: (files: File[]) => void;
   /** Set when a template was just saved for a request made here; `nonce` changes on every save. */
   templateCreated?: { template: ReportTemplate; nonce: number } | null;
 }) {
-  const [phase, dispatchPhase] = useReducer(phaseReducer, resumeReportId ? { name: 'working', label: 'Opening the report…' } as Phase : { name: 'intake' } as Phase);
+  const [queued] = useState(() => start && 'resume' in start ? start.resume : null);
+  const preservedReportId = resumeReportId ?? queued?.reportId;
+  const completion = useContext(ReportCompletionContext);
+  const fromQueue = Boolean(queued || (resumeReportId && completion?.batchItems.some(item => item.reportId === resumeReportId)));
+  const leaveIntake = fromQueue ? onOpenBatch : onCancel;
+  const [phase, dispatchPhase] = useReducer(phaseReducer, preservedReportId ? { name: 'working', label: 'Opening the report…' } as Phase : { name: 'intake' } as Phase);
   const {
     cancelledRef,
     abortRef,
@@ -94,18 +102,16 @@ export function IntakeFlow({
     discardDraft,
     submitOrResume,
     pollJob,
-  } = useIntakeJobs(resumeReportId);
+  } = useIntakeJobs(preservedReportId);
   const [resumeWaiting, setResumeWaiting] = useState(false);
   const promptReview = usePromptReview();
 
-  const [technicianName, setTechnicianName] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(() => start && 'files' in start ? start.files : []);
   const file = files[0] ?? null;
 
   const {
     report, setReport, classification, setClassification, attachmentId, setAttachmentId, template, setTemplate,
-    fieldConfidences, extractionSeconds, fields, setFields, reportDate, setReportDate, downtime, setDowntime, savedSnapshot, setSavedSnapshot,
-    saving, setSaving, saveError, setSaveError, resetReview, loadExtraction,
+    checkedFields, setCheckedFields, extractionSeconds, fields, setFields, reportDate, setReportDate, downtime, setDowntime, resetReview, loadExtraction,
   } = useReviewState();
   const { translation, setTranslation, translationBusy, handleAcceptTranslation, handleDiscardTranslation } = useTranslationReview({
     attachmentId,
@@ -115,7 +121,10 @@ export function IntakeFlow({
     runClassification: (...args) => steps.runClassification(...args),
   });
   const isRepair = template?.report_type === 'repair';
-  const dirty = phase.name === 'review' && savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
+  const { draft, dirty, busy, error: draftError, save } = useReviewDraft({
+    report: phase.name === 'review' ? report : null, fields, reportDate, downtime: isRepair ? downtime : undefined, checkedFields, setCheckedFields, setReport,
+    onDone: () => dispatchPhase({ type: 'show', name: 'done' }),
+  });
   useUnsavedChangesGuard(dirty);
   const confirmLeave = useConfirmLeave();
 
@@ -127,7 +136,7 @@ export function IntakeFlow({
     duplicates, noteDuplicates, clearDuplicates,
   } = useIntakeSelection();
 
-  // Back to the upload screen with the name kept and no file chosen.
+  // Back to the upload screen with no file chosen.
   function chooseAnotherFile() {
     draftIdRef.current = null;
     dispatchPhase({ type: 'reset' });
@@ -138,7 +147,6 @@ export function IntakeFlow({
   function resetToIntake() {
     dispatchPhase({ type: 'reset' });
     submittedJobs.current.clear();
-    setTechnicianName('');
     setFiles([]);
     resetReview();
     setTranslation(null);
@@ -147,29 +155,30 @@ export function IntakeFlow({
   }
 
   const steps = useIntakeSteps({
-    phase, dispatchPhase, confirmLeave, files, technicianName, instruments,
+    phase, dispatchPhase, confirmLeave, files, instruments,
     classificationConfidenceThreshold, pickInstrumentId, pickReportType, setPickInstrumentId, setPickReportType,
     setSerialNotice, setUnitChosen, noteDuplicates, chooseAnotherFile, requestTemplate, resetToIntake,
-    onCancel, onCreateTemplate, onInstrumentAdded, preserveExisting: !!resumeReportId,
+    onCancel: leaveIntake, onCreateTemplate, onInstrumentAdded, preserveExisting: Boolean(preservedReportId),
+    onQueueUpdate: fromQueue ? onQueueUpdate : undefined,
     cancelledRef, abortRef, jobIdRef, draftIdRef, discardDraftRef, submittedJobs, discardDraft, submitOrResume, pollJob,
     report, setReport, classification, setClassification, attachmentId, setAttachmentId, template, setTemplate,
-    fieldConfidences, extractionSeconds, fields, setFields, reportDate, setReportDate, downtime, setDowntime, savedSnapshot, setSavedSnapshot,
-    saving, setSaving, saveError, setSaveError, resetReview, loadExtraction, setTranslation,
+    checkedFields, setCheckedFields, extractionSeconds, fields, setFields, reportDate, setReportDate, downtime, setDowntime, resetReview, loadExtraction, setTranslation,
   });
   const {
     handleCancel, resolveAndExtract, runTranslation, handleInstrumentAdded,
-    handleStart, handleConfirmClassification, backToClassification, handleSaveFields,
+    handleStart, handleConfirmClassification, backToClassification,
   } = steps;
 
   // Continuing owns no new draft: reuse the stored attachment and jobs and retain it on Cancel.
   useAsyncEffect(async (isCancelled) => {
-    if (!resumeReportId) return;
+    const resumeId = resumeReportId;
+    if (!resumeId) return;
     const alive = () => !isCancelled() && !cancelledRef.current;
-    async function resume() {
+    async function resume(reportId: string) {
       setResumeWaiting(false);
       dispatchPhase({ type: 'working', label: 'Opening the report…' });
       try {
-        let [state, current] = await Promise.all([getIntakeState(resumeReportId!), getReport(resumeReportId!)]);
+        let [state, current] = await Promise.all([getIntakeState(reportId), getReport(reportId)]);
         if (!alive()) return;
         setReport(current);
         // The mailbox worker owns its chaining: observe it rather than enqueue another chain.
@@ -178,18 +187,25 @@ export function IntakeFlow({
           if (!alive()) return;
           const job = Object.values(state.latest_jobs).find((value) => value && !['succeeded', 'failed'].includes(value.status));
           dispatchPhase({ type: 'working', label: job?.kind === 'translate' ? 'Translating the report…' : job?.kind === 'extract' ? 'Reading the fields from the document…' : 'Reading the instrument and visit type…' });
-          if (job) await pollJob(job.id, { timeoutMs: 300_000 });
+          if (job) await pollJob(job.id, {
+            timeoutMs: 300_000,
+            onStatusChange: (status) => dispatchPhase({ type: 'job-status', status }),
+          });
           else await new Promise((resolve) => setTimeout(resolve, 500));
           if (!alive()) return;
-          state = await getIntakeState(resumeReportId!);
+          state = await getIntakeState(reportId);
           if (Date.now() > deadline) throw new Error('The report is still being read. Check again in a moment.');
         }
         if (!alive()) return;
-        current = await getReport(resumeReportId!);
+        current = await getReport(reportId);
         if (!alive()) return;
         setReport(current);
         const step = intakeResumeStep(state);
-        if (step === 'already-read') { onOpenReport?.(current.id); return; }
+        if (step === 'already-read' || ['extracted', 'in_review', 'finalized'].includes(current.status)) {
+          if (fromQueue) onQueueUpdate?.(current.id, { state: current.status === 'finalized' ? 'approved' : 'ready', resume: undefined, message: undefined, classificationJobId: undefined });
+          onOpenReport?.(current.id);
+          return;
+        }
         if (step === 'waiting') { setResumeWaiting(true); return; }
         if (!state.attachment_id) throw new Error('This report has no scan to continue. Open New report to upload a scan.');
         const attId = state.attachment_id;
@@ -201,28 +217,32 @@ export function IntakeFlow({
           dispatchPhase({ type: 'show', name: 'review-translation' });
           return;
         }
+        const classify = state.latest_jobs.classify;
+        if (step === 'classification' && (!classify || classify.status === 'succeeded') && current.applied_template && current.instrument_id) {
+          setTemplate(current.applied_template);
+          await steps.runExtraction(attId, current.id);
+          return;
+        }
         if (step === 'manual-classification') {
           const result = manualClassification(state.latest_jobs.classify?.classification);
           setClassification(result);
           setPickInstrumentId(current.instrument_id ?? result.suggested_instrument_id ?? '');
-          setPickReportType(result.report_type.confidence >= classificationConfidenceThreshold ? result.report_type.value as import('../api').ReportType : '');
+          setPickReportType(result.report_type.confidence >= classificationConfidenceThreshold ? result.report_type.value as ReportType : '');
           dispatchPhase({ type: 'show', name: 'confirm-classification' });
           return;
         }
         if (['extraction', 'extraction-failed', 'review'].includes(step)) {
-          if (!current.template_id) throw new Error('Choose an instrument and report type before reading this report.');
-          const tpl = await getReportTemplate(current.template_id);
-          if (!alive()) return;
-          setTemplate(tpl);
+          if (!current.applied_template) throw new Error('Choose an instrument and report type before reading this report.');
+          setTemplate(current.applied_template);
           if (step === 'review') {
-            loadExtraction(current, state.latest_jobs.extract?.field_confidences ?? {}, 0);
+            loadExtraction(current, null);
             dispatchPhase({ type: 'show', name: 'review' });
           } else if (step === 'extraction-failed') {
-            steps.failPhase(state.latest_jobs.extract?.error_message ?? 'Reading the fields failed.', () => void steps.runExtraction(attId, current.id, tpl));
+            steps.failPhase(state.latest_jobs.extract?.error_message ?? 'Reading the fields failed.', () => void steps.runExtraction(attId, current.id));
           } else {
             const job = state.latest_jobs.extract;
             if (job) submittedJobs.current.set(`extract:${attId}`, job.id);
-            await steps.runExtraction(attId, current.id, tpl);
+            await steps.runExtraction(attId, current.id);
           }
           return;
         }
@@ -237,11 +257,24 @@ export function IntakeFlow({
         }
       } catch (e) {
         if (!alive() || e instanceof PollAborted) return;
-        steps.failPhase(e instanceof ApiError && e.status === 404 ? 'This report no longer exists. Someone may have deleted it.' : e instanceof Error ? e.message : 'Could not open this report. Check your connection and try again.', () => void resume());
+        steps.failPhase(e instanceof ApiError && e.status === 404 ? 'This report no longer exists. Someone may have deleted it.' : e instanceof Error ? e.message : 'Could not open this report. Check your connection and try again.', () => void resume(reportId));
       }
     }
-    await resume();
+    await resume(resumeId);
   }, [resumeReportId], 'Could not open this report.');
+
+  useEffect(() => {
+    if (start) onStartConsumed?.();
+  }, [start, onStartConsumed]);
+
+  const resumeQueued = useEffectEvent(steps.resumeQueued);
+  useEffect(() => {
+    if (resumeReportId || !queued?.reportId) return;
+    // Defer until mount is committed, including React's development effect replay.
+    const id = queued.reportId;
+    const timer = window.setTimeout(() => void resumeQueued(id, queued.classificationJobId), 0);
+    return () => window.clearTimeout(timer);
+  }, [queued, resumeReportId]);
 
   // A template was saved for the request made above: read the waiting report
   // again with it, as long as it is the template this report resolves to.
@@ -266,8 +299,8 @@ export function IntakeFlow({
     );
   }, [templateCreated?.nonce]);
 
-  // The app asks before a tab, the Back button or "Back to Classify" would throw unsaved edits away.
-  useNavigationGuard('new', dirty, () => handleSaveFields(false));
+  // The app asks before a tab, the Back button or "Back to report details" would throw unsaved edits away.
+  useNavigationGuard('new', dirty, save);
 
   // Which unit the report is on and how it was found, shown under the Review heading during intake.
   const matchedBySerial = classification?.serial_match === 'matched';
@@ -278,15 +311,35 @@ export function IntakeFlow({
     return `${unit.model} · ${unit.serial_number} · ${how}`;
   })();
   const reviewInstrument = report?.instrument_id ? instruments.find((inst) => inst.id === report.instrument_id) : undefined;
+  const [documentViewport] = useState(createDocumentViewport);
+  const compactReview = liveClaude && phase.name === 'review';
+  const serialNote = compactReview && serialNotice?.tone === 'info' ? serialNotice.text : undefined;
+  const templateNotices = (
+    <TemplateNotices
+      phase={phase}
+      compact={compactReview}
+      serialNote={serialNote}
+      templateNote={templateNote}
+      template={template}
+      reviewInstrument={reviewInstrument}
+      attachmentId={attachmentId}
+      report={report}
+      canCreateTemplate={!!onCreateTemplate}
+      genericNoticeDismissed={genericNoticeDismissed}
+      onDismissGeneric={() => setGenericNoticeDismissed(true)}
+      onCreateTemplate={requestTemplate}
+    />
+  );
 
   return (
-    <>
-      {resumeReportId && <div className="banner banner-info">
-        Continuing a report{report?.source?.channel === 'email' ? ' received by email' : ' uploaded in the app'}.
+    <DocumentViewport.Provider value={documentViewport}>
+      {fromQueue && phase.name !== 'done' && phase.name !== 'working' &&
+        <button type="button" className="btn small" onClick={() => confirmLeave(() => onOpenBatch?.())}>← Back to queue</button>}
+      {resumeReportId && !fromQueue && <div className="banner banner-info">
+        Continuing a report{report?.source?.channel === 'email' ? ' received by email' : report ? ' uploaded in the app' : ''}.
         {report && <SourceLine report={report} />}
-        <button className="btn small" onClick={() => onOpenReport?.(resumeReportId)}>Back to the report</button>
+        <button className="btn small" onClick={() => confirmLeave(() => onOpenReport?.(resumeReportId))}>Back to the report</button>
       </div>}
-      {!resumeWaiting && <StepBar phase={phase} />}
       {resumeWaiting && <div className="banner banner-info"><strong>Waiting for the daily limit.</strong> The app has read as many reports today as it may. This report will be read after the limit resets. Nothing for you to do.</div>}
 
       {promptReview && (
@@ -301,12 +354,11 @@ export function IntakeFlow({
 
       {phase.name === 'intake' && (
         <IntakeScreen
-          technicianName={technicianName}
-          setTechnicianName={setTechnicianName}
           files={files}
           setFiles={setFiles}
           onStart={() => void handleStart()}
           onOpenBatch={onOpenBatch}
+          queueCount={queueCount}
           onBatchFiles={onBatchFiles}
         />
       )}
@@ -314,18 +366,20 @@ export function IntakeFlow({
       {phase.name === 'working' && !resumeWaiting && (
         <WorkingPanel
           label={phase.label}
+          jobStatus={phase.jobStatus}
           fileName={file?.name}
-          slow={liveClaude}
+          attachmentId={attachmentId ?? undefined}
           onCancel={() => void handleCancel()}
         />
       )}
 
-      <SerialAndDuplicateNotices phase={phase} serialNotice={serialNotice} duplicates={duplicates} />
+      <SerialAndDuplicateNotices phase={phase} serialNotice={serialNote ? null : serialNotice} duplicates={duplicates} />
 
       {phase.name === 'review-translation' && translation && attachmentId && report && (
         <TranslationReview
           key={translation.id}
           translation={translation}
+          attachmentId={attachmentId}
           originalUrl={attachmentFileUrl(attachmentId, { inline: true })}
           busy={translationBusy}
           onAccept={(text) => void handleAcceptTranslation(text)}
@@ -353,22 +407,12 @@ export function IntakeFlow({
         />
       )}
 
-      <TemplateNotices
-        phase={phase}
-        templateNote={templateNote}
-        template={template}
-        reviewInstrument={reviewInstrument}
-        attachmentId={attachmentId}
-        report={report}
-        canCreateTemplate={!!onCreateTemplate}
-        genericNoticeDismissed={genericNoticeDismissed}
-        onDismissGeneric={() => setGenericNoticeDismissed(true)}
-        onCreateTemplate={requestTemplate}
-      />
+      {!compactReview && templateNotices}
 
       {phase.name === 'review' && template && (
         <ReviewScreen
           template={template}
+          documentDetails={compactReview ? templateNotices : undefined}
           fields={fields}
           reportDate={reportDate}
           onReportDateChange={setReportDate}
@@ -376,23 +420,24 @@ export function IntakeFlow({
           onDowntimeChange={setDowntime}
           downtimeDays={report?.downtime_working_days ?? null}
           downtimeSaved={!report || (report.report_date === reportDate && sameDowntime(downtimeOf(report), downtime))}
-          fieldConfidences={fieldConfidences}
+          fieldConfidences={report?.review_state?.field_confidences ?? {}}
+          checkedFields={checkedFields}
+          onCheckedFieldsChange={setCheckedFields}
           fieldConfidenceThreshold={fieldConfidenceThreshold}
-          placeholderValues={!liveClaude}
+          placeholderValues={report?.review_state?.placeholder_values ?? !liveClaude}
           onChange={(name, value) => setFields((prev) => ({ ...prev, [name]: value }))}
-          onSave={() => void handleSaveFields(false)}
-          onFinalize={() => void handleSaveFields(true)}
+          draft={draft}
+          onSave={() => void save()}
           originalScanUrl={attachmentId ? attachmentFileUrl(attachmentId) : undefined}
           scanInlineUrl={attachmentId ? attachmentFileUrl(attachmentId, { inline: true }) : undefined}
           scanAttachmentId={attachmentId ?? undefined}
           pdfUrl={report ? reportPdfUrl(report.id) : undefined}
           extractionSeconds={extractionSeconds}
-          busy={saving}
-          saveError={saveError?.message ?? null}
+          busy={busy}
+          saveError={draftError}
           instrumentLine={reviewInstrumentLine}
           onChangeInstrument={classification ? backToClassification : undefined}
-          onBack={classification ? backToClassification : undefined}
-          onRetrySave={saveError ? () => void handleSaveFields(saveError.finalize) : undefined}
+          onBack={classification && !reviewInstrumentLine ? backToClassification : undefined}
         />
       )}
 
@@ -425,7 +470,7 @@ export function IntakeFlow({
         </div>
       )}
 
-      {phase.name === 'done' && report && <DoneScreen report={report} instrumentLabel={reviewInstrument ? `${reviewInstrument.model} · ${reviewInstrument.serial_number}` : undefined} typeLabel={template ? REPORT_TYPE_LABEL[template.report_type] : undefined} onReset={resumeReportId ? () => onCancel?.() : resetToIntake} onOpenReport={onOpenReport} onViewInstrument={onViewInstrument} />}
+      {phase.name === 'done' && report && <DoneScreen report={report} instrumentLabel={reviewInstrument ? `${reviewInstrument.model} · ${reviewInstrument.serial_number}` : undefined} typeLabel={template ? REPORT_TYPE_LABEL[template.report_type] : undefined} onReset={preservedReportId && leaveIntake ? leaveIntake : resetToIntake} onOpenReport={onOpenReport} onViewInstrument={onViewInstrument} />}
 
       {phase.name === 'error' && (
         <div className="section">
@@ -443,9 +488,7 @@ export function IntakeFlow({
             </details>
           )}
           <div className="cta-row">
-            <button className="btn" onClick={resumeReportId ? () => onCancel?.() : resetToIntake}>
-              Start over
-            </button>
+            {!preservedReportId && <button className="btn" onClick={resetToIntake}>Start over</button>}
             {phase.action && (
               <button className="btn primary" id="create-template-action" onClick={phase.action.run}>
                 {phase.action.label}
@@ -457,6 +500,6 @@ export function IntakeFlow({
           </div>
         </div>
       )}
-    </>
+    </DocumentViewport.Provider>
   );
 }

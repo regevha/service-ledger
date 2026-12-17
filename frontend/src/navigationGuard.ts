@@ -14,6 +14,7 @@ export interface LeaveGuard {
 }
 
 export interface NavigationGuardApi {
+  deciding?: boolean;
   setGuard: (guard: LeaveGuard | null) => void;
   /** Run `leave` now, or once the person has chosen when the screen on show has unsaved edits. */
   confirmLeave: (leave: () => void, message?: string) => void;

@@ -1,15 +1,28 @@
 import { useEffect, useState } from 'react';
+import { attachmentFileUrl, type ExtractionJobStatus } from '../../api';
+import { ScanPages } from '../ScanPages';
+
+const JOB_STATUS_TEXT: Record<ExtractionJobStatus, string> = {
+  pending: 'Waiting to process…',
+  translating: 'Checking language…',
+  classifying: 'Identifying the instrument…',
+  extracting: 'Reading the report…',
+  awaiting_approval: 'Waiting for prompt approval.',
+  succeeded: 'Loading the result.',
+  failed: 'Reading stopped.',
+};
 
 export function WorkingPanel({
   label,
+  jobStatus,
   fileName,
-  slow,
+  attachmentId,
   onCancel,
 }: {
   label: string;
+  jobStatus?: ExtractionJobStatus;
   fileName?: string;
-  /** True when a live model is reading the scan, which takes a while. */
-  slow: boolean;
+  attachmentId?: string;
   onCancel?: () => void;
 }) {
   const [seconds, setSeconds] = useState(0);
@@ -19,27 +32,31 @@ export function WorkingPanel({
     return () => clearInterval(timer);
   }, []);
   return (
-    <div className="section working-panel" data-testid="intake-working">
-      <div className="spinner" />
-      <div className="working-text">
-        <div>{label}</div>
-        <div className="working-detail">
-          {fileName && <span className="working-file" data-testid="intake-working-file">{fileName}</span>}
-          <span>{seconds}s</span>
+    <div className={`section intake-working-layout${attachmentId ? ' with-scan' : ''}`} data-testid="intake-working">
+      <div className="working-panel intake-working-status">
+        <div className="spinner" aria-hidden="true" />
+        <div className="working-text">
+          <div role="status">
+            <div>{jobStatus ? JOB_STATUS_TEXT[jobStatus] : label}</div>
+          </div>
+          <div className="working-detail">
+            {fileName && <span className="working-file" data-testid="intake-working-file">{fileName}</span>}
+            <span>Elapsed {seconds}s</span>
+          </div>
+          {onCancel && (
+            <button type="button" className="btn small" data-testid="intake-cancel" onClick={onCancel}>
+              Cancel
+            </button>
+          )}
         </div>
-        {slow && seconds < 90 && <div className="working-detail">Reading a scan usually takes 10–60 seconds; a translated one takes longer.</div>}
-        {slow && seconds >= 90 && <div className="working-detail">Still working — this one is taking longer than usual.</div>}
-        <ul className="working-steps" aria-label="Progress">
-          <li className="done">Scan uploaded</li>
-          <li className="now">{label.replace(/[….]+$/, '')}</li>
-          <li>You check the result</li>
-        </ul>
-        <div className="working-detail">You can leave this tab; the report keeps reading in the background.</div>
       </div>
-      {onCancel && (
-        <button type="button" className="btn small" data-testid="intake-cancel" onClick={onCancel}>
-          Cancel
-        </button>
+      {attachmentId && (
+        <aside className="intake-working-scan" aria-label="Original scan" data-testid="intake-working-scan">
+          <a className="link-button" href={attachmentFileUrl(attachmentId, { inline: true })} target="_blank" rel="noreferrer">
+            View original scan
+          </a>
+          <ScanPages key={attachmentId} attachmentId={attachmentId} />
+        </aside>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 // A comparable picture of what the review form holds: the extracted fields, the service date and
-// (on a repair) the fault date with its two halves.
+// (on a repair) the fault date with its two halves, plus the checked fields.
 // Two snapshots are equal exactly when nothing the user could save differs, whatever order the
 // keys were added in. The review screens compare the current form against the snapshot taken when
 // the values were last extracted or saved, to know whether there are unsaved edits.
@@ -22,12 +22,11 @@ function stable(value: unknown): unknown {
 export function reviewSnapshot(
   fields: Record<string, unknown>,
   reportDate: string | null,
-  downtime?: DowntimeEntry
+  downtime?: DowntimeEntry,
+  checkedFields: string[] = [],
 ): string {
   // JSON.stringify leaves out keys whose value is undefined, so {a: undefined} equals {}.
-  // Without a downtime entry (not a repair) the snapshot is the same as before, so the two forms
-  // of the call agree when the entry is empty.
   const entry = downtime ? normalizeDowntime(downtime) : null;
-  const tail = entry && entry.faultDate ? [entry.faultDate, entry.faultHalf, entry.endHalf] : [];
-  return JSON.stringify([stable(fields), reportDate ?? null, ...tail]);
+  const fault = entry?.faultDate ? [entry.faultDate, entry.faultHalf, entry.endHalf] : null;
+  return JSON.stringify([stable(fields), reportDate ?? null, fault, [...checkedFields].sort()]);
 }

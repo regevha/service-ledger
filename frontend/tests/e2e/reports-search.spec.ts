@@ -1,7 +1,7 @@
 import { test, expect } from './coverage';
 import { startEditing } from './edit-helper';
 import { TIMEOUT } from './timeouts';
-import { finalizeFromReview } from './finalize-helper';
+import { draftActions, finalizeFromReview, finishReview } from './finalize-helper';
 import { seedReport } from './helpers/api';
 
 // The reports search/list screen (§7/§9) — filters, the empty state, and the
@@ -93,9 +93,9 @@ test.describe('reports search screen', () => {
     await expect(page.locator('button:has-text("Save corrections")')).toBeVisible();
     // finalize_report (backend §9) 409s outside extracted/in_review — the
     // button is withheld rather than surfacing that error after the click.
-    await expect(page.locator('button:has-text("Save & finalize report")')).toHaveCount(0);
+    await expect(finishReview(page)).toHaveCount(0);
 
-    await page.click('.back-link');
+    await page.getByRole('button', { name: 'Back to reports' }).click();
     await expect(page.locator('.report-table')).toBeVisible();
     await expect(page.getByTestId('report-row').filter({ hasText: marker })).toBeVisible();
   });
@@ -110,12 +110,11 @@ test.describe('reports search screen', () => {
     await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
 
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
-    await expect(page.locator('.report-heading-meta')).toContainText('Extracted');
-    const finalizeButton = page.locator('button:has-text("Save & finalize report")');
-    await expect(finalizeButton).toBeVisible();
+    await expect(page.locator('.report-heading-meta')).toContainText('LSRFortessa');
+    await expect(draftActions(page)).toBeVisible();
 
     await finalizeFromReview(page);
-    await expect(page.locator('.report-heading-meta')).toContainText('Finalized', { timeout: TIMEOUT.ui });
-    await expect(page.locator('button:has-text("Save & finalize report")')).toHaveCount(0);
+    await expect(page.getByTestId('report-completion')).toContainText('Report finalized', { timeout: TIMEOUT.ui });
+    await expect(finishReview(page)).toHaveCount(0);
   });
 });

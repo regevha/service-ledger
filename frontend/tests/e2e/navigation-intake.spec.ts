@@ -1,3 +1,4 @@
+import { tagNextReport } from './helpers/tagReport';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
@@ -5,7 +6,7 @@ import { uniqueFixture } from './unique-upload';
 import { TIMEOUT } from './timeouts';
 import { API_BASE, seedReport } from './helpers/api';
 
-import { finalizeFromReview } from './finalize-helper';
+import { draftSaved, finalizeFromReview, finishReview } from './finalize-helper';
 // UI review items #16-#19: the processing panel (what is being read, how long, a way out), the
 // success screen (where to go next), the one-line classify instruction, and the address bar
 // following the app (Refresh, Back and bookmarks).
@@ -15,9 +16,9 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')
 
 async function finalizeOne(page: import('@playwright/test').Page, technician: string) {
   await page.goto('/#/new');
-  await page.fill('input[placeholder="Your name (optional)"]', technician);
+  await tagNextReport(page, technician);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
   await finalizeFromReview(page);
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
@@ -94,12 +95,14 @@ test.describe('intake flow', () => {
     // Cancel cannot stop the upload already on its way: it carries on in the background. Waiting for
     // its answer (and for the network to go quiet after it) is how the test knows the abandoned run is over.
     const abandonedUpload = page.waitForResponse((r) => r.request().method() === 'POST' && /\/reports\/[^/]+\/attachments$/.test(r.url()));
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-upload').click();
 
     const panel = page.getByTestId('intake-working');
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId('intake-working-file')).toContainText('.pdf');
     await expect(panel).toContainText(/\d+s/);
+    await expect(panel.getByText('Scan uploaded', { exact: true })).toHaveCount(0);
+    await expect(panel.getByTestId('intake-working-scan')).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Cancel' })).toBeVisible();
 
     await panel.getByRole('button', { name: 'Cancel' }).click();
@@ -112,33 +115,58 @@ test.describe('intake flow', () => {
     await expect(page.getByTestId('intake-working')).toHaveCount(0);
   });
 
-  test('while saving: the review screen stays in place, both buttons wait, and there is nothing to cancel', async ({ page }) => {
+  test('while reading: the stored scan is visible before the result arrives', async ({ page }) => {
+    let releasePoll!: () => void;
+    const holdPoll = new Promise<void>((resolve) => { releasePoll = resolve; });
+    await page.route('**/extraction-jobs/*', async (route) => {
+      await holdPoll;
+      await route.continue();
+    });
+    await page.goto('/#/new');
+    await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+    await page.getByTestId('intake-upload').click();
+
+    try {
+      const panel = page.getByTestId('intake-working');
+      await expect(panel.getByRole('status').first()).toBeVisible();
+      const preview = panel.getByRole('complementary', { name: 'Original scan' });
+      await expect(preview.getByRole('link', { name: 'View original scan' })).toHaveAttribute('href', /\/attachments\/[^/]+\/file\?inline=1$/);
+      const firstPage = preview.getByRole('img', { name: /Scan page 1 of/ });
+      await expect(firstPage).toBeVisible();
+      await expect.poll(() => firstPage.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    } finally {
+      releasePoll();
+    }
+    await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
+    await expect(page.getByTestId('intake-working')).toHaveCount(0);
+  });
+
+  test('while finalizing: the review screen stays in place and Confirm & finish waits', async ({ page }) => {
     await page.route('**/reports/*/finalize', async (route) => {
       await new Promise((r) => setTimeout(r, 1200));
       await route.continue();
     });
     await page.goto('/#/new');
     await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-upload').click();
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
     await finalizeFromReview(page);
-    // The form is still there; the buttons say what is happening and cannot be pressed twice.
-    await expect(page.locator('button:has-text("Finalizing…")')).toBeDisabled();
-    await expect(page.locator('button:has-text("Save corrections")')).toBeDisabled();
+    await expect(draftSaved(page)).toHaveText('Saving…');
+    await expect(finishReview(page)).toBeDisabled();
     await expect(page.getByTestId('field-list')).toBeVisible();
     await expect(page.locator('.working-panel')).toHaveCount(0);
-    await expect(page.locator('.steps .step.active')).toContainText('Review & finalize');
-    await expect(page.locator('.success-panel')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.steps')).toHaveCount(0);
+    await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: 15_000 });
   });
 
-  test('the success screen says where to go next: no internal id, ISO date, all steps done', async ({ page }) => {
+  test('the success screen says where to go next: no internal id, day-first date, no obsolete steps', async ({ page }) => {
     const marker = `E2E-Done-${Date.now()}`;
     await finalizeOne(page, marker);
     const panel = page.getByTestId('intake-success');
     await expect(panel.locator('code')).toHaveCount(0);
     await expect(panel).not.toContainText(/[0-9a-f]{8}\b.*finalized/);
-    await expect(panel).toContainText(/Saved on \d{4}-\d{2}-\d{2}/);
-    await expect(page.locator('.steps .step.done')).toHaveCount(3);
+    await expect(panel).toContainText(/Saved on \d{2}\/\d{2}\/\d{4}/);
+    await expect(page.locator('.steps .step.done')).toHaveCount(0);
     await expect(page.locator('.steps .step.active')).toHaveCount(0);
 
     await panel.getByTestId('intake-open-report').click();
@@ -158,7 +186,7 @@ test.describe('intake flow', () => {
     // The sample work order's name is one of the stub's "needs confirming" markers (see manual-confirm.spec.ts).
     await page.goto('/#/new');
     await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf')));
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-upload').click();
     const hint = page.locator('.section:has(.section-title:has-text("Detected from the document")) .hint-text');
     await expect(hint).toBeVisible({ timeout: TIMEOUT.flow });
     // The sample's report type is unclear, so the line names it instead of the general request.

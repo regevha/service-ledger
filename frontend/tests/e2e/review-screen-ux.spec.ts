@@ -6,7 +6,7 @@ import { startEditing } from './edit-helper';
 import { uniqueFixture } from './unique-upload';
 import { fieldLabel } from '../../src/fieldLabels';
 import { reviewSnapshot } from '../../src/reviewSnapshot';
-import { finalizeFromReview } from './finalize-helper';
+import { draftActions, draftSaved, advanceToReviewField, finalizeFromReview, finishReview, flagReviewFields } from './finalize-helper';
 import { createNumericModel } from './numeric-fixture';
 import { TIMEOUT } from './timeouts';
 import { seedReport, API_BASE } from './helpers/api';
@@ -26,10 +26,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 async function readSampleWorkOrder(page: Page) {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf')));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   await confirmClassification(page);
-  await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
+  await expect(page.getByTestId('field-list').locator('.field').first()).toBeVisible({ timeout: TIMEOUT.flow });
 }
 
 test('fieldLabel: readable names, abbreviations in capitals, no unit said twice', () => {
@@ -61,7 +61,7 @@ test('field names read as words, not as stored names', async ({ page, request })
 test.describe('scan beside the fields', () => {
   test('wide screen: the scan sits next to the fields, can be hidden, and stays hidden', async ({ page, request }) => {
     const marker = `E2E-Scan-${Date.now()}`;
-    await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker });
+    await seedReport(request, { finalize: true, model: 'LSRFortessa', reportType: 'repair', technician: marker });
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.addInitScript(() => {
       if (!sessionStorage.getItem('seeded')) {
@@ -98,34 +98,33 @@ test.describe('scan beside the fields', () => {
     await page.setViewportSize({ width: 800, height: 900 });
     await openReviewFromList(page, marker);
     await expect(page.locator('.review-scan')).toHaveCount(0);
-    await expect(page.locator('a:has-text("View original scan")')).toBeVisible();
+    await page.getByRole('button', { name: 'Report actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'View original scan' })).toBeVisible();
     await expect(page.locator('button:has-text("Hide scan")')).toHaveCount(0);
   });
 });
 
-test('the action bar stays in view while a long form scrolls', async ({ page, request }) => {
-  const marker = `E2E-Sticky-${Date.now()}`;
+test('desktop: the action bar follows the continuous field list', async ({ page, request }) => {
+  const marker = 'E2E-ReviewBar-' + Date.now();
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker });
   await page.setViewportSize({ width: 1000, height: 500 });
   await openReviewFromList(page, marker);
-  const bar = page.locator('.review-actions');
-  const box = await bar.boundingBox();
-  expect(box!.y + box!.height).toBeLessThanOrEqual(500);
-  await expect(page.locator('button:has-text("Save corrections")')).toBeInViewport();
+  const bar = draftActions(page);
+  const [actions, fields] = await Promise.all([bar.boundingBox(), page.getByTestId('field-list').boundingBox()]);
+  expect(actions!.y).toBeGreaterThanOrEqual(fields!.y + fields!.height);
+  await bar.scrollIntoViewIfNeeded();
+  await expect(bar.getByRole('button')).toBeInViewport();
 });
 
-test('"Next" jumps to the fields that need attention', async ({ page }) => {
+test('an attention chip navigates to the first flagged field without checking it', async ({ page }) => {
   await readSampleWorkOrder(page);
   const flagged = page.locator('.field.pending');
-  const n = await flagged.count();
-  expect(n, 'the sample work order always has flagged fields').toBeGreaterThanOrEqual(2);
-  await expect(page.locator('.review-actions-status')).toContainText(`${n} field`);
-  for (let i = 0; i < n; i++) {
-    await page.click('.review-actions button:has-text("Next")');
-    await expect
-      .poll(() => page.evaluate(() => document.activeElement?.closest('.field')?.className ?? ''))
-      .toContain('pending');
-  }
+  const count = await flagged.count();
+  expect(count).toBeGreaterThanOrEqual(2);
+  await expect(finishReview(page)).toBeDisabled();
+  await page.getByTestId('attention-strip').getByRole('button').first().click();
+  await expect(flagged.first()).toBeInViewport();
+  await expect(flagged).toHaveCount(count);
 });
 
 test('a finalized report is read-only until Edit, and locks again after saving', async ({ page, request }) => {
@@ -177,8 +176,8 @@ test('the banner lines up with the fields instead of being inset twice', async (
   await page.setViewportSize({ width: 800, height: 900 });
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')));
-  await page.click('button:has-text("Upload & classify")');
-  await page.waitForSelector('[data-testid="field-list"]', { timeout: TIMEOUT.flow });
+  await page.getByTestId('intake-upload').click();
+  await page.waitForSelector('[data-testid="field-list"] .field', { timeout: TIMEOUT.flow });
   const banner = page.locator('#placeholder-notice');
   await expect(banner).toBeVisible();
   const [b, l] = await Promise.all([banner.boundingBox(), page.getByTestId('field-list').boundingBox()]);
@@ -191,7 +190,9 @@ test('phone: each part is a small labelled card, not a row of squeezed boxes', a
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker });
   await page.setViewportSize({ width: 390, height: 844 });
   await openReviewFromList(page, marker);
-  const field = page.locator('.field', { hasText: 'Components replaced' });
+  const field = page.locator('[data-field=components_replaced]');
+  await advanceToReviewField(page, field);
+  if (await field.getByText('No components replaced').isVisible()) await field.getByRole('button', { name: /Add component/ }).click();
   await expect(field.locator('.object-array-head')).toBeHidden();
   const cell = field.locator('.object-array-row > span[data-label]').first();
   const label = await cell.evaluate((el) => getComputedStyle(el, '::before').content);
@@ -262,19 +263,12 @@ const CONFIDENT_SCAN = path.join(__dirname, 'fixtures', 'synthetic-confident-sca
 async function openIntakeReview(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
-  await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
+  await page.getByTestId('intake-upload').click();
+  await page.waitForSelector('[data-testid="field-list"] .field', { timeout: 30_000 });
 }
 
-// Whether the stub flags any field varies from run to run. Reporting the service date at 10% confidence
-// makes at least one field flagged every time, for specs that need something to be flagged.
-async function flagServiceDate(page: import('@playwright/test').Page) {
-  await page.route('**/extraction-jobs/*', async (route) => {
-    const response = await route.fetch();
-    const job = await response.json();
-    if (job && typeof job === 'object') job.field_confidences = { ...(job.field_confidences ?? {}), report_date: 0.1 };
-    await route.fulfill({ response, json: job });
-  });
+function flagServiceDate(page: Page) {
+  return flagReviewFields(page, { report_date: 0.1 });
 }
 
 // The first text box or number box among the fields: something safe to type into.
@@ -300,7 +294,7 @@ test('reviewSnapshot: same content is equal in any key order; a changed value or
   expect(reviewSnapshot({ a: 1, b: undefined }, null)).toBe(reviewSnapshot({ a: 1 }, null));
 });
 
-test('saving corrections keeps the review screen: typed values and checked marks survive', async ({ page }) => {
+test('auto-save keeps the review screen: typed values and checked marks survive', async ({ page }) => {
   await flagServiceDate(page);
   await openIntakeReview(page);
   const flagged = await page.locator('.field.pending').count();
@@ -308,15 +302,14 @@ test('saving corrections keeps the review screen: typed values and checked marks
   await page.locator('.field.pending').first().getByRole('button', { name: 'Mark as checked' }).click();
   await editable(page).fill('12');
 
-  await page.click('button:has-text("Save corrections")');
-  await expect(page.locator('.toast')).toHaveText('Saved');
+  await expect(draftSaved(page)).toHaveText('✓ Saved');
   await expect(page.locator('.working-panel')).toHaveCount(0);
   // The mark is still there (the field did not come back flagged) and so is what was typed.
   await expect(page.locator('.field.pending')).toHaveCount(flagged - 1);
   await expect(editable(page)).toHaveValue('12');
 });
 
-test('a failed save stays on the screen with the reason and a Try again; nothing typed is lost', async ({ page }) => {
+test('a failed auto-save stays on the screen with a Retry; nothing typed is lost', async ({ page }) => {
   let failNext = true;
   await page.route('**/reports/*/fields', (route) => {
     if (route.request().method() === 'PATCH' && failNext) {
@@ -328,23 +321,24 @@ test('a failed save stays on the screen with the reason and a Try again; nothing
   await openIntakeReview(page);
   await editable(page).fill('12');
 
-  await page.click('button:has-text("Save corrections")');
-  const error = page.locator('#save-error');
-  await expect(error).toContainText('Simulated save failure');
+  const error = draftActions(page).getByRole('alert');
+  await expect(error).toHaveText('Not saved');
+  await expect(page.locator('#save-error')).toContainText('Simulated save failure');
   await expect(page.getByTestId('field-list')).toBeVisible();
   await expect(page.locator('button:has-text("Start over")')).toHaveCount(0);
   await expect(editable(page)).toHaveValue('12');
-  await expect(page.locator('button:has-text("Save corrections")')).toBeEnabled();
+  const retry = draftActions(page).getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeEnabled();
   expect(await leavingIsGuarded(page)).toBe(true); // still unsaved
 
-  await error.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('.toast')).toHaveText('Saved');
-  await expect(page.locator('#save-error')).toHaveCount(0);
+  await retry.click();
+  await expect(draftSaved(page)).toHaveText('✓ Saved');
+  await expect(error).toHaveCount(0);
   await expect(editable(page)).toHaveValue('12');
   expect(await leavingIsGuarded(page)).toBe(false);
 });
 
-test('a failed finalize stays on the screen, and Try again finalizes', async ({ page }) => {
+test('a failed finalize stays on the screen, and Retry finalizes', async ({ page }) => {
   await flagServiceDate(page);
   let failNext = true;
   await page.route('**/reports/*/finalize', (route) => {
@@ -362,8 +356,8 @@ test('a failed finalize stays on the screen, and Try again finalizes', async ({ 
   await expect(page.getByTestId('field-list')).toBeVisible();
   await expect(editable(page)).toHaveValue('12');
 
-  await page.locator('#save-error').getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('.success-panel')).toBeVisible({ timeout: 15_000 });
+  await draftActions(page).getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: 15_000 });
 });
 
 test('reloading or closing the page asks first only while there are unsaved edits', async ({ page }) => {
@@ -373,15 +367,14 @@ test('reloading or closing the page asks first only while there are unsaved edit
   await editable(page).fill('12');
   expect(await leavingIsGuarded(page)).toBe(true);
 
-  await page.click('button:has-text("Save corrections")');
-  await expect(page.locator('.toast')).toHaveText('Saved');
+  await expect(draftSaved(page)).toHaveText('✓ Saved');
   expect(await leavingIsGuarded(page)).toBe(false);
 
-  // Marking a flagged field as checked changes no value, so it is not an unsaved edit.
+  // Review checks are part of the saved state even when the field value is unchanged.
   const flagged = page.locator('.field.pending');
   if ((await flagged.count()) > 0) {
     await flagged.first().getByRole('button', { name: 'Mark as checked' }).click();
-    expect(await leavingIsGuarded(page)).toBe(false);
+    expect(await leavingIsGuarded(page)).toBe(true);
   }
 });
 
@@ -395,8 +388,7 @@ test('a saved draft: edits are guarded until saved, and saving keeps the screen'
   await text.fill('Edited on the saved report');
   expect(await leavingIsGuarded(page)).toBe(true);
 
-  await page.click('button:has-text("Save corrections")');
-  await expect(page.locator('.toast')).toHaveText('Saved');
+  await expect(draftSaved(page)).toHaveText('✓ Saved');
   await expect(page.locator('.working-panel')).toHaveCount(0);
   await expect(text).toHaveValue('Edited on the saved report');
   expect(await leavingIsGuarded(page)).toBe(false);
@@ -422,55 +414,20 @@ test('a finalized report being edited: guarded until saved, then read-only again
   expect(await leavingIsGuarded(page)).toBe(false);
 });
 
-// Finalizing with fields still flagged asks first (PR 2 of the review-and-finalize plan).
-
-test('finalizing with flagged fields asks first; Review them goes to the first flagged field', async ({ page }) => {
+test('desktop: finish becomes available only after every flagged field is checked', async ({ page }) => {
   await flagServiceDate(page);
   await openIntakeReview(page);
-  const flagged = await page.locator('.field.pending').count();
-  expect(flagged).toBeGreaterThan(0);
+  const flagged = page.locator('.field.pending');
+  expect(await flagged.count()).toBeGreaterThan(0);
+  await expect(finishReview(page)).toBeDisabled();
+  await expect(page.getByTestId('intake-success')).toHaveCount(0);
 
-  await page.click('button:has-text("Save & finalize report")');
-  const confirm = page.locator('#finalize-confirm');
-  await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText(`${flagged} field${flagged === 1 ? '' : 's'} still need${flagged === 1 ? 's' : ''} attention`);
-  await expect(page.locator('.success-panel')).toHaveCount(0); // nothing was finalized yet
-
-  await confirm.getByRole('button', { name: 'Review them' }).click();
-  await expect(confirm).toHaveCount(0);
-  await expect(page.getByTestId('field-list')).toBeVisible();
-  await expect
-    .poll(() => page.evaluate(() => document.activeElement?.closest('.field')?.className ?? ''))
-    .toContain('pending');
-  await expect(page.locator('.field.pending')).toHaveCount(flagged); // reviewing does not check anything off
-});
-
-test('Escape closes the question, and "Finalize anyway" finalizes', async ({ page }) => {
-  await flagServiceDate(page);
-  await openIntakeReview(page);
-  expect(await page.locator('.field.pending').count()).toBeGreaterThan(0);
-
-  await page.click('button:has-text("Save & finalize report")');
-  await expect(page.locator('#finalize-confirm')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#finalize-confirm')).toHaveCount(0);
-  await expect(page.locator('.success-panel')).toHaveCount(0);
-
-  await page.click('button:has-text("Save & finalize report")');
-  await page.getByRole('button', { name: 'Finalize anyway' }).click();
-  await expect(page.locator('.success-panel')).toBeVisible({ timeout: 15_000 });
-});
-
-test('with nothing flagged, finalizing goes straight through with no question', async ({ page }) => {
-  await flagServiceDate(page); // flagged at first, so the check-off loop below is exercised on every run
-  await openIntakeReview(page);
-  // Check every flagged field off, one at a time (each press removes one from the list).
-  while ((await page.locator('.field.pending').count()) > 0) {
-    await page.locator('.field.pending').first().getByRole('button', { name: 'Mark as checked' }).click();
+  while (await flagged.count()) {
+    await flagged.first().getByRole('button', { name: /^Mark as checked:/ }).click();
   }
-  await page.click('button:has-text("Save & finalize report")');
+  await finishReview(page).click();
   await expect(page.locator('#finalize-confirm')).toHaveCount(0);
-  await expect(page.locator('.success-panel')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
 });
 
 test('finalizing twice at the API returns the report quietly, so a retry after a lost reply works', async ({ request }) => {

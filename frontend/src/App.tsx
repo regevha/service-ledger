@@ -18,6 +18,10 @@ import { InstrumentAskContext } from './instrumentAskContext';
 import type { InstrumentAsk } from './instrumentAsk';
 import { KeptSearchGate, KeptSearchProvider } from './components/KeptSearchProvider';
 import { NavigationGuardContext, type LeaveGuard } from './navigationGuard';
+import { ReportCompletionContext } from './reportCompletionContext';
+import { rememberQueue, restoreQueue } from './batchCompletion';
+import type { BatchItem } from './batchState';
+import { chooseIntakeRoute } from './uploadFiles';
 import type { ReportFilters } from './api';
 import type { TemplateRequest } from './templateRequest';
 import './App.css';
@@ -47,6 +51,7 @@ interface Route {
 
 function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts[0] === 'new' && parts[1] === 'queue') return { view: 'batch', sub: '' };
   const view = VIEWS.find((v) => v === parts[0]) ?? 'home';
   return { view, sub: view === 'reports' || view === 'admin' || view === 'new' ? parts.slice(1).join('/') : '' };
 }
@@ -76,14 +81,29 @@ export default function App() {
   const [resumeReportId, setResumeReportId] = useState<string | undefined>(() => route.view === 'new' ? route.sub || undefined : undefined);
   // Once the several-files screen has been opened it stays mounted (hidden), so its list survives checking a report.
   const [batchOpened, setBatchOpened] = useState(false);
+  const [batchItems, setBatchItems] = useState<BatchItem[]>(restoreQueue);
+  useEffect(() => rememberQueue(batchItems), [batchItems]);
   // Files dropped on Home, waiting for the several-files screen to take them (a new nonce is a new drop).
-  const [incomingFiles, setIncomingFiles] = useState<{ files: File[]; nonce: number } | null>(null);
+  const [intakeStart, setIntakeStart] = useState<{ files: File[] } | { resume: BatchItem } | null>(null);
+  const [incomingFiles, setIncomingFiles] = useState<{ files: File[]; nonce: number }[]>([]);
+  const incomingNonce = useRef(0);
+  const [groupingCount, setGroupingCount] = useState(0);
+  const queueCount = groupingCount + batchItems.filter(item => item.state !== 'approved').length +
+    incomingFiles.reduce((n, entry) => n + entry.files.length, 0);
   const openBatchWith = (files: File[]) => {
-    setIncomingFiles((prev) => ({ files, nonce: (prev?.nonce ?? 0) + 1 }));
+    const nonce = ++incomingNonce.current;
+    setIncomingFiles(prev => [...prev, { files, nonce }]);
     navigate('batch');
   };
+  function openHomeFiles(files: File[]) {
+    if (chooseIntakeRoute(files).kind !== 'single') return openBatchWith(files);
+    setIntakeStart({ files });
+    setIntakeKey(k => k + 1);
+    navigate('new');
+  }
   // Filters a plain-words request on Home turned into, waiting for the Reports screen to start with them.
   const [homeFilters, setHomeFilters] = useState<ReportFilters | null>(null);
+  const emptyQueue = view === 'batch' && queueCount === 0 && batchItems.length === 0;
   if (view === 'batch' && !batchOpened) setBatchOpened(true);
   // A report waiting for a template of its own: the Templates tab opens a
   // prefilled form for it, and when a template is saved the intake flow reads
@@ -115,7 +135,7 @@ export default function App() {
   // Templates tab builds a template for it).
   const navigate = useCallback(
     (next: View, sub = '', opts: { force?: boolean } = {}) => {
-      const hash = `#/${next}${sub ? `/${sub}` : ''}`;
+      const hash = next === 'batch' ? '#/new/queue' : `#/${next}${sub ? `/${sub}` : ''}`;
       const go = () => {
         // A pending template request only lives while the Templates tab is showing it.
         if (next !== 'templates') setTemplateRequest(null);
@@ -129,7 +149,52 @@ export default function App() {
     },
     [requestLeave]
   );
-  const selectView = (next: View) => navigate(next);
+  useEffect(() => {
+    if (view !== 'batch') return;
+    const hash = emptyQueue ? '#/new' : '#/new/queue';
+    if (window.location.hash !== hash) {
+      shownHash.current = hash;
+      window.history.replaceState(null, '', hash);
+    }
+    if (emptyQueue) {
+      setResumeReportId(undefined);
+      setRoute({ view: 'new', sub: '' });
+    }
+  }, [view, emptyQueue]);
+  const selectView = (next: View) => navigate(next === 'new' && queueCount > 0 && view !== 'new' ? 'batch' : next);
+
+  const markFinalized = useCallback((reportId: string) => {
+    setBatchItems((items) => {
+      const item = items.find((entry) => entry.reportId === reportId && entry.state !== 'approved');
+      if (!item) return items;
+      return items.map((entry) => entry === item ? { ...entry, state: 'approved' } : entry);
+    });
+  }, []);
+  const openQueuedReport = useCallback((reportId: string) => {
+    const item = batchItems.find(entry => entry.reportId === reportId);
+    if (item?.state === 'attention' && item.resume === 'interrupted') {
+      navigate('new', reportId);
+    } else if (item?.state === 'attention' && item.resume) {
+      setIntakeStart({ resume: item });
+      setIntakeKey(k => k + 1);
+      navigate('new');
+    } else navigate('reports', reportId);
+  }, [batchItems, navigate]);
+  const reportCompletion = useMemo(() => ({
+    batchItems,
+    markFinalized,
+    openReport: openQueuedReport,
+    openInstrument: (instrumentId: string) => navigate('reports', `instrument/${instrumentId}`),
+    openBatch: () => navigate('batch'),
+    goHome: () => navigate('home'),
+    uploadMore: (finishedBatch: boolean) => {
+      requestLeave(() => {
+        if (finishedBatch) setBatchItems((items) => items.every((item) => item.state === 'approved') ? [] : items);
+        setIntakeKey(k => k + 1);
+        navigate('new', '', { force: true });
+      }, { target: 'new' });
+    },
+  }), [batchItems, markFinalized, navigate, requestLeave, openQueuedReport]);
 
   // A question about instruments ("more than 2 repairs this year") is answered on the Instruments tab, not by a report search.
   const [instrumentAsk, setInstrumentAsk] = useState<InstrumentAsk | null>(null);
@@ -175,12 +240,13 @@ export default function App() {
 
   const guardApi = useMemo(
     () => ({
+      deciding: pendingLeave !== null,
       setGuard: (guard: LeaveGuard | null) => {
         guardRef.current = guard;
       },
       confirmLeave: (leave: () => void, message?: string) => requestLeave(leave, { message }),
     }),
-    [requestLeave]
+    [pendingLeave, requestLeave]
   );
 
   async function saveAndLeave() {
@@ -226,7 +292,7 @@ export default function App() {
 
   // A file dropped anywhere that is not the upload box would make the browser open it
   // in this tab and leave the app, losing a report that is half reviewed. Cancel that;
-  // the upload box handles its own drops.
+  // The active report picker handles page-wide drops on upload screens.
   useEffect(() => {
     const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
     const block = (e: DragEvent) => {
@@ -244,17 +310,13 @@ export default function App() {
     <KeptSearchProvider>
     <InstrumentAskContext.Provider value={instrumentAskApi}>
     <NavigationGuardContext.Provider value={guardApi}>
+    <ReportCompletionContext.Provider value={reportCompletion}>
     <div className="wrap">
       <header className="topbar">
         <button type="button" className="masthead masthead-link" data-testid="masthead-home" aria-label="ServiceLedger, go to Home" onClick={() => selectView('home')}>
           <span className="mark" /> ServiceLedger
         </button>
         <TopbarTabs view={view} onSelect={selectView} />
-        {view !== 'new' && (
-          <button className="btn primary topbar-new" data-testid="topbar-new-report" onClick={() => selectView('new')}>
-            + New report
-          </button>
-        )}
         {askAvailable && <AskSheetButton onOpen={() => setAskOpen(true)} />}
         <ThemeToggle />
       </header>
@@ -285,6 +347,11 @@ export default function App() {
             <IntakeFlow
               key={`${intakeKey}:${resumeReportId ?? ''}`}
               resumeReportId={resumeReportId}
+              start={intakeStart}
+              onStartConsumed={() => setIntakeStart(null)}
+              queueCount={queueCount}
+              onQueueUpdate={(id, patch) => setBatchItems(items => items.map(item =>
+                item.reportId === id ? { ...item, ...patch } : item))}
               instruments={instruments}
               instrumentsError={instrumentsError}
               fieldConfidenceThreshold={config.field_confidence_threshold}
@@ -306,7 +373,10 @@ export default function App() {
         )}
         {(view === 'batch' || batchOpened) && (
           <div hidden={view !== 'batch'}>
-            <BatchIntake active={view === 'batch'} incoming={incomingFiles} onOpenReport={(reportId) => navigate('reports', reportId)} onBack={() => navigate('new')} />
+            <BatchIntake active={view === 'batch'} items={batchItems} setItems={setBatchItems} incoming={incomingFiles}
+              onGroupingChange={setGroupingCount}
+              onIncomingHandled={nonce => setIncomingFiles(prev => prev.filter(request => request.nonce !== nonce))}
+              onResume={openQueuedReport} onOpenReport={reportCompletion.openReport} />
           </div>
         )}
         {view === 'home' && (
@@ -316,14 +386,15 @@ export default function App() {
             onOpenReport={(reportId) => navigate('reports', reportId)}
             onContinueReport={(reportId) => navigate('new', reportId)}
             onOpenInstrument={(instrumentId) => navigate('reports', `instrument/${instrumentId}`)}
-            onNewReport={() => selectView('new')}
+            queueCount={queueCount}
+            onOpenQueue={() => navigate('batch')}
             onOpenReports={() => selectView('reports')}
             onOpenInstruments={() => selectView('instruments')}
             onAsk={(filters) => {
               setHomeFilters(filters);
               navigate('reports');
             }}
-            onFiles={openBatchWith}
+            onFiles={openHomeFiles}
           />
         )}
         {view === 'analytics' && (
@@ -400,6 +471,7 @@ export default function App() {
         />
       )}
     </div>
+    </ReportCompletionContext.Provider>
     </NavigationGuardContext.Provider>
     </InstrumentAskContext.Provider>
     </KeptSearchProvider>

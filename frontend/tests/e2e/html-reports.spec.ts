@@ -22,12 +22,12 @@ const errorHtml = (token: string) =>
 test('an HTML page that is not a service report is rejected, with no draft left', async ({ page, request }) => {
   const before = new Set(await listReportIds(request));
   await page.goto('/#/new');
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByTestId('intake-file-input').setInputFiles({
     name: 'error-page.html',
     mimeType: 'text/html',
     buffer: Buffer.from(errorHtml(unique())),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   await expect(page.getByText("This doesn't look like a service report.")).toBeVisible({ timeout: TIMEOUT.flow });
   await expect(page.getByRole('button', { name: /Confirm & continue/ })).toHaveCount(0);
@@ -47,24 +47,24 @@ test('an HTML service report is accepted and shown as a PDF copy or text, not as
 async function acceptedReportFlow(page: Page, request: APIRequestContext) {
   const token = unique();
   await page.goto('/#/new');
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByTestId('intake-file-input').setInputFiles({
     name: `othermaker-QQ${token.slice(-4)}-report.html`,
     mimeType: 'text/html',
     buffer: Buffer.from(reportHtml(token)),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   // Past the gate: the report is recognised, so the confirm screen (not the rejection) appears.
   await expect(page.getByText('Detected from the document')).toBeVisible({ timeout: TIMEOUT.flow });
   await expect(page.getByText("This doesn't look like a service report.")).toHaveCount(0);
 
   // The original pane shows the report (a PDF copy or its text, never the markup); no script of the file ran.
-  await page.getByRole('button', { name: 'Show scan' }).click();
-  // Beside the fields: the HTML drawn as a page image (a PDF copy made by headless Chromium), not its markup.
-  // (The pane is an iframe on the inline file; headless Chromium cannot draw PDFs there, so check what it points to.)
-  const src = await page.locator('aside[aria-label="Original scan"] iframe').getAttribute('src', { timeout: TIMEOUT.ui });
-  expect(src).toBeTruthy();
-  const inline = await request.get(src!.split('#')[0]);
+  const show = page.getByRole('button', { name: 'Show scan' });
+  if (await show.isVisible()) await show.click();
+  const pane = page.locator('aside[aria-label="Original scan"]');
+  await expect(pane.locator('.original-text-body, img').first()).toBeVisible();
+  const src = await page.getByRole('link', { name: 'View original scan' }).getAttribute('href');
+  const inline = await request.get(src!.split('?')[0] + '?inline=1');
   // The PDF copy when the backend has Chromium, else the extracted text; never the page itself.
   // E2E_EXPECT_HTML_PDF=1 (backend started with HTML_PDF_CHROMIUM_PATH) makes the text fallback a failure,
   // and also checks the page images the review screens draw from.

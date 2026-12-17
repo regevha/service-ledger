@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './coverage';
 import { API_BASE, seedReport } from './helpers/api';
-import { finalizeFromReview } from './finalize-helper';
+import { draftActions, draftSaved } from './finalize-helper';
 import { TIMEOUT } from './timeouts';
 
 // What a person sees when the backend cannot be reached (server down, network drop), screen by screen.
@@ -45,25 +45,30 @@ for (const screen of SCREENS) {
   });
 }
 
-test('Review: saving while the backend is down shows the error with Try again, and Try again saves once it is back', async ({ page, request }) => {
-  const technician = `E2E-OfflineSave-${Date.now()}`;
-  const seeded = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician });
+test('Review: an offline auto-save keeps the edit and Retry saves after reconnecting', async ({ page, request }) => {
+  const technician = 'E2E-OfflineSave-' + Date.now();
+  const { reportId } = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician });
   await page.goto('/#/reports');
   await page.getByTestId('report-row').filter({ hasText: technician }).first().click();
-  await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
+  const field = page.locator('[data-field=fault_description] textarea');
+  await expect(field).toBeVisible({ timeout: TIMEOUT.ui });
 
   const backend = await backendDown(page);
-  await finalizeFromReview(page);
-  const alert = page.getByRole('alert').filter({ has: page.locator('#save-error') });
-  await expect(alert).toBeVisible({ timeout: TIMEOUT.ui });
-  await expect(alert.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.getByTestId('field-list'), 'the form and what was typed stay on screen').toBeVisible();
-  expect((await (await request.get(`${API_BASE}/reports/${seeded.reportId}`)).json()).status, 'nothing was saved').not.toBe('finalized');
+  await field.fill('Edited while offline');
+  const actions = draftActions(page);
+  const error = actions.getByRole('alert');
+  const retry = actions.getByRole('button', { name: 'Retry', exact: true });
+  await expect(error).toHaveText('Not saved', { timeout: TIMEOUT.ui });
+  await expect(retry).toBeVisible();
+  await expect(field).toHaveValue('Edited while offline');
+  const report = () => request.get(API_BASE + '/reports/' + reportId);
+  expect((await (await report()).json()).extracted_fields.fault_description).not.toBe('Edited while offline');
 
   await backend.up();
-  await alert.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('#save-error')).toHaveCount(0, { timeout: TIMEOUT.ui });
-  await expect.poll(async () => (await (await request.get(`${API_BASE}/reports/${seeded.reportId}`)).json()).status, { timeout: TIMEOUT.ui }).toBe('finalized');
+  await retry.click();
+  await expect(error).toHaveCount(0, { timeout: TIMEOUT.ui });
+  await expect(draftSaved(page)).toHaveText('✓ Saved');
+  expect((await (await report()).json()).extracted_fields.fault_description).toBe('Edited while offline');
 });
 
 // ---- The failure itself, per screen ----

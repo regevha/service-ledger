@@ -82,6 +82,20 @@ class ReportSourceOut(BaseModel):
 DayHalf = Literal["am", "pm"]
 
 
+class ReviewStateOut(BaseModel):
+    revision: int = 0
+    section: int = 0
+    extraction_id: uuid.UUID | None = None
+    field_confidences: dict[str, float] = Field(default_factory=dict)
+    checked_fields: list[str] = Field(default_factory=list)
+    placeholder_values: bool = False
+
+
+class ReviewVersion(BaseModel):
+    expected_revision: int | None = Field(default=None, ge=0)
+    expected_extraction_id: uuid.UUID | None
+
+
 class ReportOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -91,6 +105,7 @@ class ReportOut(BaseModel):
     applied_template: ReportTemplateOut | None = None
     status: ReportStatus
     extracted_fields: dict
+    review_state: ReviewStateOut | None = None
     technician_name: str | None
     # Who issued the form and a second report type, when classification read
     # them off the document (see ClassificationResult).
@@ -170,6 +185,11 @@ class DuplicateReportOut(ReportListItemOut):
 
 class ReportFieldsUpdate(BaseModel):
     """§9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP."""
+
+    expected_extraction_id: uuid.UUID | None = None
+    expected_revision: int | None = Field(default=None, ge=0)
+    review_section: int | None = Field(default=None, ge=0)
+    checked_fields: list[str] | None = None
 
     extracted_fields: dict | None = None
     technician_name: str | None = None
@@ -262,6 +282,24 @@ class FieldLocationOut(BaseModel):
     source: str
 
 
+class FieldExcerptPairOut(BaseModel):
+    title: RectOut
+    cell: RectOut
+
+
+class ExcerptPageOut(BaseModel):
+    page: int
+    crop: RectOut
+
+
+class FieldExcerptOut(ExcerptPageOut):
+    """Page context for reviewing the source, independent of precise value highlights."""
+
+    kind: Literal["label", "value", "model", "template", "ocr", "comparison", "timesheet"]
+    continuation: list[ExcerptPageOut] = Field(default_factory=list)
+    pairs: list[FieldExcerptPairOut] = Field(default_factory=list)
+
+
 class FieldLocationsOut(BaseModel):
     """GET /attachments/{id}/field-locations: for each field of the report this document produced, where its
     value is on the page. Only fields that could be placed are listed. `has_text` is false for a scan or photo,
@@ -269,4 +307,6 @@ class FieldLocationsOut(BaseModel):
 
     has_text: bool
     page_count: int
+    kind: str = "pages"
     fields: dict[str, FieldLocationOut]
+    excerpts: dict[str, FieldExcerptOut] = Field(default_factory=dict)

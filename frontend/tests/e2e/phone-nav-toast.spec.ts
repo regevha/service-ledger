@@ -1,13 +1,8 @@
 import { test, expect } from './coverage';
-import { uniqueFixture } from './unique-upload';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { TIMEOUT } from './timeouts';
+import { startEditing } from './edit-helper';
+import { seedReport } from './helpers/api';
 
 // The phone's five tabs are a bar at the bottom of the screen with icons; a save shows a short "Saved" message.
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
 test.describe('on a phone', { tag: '@phone' }, () => {
 
@@ -63,16 +58,13 @@ test.describe('on a phone', { tag: '@phone' }, () => {
       .toBe(true);
   });
 
-  test('saving corrections shows "Saved" for a moment, then it goes', async ({ page }) => {
-    await page.goto('/#/new');
-    await page.getByTestId('tab-new').click();
-    await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-    await page.click('button:has-text("Upload & classify")');
-    await page.waitForSelector('[data-testid="field-list"]', { timeout: TIMEOUT.flow });
-    await page.click('button:has-text("Save corrections")');
+  test('saving a finalized correction shows a temporary toast above the tabs', async ({ page, request }) => {
+    const { reportId } = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', finalize: true });
+    await page.goto('/#/reports/' + reportId);
+    await startEditing(page);
+    await page.getByRole('button', { name: 'Save corrections', exact: true }).click();
     const toast = page.locator('.toast');
     await expect(toast).toHaveText('Saved');
-    // It sits above the bottom bar, not under it.
     const [t, bar] = await Promise.all([toast.boundingBox(), page.getByRole('navigation', { name: 'Main' }).boundingBox()]);
     expect(t!.y + t!.height).toBeLessThanOrEqual(bar!.y);
     await expect(toast).toHaveCount(0, { timeout: 8000 });

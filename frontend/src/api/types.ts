@@ -151,6 +151,15 @@ export interface ReportSource {
   needs_report_type: boolean;
 }
 
+export interface ReportReviewState {
+  revision?: number;
+  section?: number;
+  extraction_id: string | null;
+  field_confidences: Record<string, number>;
+  checked_fields: string[];
+  placeholder_values: boolean;
+}
+
 export interface Report {
   source?: ReportSource | null;
   id: string;
@@ -159,6 +168,7 @@ export interface Report {
   applied_template?: ReportTemplate | null;
   status: ReportStatus;
   extracted_fields: Record<string, unknown>;
+  review_state?: ReportReviewState | null;
   technician_name: string | null;
   /** Who issued the form (often a distributor), when classification read one. */
   issuer?: string | null;

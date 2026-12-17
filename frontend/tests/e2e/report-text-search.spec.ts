@@ -59,7 +59,7 @@ test('search finds finalized reports with an excerpt, skips drafts, and highligh
   await expect(matches).toHaveCount(0);
 
   // Back keeps the search.
-  await page.click('button:has-text("← Back to reports")');
+  await page.getByRole('button', { name: 'Back to reports' }).click();
   await expect(page.locator('input[aria-label="Search reports"]')).toHaveValue(word);
   await expect(page.getByTestId('report-row')).toHaveCount(1);
   expect(hitId).toBeTruthy();

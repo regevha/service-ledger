@@ -80,12 +80,12 @@ test('instrument detail page: reached from the reports filter, shows history, an
   await expect(page.getByTestId('field-list')).toBeVisible();
   await expect(page.locator('button:has-text("View instrument: FACSAria III")')).toBeVisible();
 
-  await page.click('button:has-text("← Back to reports")');
+  await page.getByRole('button', { name: 'Back to reports' }).click();
   await expect(page.locator('.instrument-meta')).toContainText('P900001A0003');
   await expect(page.locator('.instrument-report-row-body', { hasText: technician })).toBeVisible();
 
   // One more "back" from the instrument page returns to the top-level list.
-  await page.click('button:has-text("← Back to reports")');
+  await page.getByRole('button', { name: 'Back to reports' }).click();
   await expect(page.locator('.filter-row')).toBeVisible();
 });
 
@@ -109,7 +109,7 @@ test('a report opened straight from the list still returns to the list, not an i
   await row.click();
 
   await expect(page.locator('button:has-text("View instrument: LSRFortessa")')).toBeVisible();
-  await page.click('button:has-text("← Back to reports")');
+  await page.getByRole('button', { name: 'Back to reports' }).click();
 
   // Back at the plain list, not an instrument page.
   await expect(page.locator('.filter-row')).toBeVisible();

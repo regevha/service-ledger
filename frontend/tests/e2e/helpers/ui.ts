@@ -47,7 +47,7 @@ export async function openReportFromList(page: Page, marker: string): Promise<vo
 /** The same, for a report that opens on the review screen: waits until its fields are showing. */
 export async function openReviewFromList(page: Page, marker: string): Promise<void> {
   await openReportFromList(page, marker);
-  await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
+  await expect(page.getByTestId('field-list').locator('.field').first()).toBeVisible({ timeout: TIMEOUT.ui });
 }
 
 /** The Analytics tab, once its filter bar is showing. */

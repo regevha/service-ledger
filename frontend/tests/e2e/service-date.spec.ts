@@ -1,3 +1,4 @@
+import { tagNextReport } from './helpers/tagReport';
 import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import path from 'node:path';
@@ -18,9 +19,9 @@ test('the extracted service date is shown on review, can be corrected, and is sa
 
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', technician);
+  await tagNextReport(page, technician);
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   // The stub classifier picks from the whole fleet, which other specs add
   // to (instrument-management.spec.ts adds two instruments sharing a model),
@@ -37,13 +38,19 @@ test('the extracted service date is shown on review, can be corrected, and is sa
   const dateInput = page.locator('#review-report-date');
   await expect(dateInput).toBeVisible({ timeout: TIMEOUT.flow });
   // Stub extraction always reads some date within the past year.
-  await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(dateInput).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
   // The suite runs without an API key, so the badge says "placeholder" rather
   // than showing a percentage that nothing measured, and a notice says why.
-  await expect(page.locator('.field', { has: dateInput }).locator('.badge')).toContainText('placeholder');
+  await expect(page.locator('.field', { has: dateInput }).getByText(/^placeholder$/i)).toBeVisible();
   await expect(page.locator('#placeholder-notice')).toBeVisible();
 
-  await dateInput.fill('2025-03-14');
+  const extractedDate = await dateInput.inputValue();
+  await dateInput.fill('31/04/2025');
+  await expect(dateInput).toHaveAttribute('aria-invalid', 'true');
+  await dateInput.blur();
+  await expect(dateInput).toHaveValue(extractedDate);
+
+  await dateInput.fill('14/03/2025');
   await finalizeFromReview(page);
   await expect(page.locator('.success-panel')).toBeVisible({ timeout: TIMEOUT.ui });
 

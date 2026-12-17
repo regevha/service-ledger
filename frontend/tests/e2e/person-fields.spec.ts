@@ -2,6 +2,7 @@ import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
 import { uniquePdf } from './unique-upload';
 import { BACKEND_PORT } from '../../playwright.config';
+import { draftSaved } from './finalize-helper';
 
 // Fields a person fills in (fault category) are not
 // printed on the form. The model still suggests a value, but Review always asks for it to
@@ -40,42 +41,42 @@ test('the repair template marks fault category as filled in by a person', async 
   expect(marked.map((f: { name: string }) => f.name).sort()).toEqual(['fault_category']);
 });
 
-test('a person field is flagged until it is marked as checked', async ({ page, request }) => {
+test('a person field stays checked after the draft autosaves and reopens', async ({ page, request }) => {
   const marker = `E2E-PersonNew-${Date.now()}`;
-  await seedRepair(request, marker);
-  await page.goto('/#/new');
-  await page.getByTestId('tab-reports').click();
-  await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
+  const reportId = await seedRepair(request, marker);
+  await page.goto(`/#/reports/${reportId}`);
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: 15_000 });
 
   const field = page.locator('[data-field="fault_category"]');
   await expect(field).toHaveClass(/pending/);
-  await expect(field.getByTestId('person-field-badge')).toHaveText('suggested, check it');
+  await expect(field.locator('.review-field-state')).toContainText('Check manually');
   const pending = await page.locator('.field.pending').count();
 
-  await field.getByRole('button', { name: 'Mark as checked' }).click();
+  await field.getByRole('button', { name: 'Mark as checked: Fault category' }).click();
   await expect(field).not.toHaveClass(/pending/);
-  await expect(field.getByTestId('person-field-badge')).toHaveText('checked');
+  await expect(field.locator('.review-field-state')).toContainText('Checked');
   await expect(page.locator('.field.pending')).toHaveCount(pending - 1);
+  await expect(draftSaved(page)).toContainText('Saved');
+  await page.reload();
+  await expect(field.locator('.review-field-state')).toContainText('Checked');
 });
 
 test('a saved draft flags them too; a finalized report does not', async ({ page, request }) => {
   const draftMarker = `E2E-Person-${Date.now()}`;
-  await seedRepair(request, draftMarker);
-  await page.goto('/#/new');
-  await page.getByTestId('tab-reports').click();
-  await page.click(`[data-testid="report-row"]:has-text("${draftMarker}")`);
+  const draftId = await seedRepair(request, draftMarker);
+  await page.goto(`/#/reports/${draftId}`);
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: 15_000 });
-  for (const name of ['fault_category']) {
-    await expect(page.locator(`[data-field="${name}"]`)).toHaveClass(/pending/);
-    await expect(page.locator(`[data-field="${name}"]`).getByTestId('person-field-badge')).toHaveText('suggested, check it');
-  }
+  const field = page.locator('[data-field="fault_category"]');
+  await expect(field).toHaveClass(/pending/);
+  await expect(field.locator('.review-field-state')).toContainText('Check manually');
 
   const finalMarker = `E2E-PersonFinal-${Date.now()}`;
   const finalId = await seedRepair(request, finalMarker, true);
   await page.goto(`/#/reports/${finalId}`);
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('person-field-badge')).toHaveCount(0);
+  await expect(field).toBeVisible();
+  await expect(field.getByText('Check manually', { exact: true })).toHaveCount(0);
+  await expect(field.getByRole('button', { name: /^Mark as checked:/ })).toHaveCount(0);
 });
 
 test('the template editor sets and clears "Filled in by a person"', async ({ page, request }) => {

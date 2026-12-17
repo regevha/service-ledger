@@ -43,6 +43,7 @@ export function DowntimeFields({
           <div className="downtime-inputs">
             <DateInput
               id="review-fault-date"
+              dayFirst
               value={value.faultDate ?? ''}
               onChange={(v) => onChange({ ...value, faultDate: v || null })}
             />

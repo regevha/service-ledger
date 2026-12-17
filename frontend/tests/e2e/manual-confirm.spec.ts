@@ -21,9 +21,8 @@ test('uncertain report type routes through manual confirm before extracting', as
   await page.goto('/#/new');
 
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Manual Confirm');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   await expect(page.locator('.class-row')).toHaveCount(2);

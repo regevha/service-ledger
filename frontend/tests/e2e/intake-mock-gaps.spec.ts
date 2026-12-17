@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 
-test('upload screen has a heading and the name field below the drop box', async ({ page }) => {
+test('the new report screen shows its heading and supported formats before selection', async ({ page }) => {
   await page.goto('/#/new');
-  await expect(page.getByRole('heading', { name: 'Add a service report' })).toBeVisible();
-  const drop = await page.locator('.dropzone').first().boundingBox();
-  const name = await page.getByLabel(/Your name/).boundingBox();
-  expect(name!.y).toBeGreaterThan(drop!.y);
+  await expect(page.getByRole('heading', { name: 'New report', exact: true })).toBeVisible();
+  const picker = page.getByRole('button', { name: /Choose files/ });
+  await expect(picker).toBeVisible();
+  await expect(picker).toContainText('PDF, HTML or images');
+  await expect(page.getByTestId('intake-upload')).toHaveCount(0);
 });

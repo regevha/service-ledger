@@ -1,6 +1,6 @@
 import { test, expect } from './coverage';
 import { createNumericModel } from './numeric-fixture';
-import { TIMEOUT } from './timeouts';
+import { draftSaved } from './finalize-helper';
 import { seedReport, API_BASE } from './helpers/api';
 import { openReviewFromList } from './helpers/ui';
 
@@ -11,7 +11,7 @@ import { openReviewFromList } from './helpers/ui';
 // ever fills a plain <textarea>. EnumArrayInput's add/remove-tag buttons,
 // ObjectArrayInput's add/remove-row buttons, and NumberMapInput's
 // add/remove-key buttons have never been driven by a test — a regression in
-// any of them (e.g. "+ Add row" silently doing nothing) would ship
+// any of them (e.g. "Add component" silently doing nothing) would ship
 // undetected. This file exercises the two array-shaped controls used by the
 // seeded templates: NumberMapInput (per-detector fields of a custom template) and
 // ObjectArrayInput (repair's components_replaced table).
@@ -23,7 +23,7 @@ import { openReviewFromList } from './helpers/ui';
 // behind, and forcing the template deterministically avoids depending on
 // _stub_classify's file-path hash (§4), which is not controllable from here.
 
-test('editing a number[detector] field (per-detector add/edit/remove) persists through Save corrections', async ({
+test('editing a number[detector] field (per-detector add/edit/remove) is saved automatically', async ({
   page,
   request,
 }) => {
@@ -58,9 +58,7 @@ test('editing a number[detector] field (per-detector add/edit/remove) persists t
   await expect(field.locator('.number-map-row')).toHaveCount(3);
   await expect(field.locator('.number-map-row', { hasText: 'item_1' })).toBeVisible();
 
-  await page.click('button:has-text("Save corrections")');
-  // The screen stays in place while saving, so the "Saved" message is what says the request finished.
-  await expect(page.locator('.toast')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(draftSaved(page)).toHaveText('✓ Saved', { timeout: 15_000 });
 
   const saved = await (await request.get(`${API_BASE}/reports/${reportId}`)).json();
   const savedMap = saved.extracted_fields.baseline_cv_percent as Record<string, number>;
@@ -70,7 +68,7 @@ test('editing a number[detector] field (per-detector add/edit/remove) persists t
   expect(Object.keys(savedMap)).toHaveLength(3);
 });
 
-test('editing an object[] field (add/edit/remove rows) persists through Save corrections', async ({ page, request }) => {
+test('editing an object[] field (add/edit/remove rows) is saved automatically', async ({ page, request }) => {
   const marker = `E2E-ObjectArray-${Date.now()}`;
   const { reportId, extractedFields } = await seedReport(request, {
     model: 'LSRFortessa',
@@ -127,7 +125,7 @@ test('editing an object[] field (add/edit/remove rows) persists through Save cor
 
   // Add a second row (ObjectArrayInput.addRow — never exercised before) and
   // fill it in.
-  await field.locator('button:has-text("+ Add row")').click();
+  await field.getByRole('button', { name: 'Add component' }).click();
   await expect(dataRows).toHaveCount(2);
   await dataRows.nth(1).locator('input').nth(partNameCol).fill('Sheath filter');
   await dataRows.nth(1).locator('input').nth(partNumberCol).fill('SF-220');
@@ -136,17 +134,13 @@ test('editing an object[] field (add/edit/remove rows) persists through Save cor
   // Add a third row, then remove it (ObjectArrayInput.removeRow) — proves
   // removal targets the right index rather than always dropping the last
   // (or first) row blindly.
-  await field.locator('button:has-text("+ Add row")').click();
+  await field.getByRole('button', { name: 'Add component' }).click();
   await expect(dataRows).toHaveCount(3);
-  // The button's visible text is "Remove" (its aria-label is "Remove row" —
-  // matching on the label rather than the text avoids ambiguity with the
-  // similarly-worded "+ Add row"/"Remove" controls elsewhere on this field).
+  // Match the accessible label so this targets the remove button on the added row.
   await dataRows.nth(2).locator('button[aria-label="Remove row"]').click();
   await expect(dataRows).toHaveCount(2);
 
-  await page.click('button:has-text("Save corrections")');
-  // The screen stays in place while saving, so the "Saved" message is what says the request finished.
-  await expect(page.locator('.toast')).toHaveText('Saved', { timeout: 15_000 });
+  await expect(draftSaved(page)).toHaveText('✓ Saved', { timeout: 15_000 });
 
   const saved = await (await request.get(`${API_BASE}/reports/${reportId}`)).json();
   expect(saved.extracted_fields.components_replaced).toEqual([

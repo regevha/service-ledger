@@ -102,7 +102,7 @@ test('the sort is still there after opening a report and coming back', async ({ 
   await expect.poll(() => order(page, prefix)).toEqual(['c', 'b', 'a']);
 
   await page.getByTestId('report-row').filter({ hasText: `${prefix}b` }).click();
-  await page.click('button:has-text("Back to reports")');
+  await page.getByRole('button', { name: 'Back to reports' }).click();
   await expect(page.getByTestId('report-row').first()).toBeVisible();
   await expect(head).toHaveAttribute('data-sort', 'desc');
   await expect.poll(() => order(page, prefix)).toEqual(['c', 'b', 'a']);

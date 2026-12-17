@@ -4,8 +4,7 @@ import { uniquePdf } from './unique-upload';
 import { createNumericTemplate } from './numeric-fixture';
 import { BACKEND_PORT } from '../../playwright.config';
 
-// Tablet widths (621-899px) have no room for the scan beside the form either, so they get the same
-// Fields | Scan switch as a phone; at 900px the scan sits beside the form.
+// Tablet widths (621-899px) open the original in a dialog. At 900px the scan can sit beside the form.
 
 const API_BASE = `http://localhost:${BACKEND_PORT}`;
 // The shared fixture PDFs are fake bytes; page rendering needs a real (here: two blank pages) document.
@@ -40,20 +39,21 @@ async function seedReport(request: APIRequestContext): Promise<{ reportId: strin
 
 
 for (const width of [700, 899]) {
-  test(`at ${width}px the scan is behind a Fields | Scan switch`, async ({ page, request }) => {
+  test(`at ${width}px the original scan opens in a dialog`, async ({ page, request }) => {
     await page.setViewportSize({ width, height: 1000 });
     const { reportId } = await seedReport(request);
     await page.goto(`/#/reports/${reportId}`);
     await expect(page.getByTestId('field-list')).toBeVisible();
     await expect(page.getByRole('button', { name: /Hide scan|Show scan/ })).toHaveCount(0);
 
-    await page.getByRole('tab', { name: 'Scan' }).click();
-    await expect(page.getByTestId('field-list')).toBeHidden();
-    await expect(page.locator('.scan-page')).toHaveCount(2);
-    // Tablets keep the plain links; only a phone folds them into the menu.
+    await expect(page.getByRole('tab', { name: 'Scan' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Download PDF' })).toBeVisible();
-
-    await page.getByRole('tab', { name: 'Fields' }).click();
+    await page.getByRole('button', { name: 'View original scan' }).click();
+    const original = page.getByRole('dialog', { name: 'Original scan' });
+    await expect(original).toBeVisible();
+    await expect(original.locator('.scan-page')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(original).toHaveCount(0);
     await expect(page.getByTestId('field-list')).toBeVisible();
   });
 }

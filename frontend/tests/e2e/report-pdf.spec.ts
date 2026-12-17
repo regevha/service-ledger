@@ -17,10 +17,11 @@ test('report detail screen offers a PDF download for a resolved report', async (
 
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
 
-  const pdfLink = page.locator('a.btn:has-text("Download PDF")');
-  await expect(pdfLink).toHaveAttribute('href', `${API_BASE}/reports/${report.id}/pdf`);
+  await page.getByRole('button', { name: 'Report actions' }).click();
+  const pdfLink = page.getByRole('menuitem', { name: 'Download PDF' });
 
   const [download] = await Promise.all([page.waitForEvent('download'), pdfLink.click()]);
+  expect(download.url()).toBe(`${API_BASE}/reports/${report.id}/pdf`);
   expect(download.suggestedFilename()).toBe(`report_${report.id}.pdf`);
   const downloadPath = await download.path();
   const fs = await import('node:fs/promises');

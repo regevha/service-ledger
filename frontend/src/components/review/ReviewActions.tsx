@@ -1,29 +1,34 @@
-/** The buttons under the field list: Next, Save corrections, Save & finalize, Edit, Cancel. */
+/** The buttons under the field list: Next, Save corrections, Edit, Cancel. */
 export function ReviewActions({
   readOnly,
   flaggedCount,
   busy,
   confirmingEdit,
   onNext: goToNextFlagged,
+  nextSection,
+  onNextSection,
   onAskEdit,
   onCancelEdit,
   onSave,
-  onRequestFinalize,
 }: {
   readOnly: boolean;
   flaggedCount: number;
   busy: 'save' | 'finalize' | null;
   confirmingEdit: boolean;
   onNext: () => void;
+  nextSection?: string;
+  onNextSection: () => void;
   onAskEdit?: () => void;
   onCancelEdit?: () => void;
   onSave: () => void;
-  onRequestFinalize?: () => void;
 }) {
   return (
     <div className="review-actions" aria-busy={busy !== null}>
       <div className="review-actions-status">
-        {readOnly ? (
+        {nextSection ? (
+          <button type="button" className="btn small review-section-next" onClick={onNextSection}
+            aria-label={`Continue to ${nextSection}`}>Next →</button>
+        ) : readOnly ? (
           <span>Finalized. Press Edit to change it.</span>
         ) : flaggedCount > 0 ? (
           <>
@@ -61,11 +66,6 @@ export function ReviewActions({
             <button className="btn" onClick={onSave} disabled={busy !== null}>
               {busy === 'save' ? 'Saving…' : 'Save corrections'}
             </button>
-            {onRequestFinalize && (
-              <button className="btn primary" onClick={onRequestFinalize} disabled={busy !== null}>
-                {busy === 'finalize' ? 'Finalizing…' : <>Save &amp; finalize report</>}
-              </button>
-            )}
           </>
         )}
       </div>

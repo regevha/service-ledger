@@ -1,0 +1,87 @@
+.scan-pages-searchable,
+.scan-pages-searchable .scan-pane {
+  min-width: 0;
+}
+
+.scan-pages-searchable .scan-zoom-bar,
+.scan-text-controls {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.scan-pages-searchable .scan-zoom-level {
+  min-width: 3em;
+}
+
+.scan-pages-searchable .scan-icon {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.scan-text-controls {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.scan-text-query {
+  flex: 1 1 8rem;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.scan-text-status {
+  flex: 1 0 100%;
+  color: var(--text-muted);
+  font-size: .85rem;
+}
+
+.scan-text-page {
+  position: relative;
+  margin-bottom: 6px;
+}
+
+.scan-text-page .scan-page {
+  margin: 0;
+}
+
+.scan-text-highlight {
+  position: absolute;
+  background: rgb(253 224 71 / .56);
+  outline: 1px solid #a16207;
+  pointer-events: none;
+}
+
+.scan-text-highlight.active {
+  z-index: 1;
+  background: rgb(251 146 60 / .60);
+  outline: 2px solid #9a3412;
+}
+
+.original-text-body {
+  padding: 12px;
+  min-height: min(28dvh, 14rem);
+  max-height: 55dvh;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.original-text-body mark.active {
+  background: #fdbb74;
+  color: #24160b;
+  outline: 1px solid #9a3412;
+}
+
+.scan-dialog .original-text > .scan-text-controls {
+  min-height: 56px;
+  padding-inline-start: 60px;
+}
+
+.scan-dialog .original-text .original-text-body {
+  max-height: none;
+}

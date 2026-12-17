@@ -55,6 +55,8 @@ export function RowMenu({ label, items, children }: { label: string; items: RowM
               disabled={item.disabled}
               title={item.title}
               onClick={() => {
+                // Dialogs restore focus to their opener. The menu item is about to unmount.
+                root.current?.querySelector<HTMLButtonElement>('.row-menu-button')?.focus({ preventScroll: true });
                 setOpen(false);
                 item.onSelect();
               }}

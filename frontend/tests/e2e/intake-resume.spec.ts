@@ -29,7 +29,7 @@ test('Try again after a timeout waits for the same job instead of submitting ano
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect
     .poll(async () => {

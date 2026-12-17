@@ -1,15 +1,17 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ScanPages } from './ScanPages';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { ReviewBackButton } from './review/ReviewBackButton';
 
 const SCAN_PREF_KEY = 'sl.review.showScan';
 
 // Per-viewer convenience only: browser storage can be empty or throw, so the page works without it.
-function readScanPref(): boolean {
+function readScanPref(defaultOpen: boolean): boolean {
   try {
-    return localStorage.getItem(SCAN_PREF_KEY) !== 'off';
+    const pref = localStorage.getItem(SCAN_PREF_KEY);
+    return pref === null ? defaultOpen : pref !== 'off';
   } catch {
-    return true;
+    return defaultOpen;
   }
 }
 function writeScanPref(on: boolean) {
@@ -20,19 +22,12 @@ function writeScanPref(on: boolean) {
   }
 }
 
-/**
- * How the original document is shown next to a form: beside it on a wide
- * screen (with a Show/Hide button), and behind a Fields | Scan switch on a
- * phone or tablet. Shared by the "Classify" confirmation and the "Review & finalize"
- * screen, so both show the document the same way and remember the same
- * Show/Hide choice.
- */
-export function useScanPreview(scanInlineUrl?: string, scanAttachmentId?: string) {
+/** Wide layouts support a side pane. Compact layouts open the original in a dialog. */
+export function useScanPreview(scanInlineUrl?: string, scanAttachmentId?: string, defaultOpen = true) {
   const wide = useMediaQuery('(min-width: 900px)');
   const phone = useMediaQuery('(max-width: 620px)');
-  // Below the side-by-side width (phones and tablets) the scan sits behind the Fields | Scan switch.
   const narrow = useMediaQuery('(max-width: 899px)');
-  const [scanOpen, setScanOpen] = useState(readScanPref);
+  const [scanOpen, setScanOpen] = useState(() => readScanPref(defaultOpen));
   const [phoneView, setPhoneView] = useState<'fields' | 'scan'>('fields');
   // Beside the form: the page images with the fields drawn on them, or the browser's own PDF viewer.
   const [scanMode, setScanMode] = useState<'fields' | 'original'>('fields');
@@ -40,6 +35,8 @@ export function useScanPreview(scanInlineUrl?: string, scanAttachmentId?: string
     wide,
     phone,
     scanOpen,
+    // Opening a particular excerpt should not change the default for later reports.
+    revealScan: () => setScanOpen(true),
     toggleScan: () => {
       setScanOpen(!scanOpen);
       writeScanPref(!scanOpen);
@@ -52,7 +49,6 @@ export function useScanPreview(scanInlineUrl?: string, scanAttachmentId?: string
     scanAttachmentId,
     // Side by side with the form (wide screens only).
     showScan: Boolean(scanInlineUrl) && wide && scanOpen,
-    // The page-image view, reached through the Fields | Scan switch, wherever the scan cannot sit beside the form.
     phoneScan: narrow && Boolean(scanAttachmentId),
   };
 }
@@ -69,28 +65,29 @@ export function ScanToggleButton({ preview }: { preview: ScanPreviewState }) {
   );
 }
 
-/** Below 900px (phone or tablet): the Fields | Scan switch, and the scan pages while "Scan" is chosen. */
-export function PhoneScanSwitch({ preview }: { preview: ScanPreviewState }) {
-  if (!preview.phoneScan || !preview.scanAttachmentId) return null;
+function ScanDialog({ attachmentId, back }: { attachmentId: string; back: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   return (
-    <>
-      <div className="view-switch" role="tablist" aria-label="Show fields or scan">
-        {(['fields', 'scan'] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={preview.phoneView === v}
-            className={`view-switch-button${preview.phoneView === v ? ' active' : ''}`}
-            onClick={() => preview.setPhoneView(v)}
-          >
-            {v === 'fields' ? 'Fields' : 'Scan'}
-          </button>
-        ))}
-      </div>
-      {preview.phoneView === 'scan' && <ScanPages attachmentId={preview.scanAttachmentId} />}
-    </>
+    <dialog ref={ref} className="scan-dialog" aria-label="Original scan"
+      onCancel={event => { event.preventDefault(); back(); }}>
+      <ReviewBackButton className="scan-return" label="Back to fields" onClick={back} />
+      <ScanPages attachmentId={attachmentId} fullscreen searchable />
+    </dialog>
   );
+}
+
+export function OriginalScanDialog({ preview, onReturn }: {
+  preview: ScanPreviewState;
+  onReturn?: () => void;
+}) {
+  if (!preview.phoneScan || !preview.scanAttachmentId || preview.phoneView !== 'scan') return null;
+  return <ScanDialog attachmentId={preview.scanAttachmentId}
+    back={() => { preview.setPhoneView('fields'); onReturn?.(); }} />;
 }
 
 /** The form (children) with the scan beside it on a wide screen; hidden on a phone while its scan is showing. */
@@ -98,6 +95,7 @@ export function ScanSplit({
   preview,
   rail,
   scanOverride,
+  scanPages,
   children,
 }: {
   preview: ScanPreviewState;
@@ -105,17 +103,17 @@ export function ScanSplit({
   rail?: ReactNode;
   /** The page images with the fields drawn on them; shown in place of the PDF viewer, which stays one click away. */
   scanOverride?: ReactNode;
+  scanPages?: ReactNode;
   children: ReactNode;
 }) {
   const drawn = Boolean(scanOverride) && preview.scanMode === 'fields';
   return (
     <div
       className={`review-split${preview.showScan ? ' with-scan' : ''}${rail ? ' with-rail' : ''}`}
-      hidden={preview.phoneScan && preview.phoneView === 'scan'}
     >
       {rail}
       {preview.showScan && (
-        <aside className={`review-scan${drawn ? ' drawn' : ''}`} aria-label="Original scan">
+        <aside className={`review-scan${drawn ? ' drawn' : ''}${scanPages ? ' rendered-pages' : ''}`} aria-label="Original scan">
           {scanOverride && (
             <div className="review-scan-modes" role="tablist" aria-label="How to show the original">
               {(['fields', 'original'] as const).map((m) => (
@@ -133,7 +131,7 @@ export function ScanSplit({
               ))}
             </div>
           )}
-          {drawn ? scanOverride : <iframe src={`${preview.scanInlineUrl}#view=FitH`} title="Original scan" />}
+          {drawn ? scanOverride : scanPages ?? <iframe src={`${preview.scanInlineUrl}#view=FitH`} title="Original scan" />}
         </aside>
       )}
       <div className="review-fields">{children}</div>

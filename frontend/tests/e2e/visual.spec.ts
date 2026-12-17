@@ -126,6 +126,8 @@ test('the review screen lays out its fields the same', { tag: '@visual' }, async
     },
     finalize: true,
   });
+  // Keep the fixed navigation and sticky action bar outside the field-only capture.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1600 });
   await openReviewFromList(page, marker);
 
   await expect(page.getByTestId('field-list')).toHaveScreenshot('review-fields.png', SHOT);
@@ -141,6 +143,8 @@ test('the trend chart draws the same in the dark theme', { tag: '@visual' }, asy
 test('the review screen lays out its fields the same in the dark theme', { tag: '@visual' }, async ({ page, request }) => {
   const marker = await reviewSetup(request, 'E2E-Visual-ReviewDark');
   await darkTheme(page);
+  // Keep the fixed navigation and sticky action bar outside the field-only capture.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1600 });
   await openReviewFromList(page, marker);
   await expect(page.locator('.field-list')).toHaveScreenshot('review-fields-dark.png', SHOT);
 });
@@ -148,6 +152,8 @@ test('the review screen lays out its fields the same in the dark theme', { tag: 
 test('the review screen lays out its fields the same on a phone', { tag: '@visual' }, async ({ page, request }) => {
   const marker = await reviewSetup(request, 'E2E-Visual-ReviewPhone');
   await page.setViewportSize({ width: 390, height: 844 });
+  // Keep the fixed navigation and sticky action bar outside the field-only capture.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1600 });
   await openReviewFromList(page, marker);
   await expect(page.locator('.field-list')).toHaveScreenshot('review-fields-phone.png', SHOT);
 });

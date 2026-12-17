@@ -43,7 +43,7 @@ test('a serial that is not registered offers the add-instrument panel, pre-fille
   ]);
   await page.goto('/#/new');
   await page.getByTestId('intake-file-input').setInputFiles({ name: `report-${stamp}.pdf`, mimeType: 'application/pdf', buffer: pdf });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   const panel = page.locator('#add-instrument-panel');
   await expect(panel).toBeVisible({ timeout: TIMEOUT.flow });
@@ -83,7 +83,7 @@ test('the add-instrument panel takes an institute and a room, creating a new ins
   ]);
   await page.goto('/#/new');
   await page.getByTestId('intake-file-input').setInputFiles({ name: `report-${stamp}.pdf`, mimeType: 'application/pdf', buffer: pdf });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   const panel = page.locator('#add-instrument-panel');
   await expect(panel).toBeVisible({ timeout: TIMEOUT.flow });

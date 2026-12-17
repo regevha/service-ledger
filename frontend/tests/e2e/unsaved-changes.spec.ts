@@ -1,50 +1,37 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
-import { uniqueFixture, uniquePdf } from './unique-upload';
-import { BACKEND_PORT } from '../../playwright.config';
+import { uniqueFixture } from './unique-upload';
+import { draftActions, draftSaved } from './finalize-helper';
+import { API_BASE, seedReport } from './helpers/api';
 
 // Leaving a screen that has unsaved edits (PR 3 of the review-and-finalize plan): a tab, the browser's
-// Back button, a screen's own Back and "Back to Classify" all ask first: Stay, Discard changes, Save and leave.
+// Back button, a screen's own Back and "Back to report details" all ask first: Stay, Discard changes, Save and leave.
 
-const API_BASE = `http://localhost:${BACKEND_PORT}`;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIDENT_SCAN = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
 const dialog = (page: Page) => page.locator('#leave-dialog');
 const firstText = (page: Page) => page.getByTestId('field-list').locator('textarea').first();
 
+const fieldsPath = '**/reports/*/fields';
+async function keepEditUnsaved(page: Page, value: string) {
+  await page.route(fieldsPath, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, json: { detail: 'Simulated save failure' } })
+      : route.continue()
+  );
+  await firstText(page).fill(value);
+  await expect(draftActions(page).getByRole('alert')).toHaveText('Not saved');
+}
+
 async function openIntakeReview(page: Page, startAt = '/') {
   await page.goto(startAt);
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
-}
-
-async function seedDraft(request: APIRequestContext, technician: string): Promise<string> {
-  const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: technician } })).json();
-  const instruments = await (await request.get(`${API_BASE}/instruments`)).json();
-  const instrument = instruments.find((i: { model: string }) => i.model === 'LSRFortessa');
-  const templates = await (
-    await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model: 'LSRFortessa' } })
-  ).json();
-  await request.patch(`${API_BASE}/reports/${report.id}/template`, {
-    data: { instrument_id: instrument.id, template_id: templates[0].id },
-  });
-  const attachment = await (
-    await request.post(`${API_BASE}/reports/${report.id}/attachments`, {
-      multipart: { file: { name: 'seed.pdf', mimeType: 'application/pdf', buffer: uniquePdf('%PDF-1.4 seed') } },
-    })
-  ).json();
-  const job = await (await request.post(`${API_BASE}/attachments/${attachment.id}/extract`)).json();
-  for (let i = 0; i < 150; i++) {
-    const j = await (await request.get(`${API_BASE}/extraction-jobs/${job.id}`)).json();
-    if (j.status === 'succeeded' || j.status === 'failed') break;
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  return report.id as string;
 }
 
 async function openSavedReport(page: Page, marker: string) {
@@ -57,7 +44,7 @@ async function openSavedReport(page: Page, marker: string) {
 
 test('a new report with unsaved edits: a tab asks first; Stay keeps everything where it was', async ({ page }) => {
   await openIntakeReview(page);
-  await firstText(page).fill('Typed on the review screen');
+  await keepEditUnsaved(page, 'Typed on the review screen');
 
   await page.getByTestId('tab-reports').click();
   await expect(dialog(page)).toBeVisible();
@@ -73,7 +60,7 @@ test('a new report with unsaved edits: a tab asks first; Stay keeps everything w
 
 test('Escape means Stay', async ({ page }) => {
   await openIntakeReview(page);
-  await firstText(page).fill('Typed on the review screen');
+  await keepEditUnsaved(page, 'Typed on the review screen');
   await page.getByTestId('tab-analytics').click();
   await expect(dialog(page)).toBeVisible();
   await page.keyboard.press('Escape');
@@ -83,7 +70,7 @@ test('Escape means Stay', async ({ page }) => {
 
 test('Discard changes leaves, and the edits are not saved', async ({ page }) => {
   await openIntakeReview(page);
-  await firstText(page).fill('Typed and then discarded');
+  await keepEditUnsaved(page, 'Typed and then discarded');
   await page.getByTestId('tab-reports').click();
   await dialog(page).getByRole('button', { name: 'Discard changes' }).click();
   await expect(page.locator('.report-table, .empty-hint').first()).toBeVisible();
@@ -94,7 +81,8 @@ test('Discard changes leaves, and the edits are not saved', async ({ page }) => 
 test('Save and leave saves the edits, then leaves', async ({ page, request }) => {
   const marker = `Saved-by-leaving-${Date.now()}`;
   await openIntakeReview(page);
-  await firstText(page).fill(marker);
+  await keepEditUnsaved(page, marker);
+  await page.unroute(fieldsPath);
   const saveRequest = page.waitForRequest((r) => r.method() === 'PATCH' && /\/reports\/[^/]+\/fields$/.test(r.url()));
 
   await page.getByTestId('tab-reports').click();
@@ -109,12 +97,7 @@ test('Save and leave saves the edits, then leaves', async ({ page, request }) =>
 
 test('Save and leave with a failing save stays on the screen and shows why', async ({ page }) => {
   await openIntakeReview(page);
-  await page.route('**/reports/*/fields', (route) =>
-    route.request().method() === 'PATCH'
-      ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Simulated save failure' }) })
-      : route.continue()
-  );
-  await firstText(page).fill('Typed before a failing save');
+  await keepEditUnsaved(page, 'Typed before a failing save');
   await page.getByTestId('tab-reports').click();
   await dialog(page).getByRole('button', { name: 'Save and leave' }).click();
 
@@ -124,22 +107,21 @@ test('Save and leave with a failing save stays on the screen and shows why', asy
   await expect(firstText(page)).toHaveValue('Typed before a failing save');
 });
 
-test('nothing unsaved: tabs and Back to Classify just go, with no question', async ({ page }) => {
+test('nothing unsaved: tabs and Back to report details just go, with no question', async ({ page }) => {
   await openIntakeReview(page);
   await page.getByTestId('tab-reports').click();
   await expect(page).toHaveURL(/#\/reports$/);
   await expect(dialog(page)).toHaveCount(0);
 
   await page.getByTestId('tab-new').click();
-  await expect(page.locator('.dropzone')).toBeVisible(); // the intake flow was left, as before
+  await expect(page.locator('.report-target')).toBeVisible(); // the intake flow was left, as before
 
   // Saved edits are no longer unsaved edits.
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
   await firstText(page).fill('Typed and saved');
-  await page.click('button:has-text("Save corrections")');
-  await expect(page.locator('.toast')).toHaveText('Saved');
+  await expect(draftSaved(page)).toHaveText('✓ Saved');
   await page.getByTestId('tab-analytics').click();
   await expect(page).toHaveURL(/#\/analytics$/);
   await expect(dialog(page)).toHaveCount(0);
@@ -148,7 +130,7 @@ test('nothing unsaved: tabs and Back to Classify just go, with no question', asy
 test('the browser Back button asks too; Stay puts the address back', async ({ page }) => {
   await openIntakeReview(page, '/#/reports');
   await expect(page).toHaveURL(/#\/new$/);
-  await firstText(page).fill('Typed before pressing Back');
+  await keepEditUnsaved(page, 'Typed before pressing Back');
 
   await page.goBack();
   await expect(dialog(page)).toBeVisible();
@@ -161,19 +143,19 @@ test('the browser Back button asks too; Stay puts the address back', async ({ pa
 
 test('the browser Back button: Discard changes goes back', async ({ page }) => {
   await openIntakeReview(page, '/#/reports');
-  await firstText(page).fill('Typed before pressing Back');
+  await keepEditUnsaved(page, 'Typed before pressing Back');
   await page.goBack();
   await dialog(page).getByRole('button', { name: 'Discard changes' }).click();
   await expect(page).toHaveURL(/#\/reports$/);
   await expect(page.getByTestId('field-list')).toHaveCount(0);
 });
 
-test('"Back to Classify" with unsaved edits says re-reading replaces them', async ({ page }) => {
+test('"Back to report details" with unsaved edits says re-reading replaces them', async ({ page }) => {
   await openIntakeReview(page);
-  await firstText(page).fill('Typed before going back');
+  await keepEditUnsaved(page, 'Typed before going back');
 
   await page.getByTestId('back-to-classify').click();
-  await expect(dialog(page)).toContainText('reading the document again replaces');
+  await expect(dialog(page)).toContainText('Reading the report again will replace');
   await dialog(page).getByRole('button', { name: 'Stay' }).click();
   await expect(page.getByTestId('field-list')).toBeVisible();
   await expect(firstText(page)).toHaveValue('Typed before going back');
@@ -186,11 +168,11 @@ test('"Back to Classify" with unsaved edits says re-reading replaces them', asyn
 
 test('a saved report with unsaved edits: Back and the tabs ask first', async ({ page, request }) => {
   const marker = `E2E-Leave-${Date.now()}`;
-  await seedDraft(request, marker);
+  await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker });
   await openSavedReport(page, marker);
-  await firstText(page).fill('Edited on the saved report');
+  await keepEditUnsaved(page, 'Edited on the saved report');
 
-  await page.click('button:has-text("← Back to reports")');
+  await page.getByRole('button', { name: 'Back to reports' }).click();
   await expect(dialog(page)).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Stay' }).click();
   await expect(firstText(page)).toHaveValue('Edited on the saved report');
@@ -200,7 +182,7 @@ test('a saved report with unsaved edits: Back and the tabs ask first', async ({ 
   await dialog(page).getByRole('button', { name: 'Stay' }).click();
   await expect(page).toHaveURL(/#\/reports\/[0-9a-f-]{36}$/);
 
-  await page.click('button:has-text("← Back to reports")');
+  await page.getByRole('button', { name: 'Back to reports' }).click();
   await dialog(page).getByRole('button', { name: 'Discard changes' }).click();
   await expect(page.locator('.report-table')).toBeVisible();
   await expect(page).toHaveURL(/#\/reports$/);
@@ -208,9 +190,10 @@ test('a saved report with unsaved edits: Back and the tabs ask first', async ({ 
 
 test('a saved report: Save and leave keeps the edits', async ({ page, request }) => {
   const marker = `E2E-LeaveSave-${Date.now()}`;
-  const id = await seedDraft(request, marker);
+  const { reportId: id } = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker });
   await openSavedReport(page, marker);
-  await firstText(page).fill('Saved on the way out');
+  await keepEditUnsaved(page, 'Saved on the way out');
+  await page.unroute(fieldsPath);
 
   await page.getByTestId('tab-analytics').click();
   await dialog(page).getByRole('button', { name: 'Save and leave' }).click();
@@ -222,11 +205,12 @@ test('a saved report: Save and leave keeps the edits', async ({ page, request })
 
 test('deleting a saved report is not a question about its edits', async ({ page, request }) => {
   const marker = `E2E-LeaveDelete-${Date.now()}`;
-  await seedDraft(request, marker);
+  await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker });
   await openSavedReport(page, marker);
   await firstText(page).fill('Edited, then the report is deleted');
 
-  await page.click('button:has-text("Delete report")');
+  await page.getByRole('button', { name: 'Report actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete report' }).click();
   await page.click('button:has-text("Confirm delete")');
   await expect(page.locator('.report-table, .empty-hint').first()).toBeVisible({ timeout: 15_000 });
   await expect(dialog(page)).toHaveCount(0);

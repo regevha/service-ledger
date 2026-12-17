@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isIsoDay } from './isoDay';
+import { formatDayFirst, isIsoDay, parseDayFirst } from './isoDay';
 
 describe('isIsoDay', () => {
   it('accepts real calendar days', () => {
@@ -37,5 +37,21 @@ describe('isIsoDay', () => {
   it('currently rejects years 0000 to 0099', () => {
     expect(isIsoDay('0050-03-10')).toBe(false);
     expect(isIsoDay('0000-01-01')).toBe(false);
+  });
+});
+
+describe('day-first date entry', () => {
+  it('displays the stored calendar day and converts an ambiguous entry day first', () => {
+    expect(formatDayFirst('2031-04-05')).toBe('05/04/2031');
+    expect(formatDayFirst('')).toBe('');
+    expect(parseDayFirst('05/04/2031')).toBe('2031-04-05');
+    expect(parseDayFirst('2031-04-05')).toBe('2031-04-05');
+  });
+
+  it('accepts valid leap days and rejects incomplete or impossible input', () => {
+    expect(parseDayFirst('29/02/2032')).toBe('2032-02-29');
+    for (const text of ['', '15/03', '15/13/2031', '31/04/2031', '29/02/2031', '2031-04-31']) {
+      expect(parseDayFirst(text)).toBeNull();
+    }
   });
 });

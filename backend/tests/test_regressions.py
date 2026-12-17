@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -377,3 +378,93 @@ def test_stub_does_not_answer_a_real_work_order_report_with_the_sample_data(clie
 
     assert client.get(f"/extraction-jobs/{job['id']}").json()["status"] == "succeeded"
     assert decisions == [False]
+
+
+def test_report_review_state_survives_reopening_and_changes(client, run_worker, monkeypatch):
+    report, attachment = _extracted_report(client, run_worker, monkeypatch)
+    url = f"/reports/{report['id']}"
+    state = report["review_state"]
+    version = {"expected_extraction_id": state["extraction_id"]}
+    assert state["field_confidences"]
+    assert state["checked_fields"] == []
+
+    saved = client.patch(f"{url}/fields", json={**version, "checked_fields": ["report_date"]})
+    assert saved.status_code == 200
+    reopened = client.get(url).json()["review_state"]
+    assert reopened == {**state, "checked_fields": ["report_date"], "revision": 1}
+
+    edited = client.patch(f"{url}/fields", json={"report_date": "2027-01-01"})
+    assert edited.status_code == 200
+    assert edited.json()["review_state"]["checked_fields"] == []
+
+    from app.services.errors import ExtractionError
+
+    def fail_read(*args, **kwargs):
+        raise ExtractionError("Synthetic failed re-read")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("app.worker.run_extract", fail_read)
+        assert client.post(f"/attachments/{attachment['id']}/extract").status_code == 202
+        run_worker()
+    assert client.get(url).json()["review_state"] == {**state, "revision": 2}
+
+    assert client.post(f"/attachments/{attachment['id']}/extract").status_code == 202
+    run_worker()
+    replacement = client.get(url).json()
+    assert replacement["review_state"]["extraction_id"] != state["extraction_id"]
+    assert replacement["review_state"]["checked_fields"] == []
+    assert client.patch(f"{url}/fields", json={**version, "checked_fields": ["report_date"]}).status_code == 409
+    assert client.post(f"{url}/finalize", json=version).status_code == 409
+
+    current_version = {"expected_extraction_id": replacement["review_state"]["extraction_id"]}
+    finalized = client.post(f"{url}/finalize", json=current_version)
+    assert finalized.status_code == 200
+    assert finalized.json()["review_state"] == replacement["review_state"]
+
+
+def test_report_without_review_provenance_does_not_invent_confidence(client):
+    report = client.post("/reports", json={}).json()
+    assert client.get(f"/reports/{report['id']}").json()["review_state"] is None
+
+
+def test_draft_revision_prevents_overwrite_and_stale_finalization(client, run_worker, monkeypatch):
+    report, _ = _extracted_report(client, run_worker, monkeypatch)
+    url = f"/reports/{report['id']}"
+    version = {"expected_extraction_id": report["review_state"]["extraction_id"], "expected_revision": 0}
+    saved = client.patch(f"{url}/fields", json={**version, "review_section": 1, "checked_fields": ["report_date"]})
+    assert saved.status_code == 200
+    assert client.get(url).json()["review_state"]["section"] == 1
+    assert client.patch(f"{url}/fields", json={**version, "review_section": 0}).status_code == 409
+    assert client.post(f"{url}/finalize", json=version).status_code == 409
+    version["expected_revision"] = 1
+    assert client.post(f"{url}/finalize", json=version).status_code == 200
+    assert client.patch(f"{url}/fields", json=version).status_code == 409
+    assert client.get(url).json()["review_state"]["checked_fields"] == ["report_date"]
+
+
+def test_web_intake_state_uses_most_recently_queued_attempt(client, db_session):
+    report = client.post("/reports", json={}).json()
+    attachment = client.post(f"/reports/{report['id']}/attachments", files={"file": PDF}).json()
+    aid = uuid.UUID(attachment["id"])
+    now = datetime.now(timezone.utc)
+    old_attempt = models.ExtractionJob(
+        attachment_id=aid, kind=models.ExtractionJobKind.classify, status=models.ExtractionJobStatus.failed,
+        started_at=now - timedelta(minutes=1), completed_at=now + timedelta(seconds=5),
+    )
+    undated_attempt = models.ExtractionJob(
+        attachment_id=aid, kind=models.ExtractionJobKind.classify, status=models.ExtractionJobStatus.failed,
+        completed_at=now + timedelta(seconds=10),
+    )
+    retry = models.ExtractionJob(
+        attachment_id=aid, kind=models.ExtractionJobKind.classify, status=models.ExtractionJobStatus.pending,
+        started_at=now,
+    )
+    db_session.add_all([old_attempt, undated_attempt, retry])
+    db_session.commit()
+
+    result = client.get(f"/reports/{report['id']}/intake-state")
+    assert result.status_code == 200
+    assert result.json()["source"] is None
+    latest = result.json()["latest_jobs"]["classify"]
+    assert latest["id"] == str(retry.id)
+    assert latest["status"] == "pending"

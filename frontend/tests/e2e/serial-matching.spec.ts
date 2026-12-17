@@ -24,26 +24,28 @@ test('a document naming a serial number is assigned to that unit even when its m
   try {
     await page.goto('/#/new');
     await page.getByTestId('tab-new').click();
-    await page.fill('input[placeholder="Your name (optional)"]', `Serial ${serial}`);
     await page.locator('input[type="file"]').setInputFiles({
       name: `service_${serial}.pdf`,
       mimeType: 'application/pdf',
       buffer: uniquePdf('%PDF-1.4 serial test'),
     });
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-upload').click();
 
     // Straight through to review: no manual pick, even though two FACSAria IIIs exist.
     await expect(page.locator('#review-report-date')).toBeVisible({ timeout: TIMEOUT.flow });
     await expect(page.locator('#serial-notice')).toContainText(`Matched to FACSAria III (${serial})`);
 
     await finalizeFromReview(page);
-    await expect(page.locator('.success-panel')).toBeVisible({ timeout: TIMEOUT.ui });
+    const completion = page.getByTestId('intake-success');
+    await expect(completion).toBeVisible({ timeout: TIMEOUT.ui });
 
     // The report belongs to that unit, not to the other Aria.
-    await page.getByTestId('tab-reports').click();
-    await page.locator('input[aria-label="Lab manager"]').fill(`Serial ${serial}`);
-    await expect(page.getByTestId('report-row')).toHaveCount(1);
-    await expect(page.getByTestId('report-row')).toContainText(`FACSAria III (${serial})`);
+    await completion.getByTestId('intake-open-report').click();
+    await expect(page).toHaveURL(/#\/reports\/[a-f0-9-]+$/);
+    const reportId = page.url().split('/').at(-1);
+    const saved = await request.get(`${API_BASE}/reports/${reportId}`);
+    expect(saved.ok()).toBe(true);
+    expect(await saved.json()).toMatchObject({ instrument_id: instrumentId, status: 'finalized' });
   } finally {
     await request.delete(`${API_BASE}/instruments/${instrumentId}`);
   }
@@ -61,7 +63,7 @@ test('the confirm screen shows the model and the serial as separate fields', asy
     mimeType: 'application/pdf',
     buffer: uniquePdf('%PDF-1.4 x'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
 
   await expect(page.locator('#read-model')).toContainText('LSRFortessa');

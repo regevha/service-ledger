@@ -99,7 +99,7 @@ function LeafInput({ value, type, onChange, label }: { value: unknown; type: str
     return <NumberInput value={value} onChange={onChange} label={name} />;
   }
   if (type === 'date') {
-    return <DateInput value={typeof value === 'string' ? value : ''} onChange={onChange} ariaLabel={name} />;
+    return <DateInput value={typeof value === 'string' ? value : ''} onChange={onChange} ariaLabel={name} dayFirst />;
   }
   // Part names, part numbers and lot numbers: the phone keyboard must not capitalise or "correct" them.
   return (
@@ -167,6 +167,7 @@ function ObjectArrayInput({
   value,
   itemSchema,
   onChange,
+  components,
 }: {
   value: Record<string, unknown>[];
   // A list, not a dict — see ItemSchemaColumn (api.ts) for why: this is
@@ -174,7 +175,9 @@ function ObjectArrayInput({
   // only preserves a JSON array's element order, not an object's key order.
   itemSchema: ItemSchemaColumn[];
   onChange: (v: Record<string, unknown>[]) => void;
+  components: boolean;
 }) {
+  const readOnly = useContext(ReadOnlyContext);
   const rows = Array.isArray(value) ? value : [];
   const columns = Array.isArray(itemSchema) ? itemSchema : [];
 
@@ -205,6 +208,7 @@ function ObjectArrayInput({
 
   return (
     <div className="object-array">
+      {components && rows.length === 0 && <div className="review-components-empty">No components replaced</div>}
       {rows.length > 0 && (
         <div className="object-array-table">
           <div className="object-array-row object-array-head" style={rowGridStyle}>
@@ -227,9 +231,11 @@ function ObjectArrayInput({
           ))}
         </div>
       )}
-      <button type="button" className="btn small" onClick={addRow}>
-        + Add row
-      </button>
+      {(!components || !readOnly) && (
+        <button type="button" className="btn small" onClick={addRow}>
+          <span aria-hidden="true">+</span> {components ? 'Add component' : 'Add row'}
+        </button>
+      )}
     </div>
   );
 }
@@ -312,6 +318,7 @@ export function FieldControl({
           value={(value as Record<string, unknown>[]) ?? []}
           itemSchema={field.item_schema ?? []}
           onChange={onChange}
+          components={field.name === 'components_replaced' || field.name === 'parts_replaced'}
         />
       );
     case 'number[detector]':

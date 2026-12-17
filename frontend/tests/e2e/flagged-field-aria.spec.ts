@@ -11,15 +11,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIDENT_SCAN = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
 test('flagged fields are named groups that say they need checking, and checking keeps the focus', async ({ page }) => {
-  await page.route('**/extraction-jobs/*', async (route) => {
+  // Intake and reopened drafts use the confidence saved on the report.
+  await page.route(/\/reports\/[\da-f-]+$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
     const response = await route.fetch();
-    const job = await response.json();
-    if (job && typeof job === 'object') job.field_confidences = { ...(job.field_confidences ?? {}), report_date: 0.1 };
-    await route.fulfill({ response, json: job });
+    const report = await response.json();
+    if (report.review_state) report.review_state.field_confidences.report_date = 0.1;
+    await route.fulfill({ response, json: report });
   });
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
 
   const date = page.getByRole('group', { name: /Service date/ });
@@ -35,5 +37,6 @@ test('flagged fields are named groups that say they need checking, and checking 
 
   await date.getByRole('button', { name: 'Mark as checked: Service date' }).click();
   await expect(date).not.toContainText('Needs checking.');
-  await expect(date.locator('input, textarea, select').first()).toBeFocused();
+  // Checking an excerpt advances keyboard focus to the next flagged group.
+  await expect(groups.filter({ hasText: 'Needs checking.' }).first()).toBeFocused();
 });

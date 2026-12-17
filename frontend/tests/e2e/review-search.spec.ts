@@ -30,7 +30,7 @@ test('searching marks the matching table rows, keeps every field showing and ste
 }) => {
   await openReviewFromList(page, await seed(request, 'rows'));
   const fieldsBefore = await page.locator('.field').count();
-  const checkedBefore = await page.getByTestId('checked-count').textContent();
+  const checkedBefore = await page.locator('.field.pending').count();
 
   // Ctrl+F opens this search, with the keyboard in its box.
   await page.keyboard.press('Control+f');
@@ -63,7 +63,7 @@ test('searching marks the matching table rows, keeps every field showing and ste
 
   // Nothing was hidden, changed or marked as checked by searching.
   await expect(page.locator('.field')).toHaveCount(fieldsBefore);
-  await expect(page.getByTestId('checked-count')).toHaveText(checkedBefore ?? '');
+  await expect(page.locator('.field.pending')).toHaveCount(checkedBefore);
   await expect(page.locator('.object-array-row:not(.object-array-head)')).toHaveCount(ROWS.length);
 });
 
@@ -87,10 +87,11 @@ test('Escape closes the search, clears the marks and puts the keyboard back on t
   await expect(partName).toHaveValue('Zqx O-ring kit');
 });
 
-test('the search icon opens it, and a value typed while searching is found', async ({ page, request }) => {
+test('the report menu opens it, and a value typed while searching is found', async ({ page, request }) => {
   await openReviewFromList(page, await seed(request, 'icon'));
 
-  await page.getByTestId('review-search-toggle').click();
+  await page.getByRole('button', { name: 'Report actions' }).click();
+  await page.getByRole('menuitem', { name: 'Search values' }).click();
   const box = page.getByLabel('Search the values on this screen');
   await expect(box).toBeFocused();
   await box.fill('wqv');

@@ -30,33 +30,33 @@ The seeded fleet has five instruments: FACSAria III, LSRFortessa, FACSDiscover S
 
 A report that just works. Most uploads land here, and it should be boring.
 
-1. **New report** tab. Type a name in "Your name (optional)".
-2. Drop `confident-scan.pdf`, click **Upload & classify**.
-3. No manual step appears: the instrument and report type were both above the 85% threshold, so the template is chosen and the field list opens at once.
-4. Point at the small badge on every field. Without a key it says "placeholder", and a notice says the values are not read from the document. With a live key it is a per-field confidence ("92% confident"). The report date at the top is read from the document too.
-5. **Save & finalize report**, then **Start another report**.
+1. On **Home** or **New report**, choose `confident-scan.pdf` or drop it anywhere on the page. On a phone, **Take photo** is also available.
+2. Click **Upload**. A confident instrument and report type match takes you straight to review.
+3. Compare the service date and other values with the original excerpts above them. Fields without a reliable excerpt share a searchable original when document text is available. Check the actual scan before trusting a value, especially when the demo uses placeholders.
+4. Correct a value and watch **Saving…** change to **Saved**. If saving fails, use **Retry**. On a phone, move through sections with **Next** and **Back**. On desktop, scroll through one continuous list.
+5. Check the flagged fields, then choose **Confirm & finish** and **Upload more reports**.
 
-*Say:* "Two calls run in the background, classify and then extract, by a worker, not the browser."
+**Optional queue demo.** Select two distinct, previously unused PDFs together. When reviewing photos, group pages that belong to the same report before starting. Finalize one report and choose **Review next report** when the next one is ready. Finish the queue and return home or upload more. Refreshing can recover reports already uploaded. Files that never left this device must be selected again. Upload HTML reports individually.
 
 ## Part 2: The flagged path, the centerpiece (4 min)
 
 A real ambiguity, handled honestly instead of guessed past.
 
-1. Upload `sample-work-order.pdf`, **Upload & classify**.
+1. Choose `sample-work-order.pdf` and click **Upload**.
 2. Before extraction, rows appear: the model and serial the document shows (each with a badge), the **Instrument** it resolves to, and the **Report type**. The report type has an amber badge.
 3. *Say:* "Repair, preventive maintenance and installation look almost the same on this vendor's forms, so the system says it is unsure instead of picking silently."
 4. **Confirm & continue**. (The same button lets you override a confident wrong guess.)
 5. On the review screen: **fault category** is filled from the text, **work performed** is a full paragraph, and **root cause** is blank with a highlighted "pending" state. It is not on the document, and the model declined to invent it.
-6. Type a root cause yourself, then **Save & finalize report**.
+6. Enter the verified root cause, check any remaining flagged fields and choose **Confirm & finish**.
 
 *Land this:* the badges and the pending highlight are the trust boundary. A lab manager only re-checks the two or three fields the system flags.
 
 ## Part 3: Upload checks and serial matching (3 min)
 
-1. Upload `notes.txt`. A red banner says "Unsupported file type. Upload a PDF or a PNG, JPEG, GIF or WebP image." The type comes from the file's first bytes, not its name. Limits are 20 MB for a PDF and 5 MB for an image. Click **Try again**.
+1. Drop `notes.txt`. The picker explains which formats are supported. Choose a PDF, HTML file or supported image to continue.
 2. **Instruments** → **+ New instrument**: name "LSRFortessa Annex", model LSRFortessa, serial `R900002A0093`, manufacturer BD → **Create instrument**. There are now two LSRFortessas.
 3. Upload `sample-work-order.pdf` again: it is refused, "This exact file is already on file and has been read" (a good moment to say the app never reads the same bytes twice). Now upload `sample-work-order-2.pdf`, the same form with one byte changed. The instrument row says **Select instrument…** and **Confirm & continue** stays disabled until you choose. *Say:* "The model alone no longer says which machine, so it will not guess."
-4. Start another report and upload `scan_R900002A0093.pdf`. It goes straight to review with a blue banner: "Matched to LSRFortessa (R900002A0093) by the serial number on the document."
+4. Start another report and upload `scan_R900002A0093.pdf`. Check that the review header identifies the correct unit by serial number.
 5. Finalize it. You will find it under the Annex unit in Part 4.
 
 *Say:* "Serials are compared ignoring case and punctuation. A serial that belongs to a different model is flagged as a conflict, never auto-resolved."
@@ -67,7 +67,7 @@ A real ambiguity, handled honestly instead of guessed past.
 2. Filters: instrument, report type, status, from/to dates, lab manager. They all narrow together. Pick the Annex instrument to show the report from Part 3.
 3. **Search report text**: type a word from a finalized report (for example "valve" or a part name). Results come best match first, with an excerpt, and the matched words are highlighted when you open the report. Say that search covers **finalized reports only**: choosing another status with a search shows a message, not a silent empty list.
 4. **Save this filter**: set a combination (or just a search word), click **Save this filter**, give it a name. The picker shows "1 of 5". Clear the filters, pick the saved one, and everything comes back. Mention the limit of five and that a filter whose instrument was deleted is marked as stale.
-5. Open a finalized report: the button is **Save corrections**, not "Save & finalize". **Download PDF** produces a formatted report. Back on the list, **Export CSV** exports exactly the filtered rows on screen.
+5. Open a finalized report. It opens read-only. Choose **Edit** and confirm to make changes, then use **Save corrections**. **Download PDF** produces a formatted report. Back on the list, **Export CSV** exports exactly the filtered rows on screen.
 
 ## Part 5: Analytics (3 min)
 

@@ -62,6 +62,7 @@ class Located:
     has_text: bool
     page_count: int
     fields: dict[str, FieldLocation] = field(default_factory=dict)
+    pages: dict[int, list[WordBox]] = field(default_factory=dict)
 
 
 def _norm(token: str) -> str:
@@ -164,10 +165,9 @@ def locate_fields(path: str | Path, wanted: list[FieldToLocate]) -> Located:
         words, page_has_text = page_words(path, page)
         has_text = has_text or page_has_text
         pages.append((page, words))
-    result = Located(has_text=has_text, page_count=page_count)
+    result = Located(has_text=has_text, page_count=page_count, pages=dict(pages))
 
     used: set[tuple[int, int]] = set()
-    page_words_by_number = dict(pages)
 
     def find_text(item: FieldToLocate, text: str) -> FieldLocation | None:
         labels = _label_tokens(item.label or item.name)
@@ -185,7 +185,7 @@ def locate_fields(path: str | Path, wanted: list[FieldToLocate]) -> Located:
         used.add((page, start))
         return FieldLocation(
             page=page,
-            rects=_rects(page_words_by_number[page][start : start + length]),
+            rects=_rects(result.pages[page][start : start + length]),
             matches=len(candidates),
             ambiguous=len(candidates) > 1 and score == 0,
             source="text",

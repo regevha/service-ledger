@@ -1,3 +1,4 @@
+import { draftSaved } from './finalize-helper';
 import { test, expect } from './coverage';
 import { createNumericModel } from './numeric-fixture';
 import { seedReport } from './helpers/api';
@@ -25,24 +26,24 @@ test('a fault date can be entered, saved, corrected and cleared on a draft repai
   await expect(page.getByLabel('Service ended')).toBeDisabled();
 
   // Tuesday morning to Thursday afternoon: three full days.
-  await page.fill('#review-fault-date', '2026-12-08');
+  await page.fill('#review-fault-date', '08/12/2026');
   await expect(page.getByLabel('Service ended')).toBeEnabled();
-  await page.click('button:has-text("Save corrections")');
+  await expect(draftSaved(page)).toContainText('Saved');
   await expect(result(page)).toHaveText('Downtime: 3 working days');
 
   // Corrected to Tuesday afternoon: half a day less.
   await page.getByLabel('Fault noticed: morning or afternoon').selectOption('pm');
-  await page.click('button:has-text("Save corrections")');
+  await expect(draftSaved(page)).toContainText('Saved');
   await expect(result(page)).toHaveText('Downtime: 2.5 working days');
 
   // It is still there after leaving and coming back.
   await openReviewFromList(page, marker);
-  await expect(page.locator('#review-fault-date')).toHaveValue('2026-12-08');
+  await expect(page.locator('#review-fault-date')).toHaveValue('08/12/2026');
   await expect(result(page)).toHaveText('Downtime: 2.5 working days');
 
   // Clearing the date clears the downtime: unknown, not zero.
   await page.fill('#review-fault-date', '');
-  await page.click('button:has-text("Save corrections")');
+  await expect(draftSaved(page)).toContainText('Saved');
   await expect(result(page)).not.toContainText('Downtime:');
   await expect(page.getByLabel('Fault noticed: morning or afternoon')).toBeDisabled();
 });
@@ -52,10 +53,9 @@ test('an impossible entry shows the error and keeps the form', async ({ page, re
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, reportDate: SERVICE_DATE });
   await openReviewFromList(page, marker);
 
-  await page.fill('#review-fault-date', '2026-12-11'); // the day after the service
-  await page.click('button:has-text("Save corrections")');
-  await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.locator('#review-fault-date')).toHaveValue('2026-12-11');
+  await page.fill('#review-fault-date', '11/12/2026'); // the day after the service
+  await expect(page.locator('.draft-actions [role="alert"]')).toHaveText('Not saved');
+  await expect(page.locator('#review-fault-date')).toHaveValue('11/12/2026');
   await expect(result(page)).not.toContainText('Downtime:');
 });
 
@@ -71,7 +71,7 @@ test('the fault date can be added and corrected on a finalized repair', async ({
   await openReportFromList(page, marker);
   await startEditing(page);
 
-  await page.fill('#review-fault-date', '2026-12-09'); // Wednesday morning to Thursday afternoon
+  await page.fill('#review-fault-date', '09/12/2026'); // Wednesday morning to Thursday afternoon
   await page.click('button:has-text("Save corrections")');
   await expect(result(page)).toHaveText('Downtime: 2 working days');
 

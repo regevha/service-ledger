@@ -1,41 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { PDFS_WITH_PHOTOS, chooseIntakeRoute, dropProblem } from './uploadFiles';
+import { chooseIntakeRoute, isHtmlFile, isPhoto } from './uploadFiles';
 
-const pdf = (name: string) => ({ name, type: 'application/pdf' });
-const img = (name: string) => ({ name, type: 'image/jpeg' });
+const pdf = { name: 'form.pdf', type: 'application/pdf' };
+const photo = { name: 'scan.jpg', type: 'image/jpeg' };
+const html = { name: 'form.HTM', type: '' };
 
-describe('chooseIntakeRoute', () => {
-  it('keeps one PDF and one or more photos as one report', () => {
-    expect(chooseIntakeRoute([pdf('a.pdf')])).toEqual({ kind: 'single' });
-    expect(chooseIntakeRoute([img('a.jpg')])).toEqual({ kind: 'single' });
-    expect(chooseIntakeRoute([img('a.jpg'), img('b.jpg'), img('c.jpg')])).toEqual({ kind: 'single' });
+describe('upload selection', () => {
+  it.each([pdf, photo, html, { name: 'doc.html', type: 'text/html' }])('accepts $name', file => {
+    expect(chooseIntakeRoute([file]).kind).toBe('single');
   });
-  it('sends two or more PDFs to the batch screen', () => {
-    expect(chooseIntakeRoute([pdf('a.pdf'), pdf('b.pdf')])).toEqual({ kind: 'batch' });
-    expect(chooseIntakeRoute([pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf')])).toEqual({ kind: 'batch' });
+  it('keeps PDFs separate unless the user arranges pages', () => {
+    expect(chooseIntakeRoute([pdf, { name: 'OTHER.PDF', type: '' }]).kind).toBe('batch');
   });
-  it('refuses two or more PDFs mixed with photos, asking to upload them separately (#326)', () => {
-    expect(chooseIntakeRoute([pdf('a.pdf'), img('b.jpg'), pdf('c.pdf')])).toEqual({ kind: 'problem', message: PDFS_WITH_PHOTOS });
-    expect(chooseIntakeRoute([pdf('a.pdf'), pdf('b.pdf'), img('c.jpg'), img('d.jpg')])).toEqual({ kind: 'problem', message: PDFS_WITH_PHOTOS });
+  it('offers grouping for photos, including mixed selections', () => {
+    expect(chooseIntakeRoute([photo, photo]).kind).toBe('group');
+    expect(chooseIntakeRoute([pdf, photo, pdf]).kind).toBe('group');
   });
-  it('recognises a PDF with no type by its name', () => {
-    expect(chooseIntakeRoute([{ name: 'A.PDF', type: '' }, { name: 'b.pdf', type: '' }])).toEqual({ kind: 'batch' });
+  it('never sends an HTML report to the photo combiner', () => {
+    expect(isHtmlFile(html)).toBe(true);
+    expect(isPhoto(html)).toBe(false);
+    for (const second of [html, photo, pdf]) expect(chooseIntakeRoute([html, second]).kind).toBe('problem');
   });
-  it('refuses one PDF mixed with photos, and says what to do', () => {
-    const r = chooseIntakeRoute([pdf('a.pdf'), img('b.jpg')]);
-    expect(r.kind).toBe('problem');
-    if (r.kind === 'problem') expect(r.message).toContain('choose only PDFs');
-  });
-  it('refuses nothing and unsupported files', () => {
+  it('rejects empty or invalid selections', () => {
     expect(chooseIntakeRoute([]).kind).toBe('problem');
-    expect(chooseIntakeRoute([{ name: 'notes.txt', type: 'text/plain' }]).kind).toBe('problem');
-    expect(chooseIntakeRoute([pdf('a.pdf'), { name: 'notes.txt', type: 'text/plain' }]).kind).toBe('problem');
-    // Several PDFs with a file that is not a PDF or an image: the file is named, not sent to the batch.
-    const r = chooseIntakeRoute([pdf('a.pdf'), pdf('b.pdf'), { name: 'notes.txt', type: 'text/plain' }]);
-    expect(r.kind === 'problem' && r.message).toContain('notes.txt');
-  });
-  it('still reports a problem for several PDFs through dropProblem (used when no batch screen is wired)', () => {
-    expect(dropProblem([pdf('a.pdf'), pdf('b.pdf')])).toContain('Drop one PDF');
+    expect(chooseIntakeRoute([pdf, { name: 'notes.txt', type: 'text/plain' }]).kind).toBe('problem');
   });
   it('takes one HTML report, on its own', () => {
     expect(chooseIntakeRoute([{ name: 'report.html', type: 'text/html' }]).kind).toBe('single');
@@ -44,9 +32,9 @@ describe('chooseIntakeRoute', () => {
   });
   it('refuses an HTML report together with other files', () => {
     const html = { name: 'report.html', type: 'text/html' };
-    for (const files of [[html, html], [html, pdf('a.pdf')], [html, img('b.jpg')]]) {
+    for (const files of [[html, html], [html, pdf], [html, photo]]) {
       const r = chooseIntakeRoute(files);
-      expect(r.kind === 'problem' && r.message).toContain('HTML report on its own');
+      expect(r.kind === 'problem' && r.message).toContain('one HTML report at a time');
     }
   });
 });

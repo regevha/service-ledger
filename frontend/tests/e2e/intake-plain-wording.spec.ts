@@ -14,7 +14,7 @@ async function startIntake(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 }
 
 test('progress is described in plain words, in order', async ({ page }) => {

@@ -11,12 +11,12 @@ import { TIMEOUT } from './timeouts';
 async function upload(page: import('@playwright/test').Page, name: string) {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByTestId('intake-file-input').setInputFiles({
     name,
     mimeType: 'application/pdf',
     buffer: uniquePdf('%PDF-1.4 fake scan'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 }
 
 test('a Hebrew document waits for review; QC pages are listed and can be included', async ({ page }) => {

@@ -17,11 +17,16 @@ export type BatchState =
 
 export interface BatchItem {
   id: number;
-  file: File;
+  /** Restored ready reports have a server ID and no local file. */
+  file?: File;
+  filename?: string;
   state: BatchState;
   /** Why the file stopped, for attention, failed and duplicate. */
   message?: string;
   reportId?: string;
+  /** A paused upload can continue from its stored attachment without sending the file again. */
+  resume?: 'translation' | 'classification' | 'interrupted';
+  classificationJobId?: string;
   /** For a duplicate: the report that already holds this exact file. */
   existingReportId?: string;
   /** What was read from the file, once it is ready. */
@@ -38,10 +43,10 @@ export const STATE_LABEL: Record<BatchState, string> = {
   language: 'Checking language',
   identifying: 'Identifying',
   reading: 'Reading fields',
-  ready: 'Ready to check',
-  approved: 'Approved',
+  ready: 'Ready for review',
+  approved: 'Finalized',
   duplicate: 'Already on file',
-  attention: 'Needs you',
+  attention: 'Needs attention',
   failed: 'Failed',
 };
 

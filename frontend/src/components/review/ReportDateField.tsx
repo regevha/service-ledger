@@ -1,3 +1,5 @@
+import { FieldStatus } from './FieldStatus';
+import type { ReactNode } from 'react';
 import { ConfidenceBadge } from '../ConfidenceBadge';
 import { DateInput } from '../DateInput';
 
@@ -5,26 +7,37 @@ import { DateInput } from '../DateInput';
 export function ReportDateField({
   flagged: reportDateFlagged,
   readOnly,
+  checked,
   confidence: reportDateConfidence,
   threshold: fieldConfidenceThreshold,
   placeholderValues,
   value: reportDate,
   onChange: onReportDateChange,
   onMarkChecked,
+  advanceOnCheck,
+  source,
+  compact,
+  confirmInBar,
 }: {
   flagged: boolean;
   readOnly: boolean;
+  checked: boolean;
   confidence: number | undefined;
   threshold: number;
   placeholderValues: boolean;
   value: string | null;
   onChange: (value: string | null) => void;
   onMarkChecked: () => void;
+  advanceOnCheck: boolean;
+  source?: ReactNode;
+  compact?: boolean;
+  confirmInBar?: boolean;
 }) {
   return (
     <div
       className={`field ${reportDateFlagged ? 'pending' : 'ok'}`}
       data-field="report_date"
+      tabIndex={-1}
       role="group"
       aria-labelledby="review-report-date-label"
     >
@@ -33,7 +46,10 @@ export function ReportDateField({
           Service date
         </label>
         {reportDateFlagged && !readOnly && <span className="sr-only">Needs checking.</span>}
-        {reportDateConfidence !== undefined && (
+        {compact ? (
+          <FieldStatus name="Service date" flagged={reportDateFlagged} checked={checked}
+            confidence={reportDateConfidence} label={placeholderValues ? 'Placeholder' : undefined} />
+        ) : checked ? <span className="badge badge-good">Checked</span> : reportDateConfidence !== undefined && (
           <ConfidenceBadge
             confidence={reportDateConfidence}
             threshold={fieldConfidenceThreshold}
@@ -41,18 +57,21 @@ export function ReportDateField({
           />
         )}
       </div>
-      {reportDateFlagged && !readOnly && (
+      {source}
+      <fieldset className="review-fieldset" disabled={readOnly}>
+        <DateInput id="review-report-date" value={reportDate ?? ''} onChange={(v) => onReportDateChange(v || null)} dayFirst />
+      </fieldset>
+      {reportDateFlagged && !readOnly && !confirmInBar && (
         <button
           type="button"
-          className="btn small mark-checked"
+          className={`btn small mark-checked${compact ? ' review-field-check' : ''}`}
           aria-label="Mark as checked: Service date"
+          aria-description={compact && advanceOnCheck ? 'Moves to the next field.' : undefined}
           onClick={() => onMarkChecked()}
         >
-          Mark as checked
+          {compact ? 'Check' : `Mark as checked${advanceOnCheck ? ' & next' : ''}`}
         </button>
       )}
-      <DateInput id="review-report-date" value={reportDate ?? ''} onChange={(v) => onReportDateChange(v || null)} />
-      <div className="field-note">The date the service visit was carried out.</div>
     </div>
   );
 }

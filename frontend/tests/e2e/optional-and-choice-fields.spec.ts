@@ -15,7 +15,7 @@ const SAMPLE = path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf
 test('an empty optional root cause is not flagged, a blank parts list still is', async ({ page }) => {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(SAMPLE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   await confirmClassification(page);
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });

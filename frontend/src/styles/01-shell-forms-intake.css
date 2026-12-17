@@ -96,15 +96,9 @@
     padding: 0 9px;
     font-size: 0.82rem;
   }
-  .topbar-new {
-    padding-inline: 12px;
-  }
 }
 .tab-phone-only {
   display: none;
-}
-.topbar-new {
-  flex: none;
 }
 .admin-screen {
   display: grid;

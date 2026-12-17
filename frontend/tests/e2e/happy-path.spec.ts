@@ -41,13 +41,12 @@ function stubText(fieldName: string): RegExp {
 }
 
 test('upload → auto-classify → extract → review → finalize', async ({ page, request }) => {
-  const marker = `E2E-HappyPath-${Date.now()}`;
   await page.goto('/#/new');
 
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
+  const created = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/reports'));
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   // No manual-confirm detour expected for this fixture.
   await page.waitForSelector('[data-testid="field-list"], [data-testid="class-row"], [data-testid="intake-error"]', { timeout: TIMEOUT.flow });
@@ -58,8 +57,8 @@ test('upload → auto-classify → extract → review → finalize', async ({ pa
 
   // The report this run made, as the backend holds it, and the template it resolved to.
   const listed = await (await request.get(`${API_BASE}/reports`)).json();
-  const mine = (listed.items ?? listed).find((r: { technician_name?: string }) => r.technician_name === marker);
-  expect(mine, 'the report made by this run is listed').toBeTruthy();
+  const mine = await (await created).json();
+  expect((listed.items ?? listed).some((r: { id: string }) => r.id === mine.id)).toBe(true);
   const before: ReportJson = await (await request.get(`${API_BASE}/reports/${mine.id}`)).json();
   const template = await (await request.get(`${API_BASE}/report-templates/${before.template_id}`)).json();
   const fields: TemplateField[] = template.field_schema.fields;
@@ -92,7 +91,8 @@ test('upload → auto-classify → extract → review → finalize', async ({ pa
       }
     }
   }
-  await expect(page.locator('[data-testid="field-list"] .field[data-field="report_date"] input').first(), 'service date on screen').toHaveValue(before.report_date!);
+  const [year, month, day] = before.report_date!.split('-');
+  await expect(page.locator('[data-testid="field-list"] .field[data-field="report_date"] input').first(), 'service date on screen').toHaveValue(`${day}/${month}/${year}`);
 
   await finalizeFromReview(page);
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
@@ -105,10 +105,10 @@ test('upload → auto-classify → extract → review → finalize', async ({ pa
   expect(after.extracted_fields).toEqual(before.extracted_fields);
   expect(after.report_date).toBe(before.report_date);
   expect(after.instrument_id).toBe(before.instrument_id);
-  expect(after.technician_name).toBe(marker);
+  expect(after.technician_name).toBeFalsy();
 
-  // "Start another report" returns to a clean intake screen — the state
+  // "Upload more reports" returns to a clean intake screen — the state
   // machine's reset path, not just the finalize call itself.
-  await page.click('button:has-text("Start another report")');
+  await page.click('button:has-text("Upload more reports")');
   await expect(page.getByTestId('intake-dropzone')).toBeVisible();
 });

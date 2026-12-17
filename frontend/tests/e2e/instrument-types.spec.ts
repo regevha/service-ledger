@@ -66,7 +66,7 @@ test('a new instrument type can be added, used, and shows a clear message when i
       mimeType: 'application/pdf',
       buffer: uniquePdf('%PDF-1.4 microscope'),
     });
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-upload').click();
     await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
     await confirmClassification(page);
     await expect(page.getByText(new RegExp(`There is no .* template for ${typeName} / E2E-Talos yet`))).toBeVisible({

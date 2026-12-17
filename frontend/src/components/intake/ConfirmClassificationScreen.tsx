@@ -1,9 +1,13 @@
+import { useId } from 'react';
 import { type ClassificationResult, type Instrument, type ReportType, type SerialMatch } from '../../api';
 import { SERIAL_MATCH_NOTE } from './serialNotices';
 import { REPORT_TYPE_LABEL } from '../../labels';
 import { ConfidenceBadge, classificationLabel } from '../ConfidenceBadge';
 import { AddInstrumentPanel } from '../AddInstrumentPanel';
-import { PhoneScanSwitch, ScanSplit, ScanToggleButton, useScanPreview } from '../ScanPreview';
+import { ScanSplit, ScanToggleButton, useScanPreview } from '../ScanPreview';
+import { OriginalCheckViewer } from '../review/OriginalCheckViewer';
+import { ScanPages } from '../ScanPages';
+import '../review/reviewHeader.css';
 
 export function ConfirmClassificationScreen({
   classification,
@@ -36,6 +40,8 @@ export function ConfirmClassificationScreen({
   scanAttachmentId?: string;
 }) {
   const preview = useScanPreview(scanInlineUrl, scanAttachmentId);
+  const instrumentSelectId = useId();
+  const typeSelectId = useId();
   const serial = classification.instrument_serial ?? null;
   const match: SerialMatch = classification.serial_match ?? 'not_read';
   const noteType = classification.report_type_note as ReportType | null | undefined;
@@ -55,17 +61,17 @@ export function ConfirmClassificationScreen({
     {(classification.maker_in_fleet === false || (match === 'not_found' && !!serial)) && (
       <AddInstrumentPanel classification={classification} busy={busy} onAdded={onInstrumentAdded} />
     )}
-    <div className="section">
-      <div className="section-title-row">
-        <div>
-          <div className="section-title">Detected from the document</div>
+    <div className="section classification-review">
+      <div className="section-title-row review-header">
+        <div className="review-header-body">
+          <div className="section-title report-heading">Detected from the document</div>
           <p className="hint-text" data-testid="classify-reason">
             {reasons.length > 0 ? `${reasons.join(' ')} Check the outlined rows, then continue.` : 'Check the instrument and the report type, then continue.'}
           </p>
         </div>
-        <div className="section-title-actions">
+        <div className="section-title-actions classification-review-actions">
           <ScanToggleButton preview={preview} />
-          {originalScanUrl && !(preview.phone && preview.phoneScan) && (
+          {originalScanUrl && !preview.phoneScan && (
             <a className="btn small" href={originalScanUrl} target="_blank" rel="noreferrer">
               View original scan
             </a>
@@ -73,9 +79,21 @@ export function ConfirmClassificationScreen({
         </div>
       </div>
 
-      <PhoneScanSwitch preview={preview} />
+      {preview.phoneScan && scanAttachmentId && (
+        <OriginalCheckViewer attachmentId={scanAttachmentId} originalUrl={originalScanUrl} />
+      )}
 
-      <ScanSplit preview={preview}>
+      <ScanSplit
+        preview={preview}
+        scanPages={scanAttachmentId && (
+          <ScanPages
+            key={scanAttachmentId}
+            attachmentId={scanAttachmentId}
+            searchable
+            fallback={<iframe src={scanInlineUrl} title="Original scan" />}
+          />
+        )}
+      >
 
       <div className="read-row" id="read-model">
         <div className="crow-top">
@@ -117,7 +135,7 @@ export function ConfirmClassificationScreen({
 
       <div className={`class-row${unitUnsure || modelUnsure ? ' uncertain' : ''}`} data-testid="class-row">
         <div className="crow-top">
-          <span className="clabel">Instrument</span>
+          <label className="clabel" htmlFor={instrumentSelectId}>Instrument</label>
           <ConfidenceBadge
             confidence={pickInstrumentId && match !== 'model_conflict' ? 1 : 0}
             threshold={classificationConfidenceThreshold}
@@ -132,7 +150,7 @@ export function ConfirmClassificationScreen({
             }
           />
         </div>
-        <select value={pickInstrumentId} onChange={(e) => setPickInstrumentId(e.target.value)}>
+        <select id={instrumentSelectId} value={pickInstrumentId} onChange={(e) => setPickInstrumentId(e.target.value)}>
           {/* Keyed and valued by instrument id, not model: model isn't unique
               across the fleet (InstrumentManager.tsx doesn't enforce it, and
               only serial_number has a backend uniqueness check), so a
@@ -158,7 +176,7 @@ export function ConfirmClassificationScreen({
 
       <div className={`class-row${typeUnsure || !pickReportType ? ' uncertain' : ''}`} data-testid="class-row">
         <div className="crow-top">
-          <span className="clabel">Report type</span>
+          <label className="clabel" htmlFor={typeSelectId}>Report type</label>
           <ConfidenceBadge
             confidence={classification.report_type.confidence}
             threshold={classificationConfidenceThreshold}
@@ -169,7 +187,7 @@ export function ConfirmClassificationScreen({
             )}
           />
         </div>
-        <select value={pickReportType} onChange={(e) => setPickReportType(e.target.value as ReportType)}>
+        <select id={typeSelectId} value={pickReportType} onChange={(e) => setPickReportType(e.target.value as ReportType)}>
           {/* Below the confidence threshold nothing is pre-selected, so one click cannot accept a guess. */}
           <option value="" disabled>
             Select report type…
@@ -188,8 +206,8 @@ export function ConfirmClassificationScreen({
       </div>
 
       <div className="cta-row">
-        <button className="btn primary" disabled={!pickInstrumentId || !pickReportType} onClick={onConfirm}>
-          Confirm &amp; continue to extraction →
+        <button type="button" className="btn primary" disabled={busy || !pickInstrumentId || !pickReportType} onClick={onConfirm}>
+          Confirm &amp; continue →
         </button>
       </div>
       </ScanSplit>

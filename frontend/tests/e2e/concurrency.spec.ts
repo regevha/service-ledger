@@ -1,9 +1,10 @@
+import { tagNextReport } from './helpers/tagReport';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import { TIMEOUT } from './timeouts';
-import { finalizeFromReview } from './finalize-helper';
+import { finishReview, readyToFinishReview, flagReviewFields } from './finalize-helper';
 import { API_BASE, seedReport } from './helpers/api';
 import { openReviewFromList } from './helpers/ui';
 
@@ -12,7 +13,6 @@ import { openReviewFromList } from './helpers/ui';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
-const SAVE_AND_FINALIZE = 'button:has-text("Save & finalize report")';
 
 test('finalize sent twice at once: one wins, the other is refused, nothing breaks', async ({ request }) => {
   const { reportId } = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-Double-${Date.now()}` });
@@ -31,19 +31,17 @@ test('finalize sent twice at once: one wins, the other is refused, nothing break
   expect(report.finalized_at).toBeTruthy();
 });
 
-test('a double click on Save & finalize in the intake flow makes one finalized report', async ({ page, request }) => {
+test('a double click on Confirm & finish in the intake flow makes one finalized report', async ({ page, request }) => {
   const marker = `E2E-DoubleClick-${Date.now()}`;
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
+  await tagNextReport(page, marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
 
-  await page.locator(SAVE_AND_FINALIZE).dblclick();
-  // Fields the scan left flagged make the screen ask "Finalize anyway?" first; answer it with a double click too.
-  const anyway = page.getByRole('button', { name: 'Finalize anyway' });
-  if (await anyway.isVisible().catch(() => false)) await anyway.dblclick();
+  await readyToFinishReview(page);
+  await finishReview(page).dblclick();
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.getByTestId('intake-error')).toHaveCount(0);
 
@@ -62,19 +60,18 @@ test('finalizing a report that another page already finalized succeeds quietly a
   try {
     await openReviewFromList(first, marker);
     await openReviewFromList(second, marker);
-    await expect(first.locator(SAVE_AND_FINALIZE)).toBeVisible();
-    await expect(second.locator(SAVE_AND_FINALIZE)).toBeVisible();
-
-    await finalizeFromReview(first);
-    await expect(first.locator('.review-actions')).toContainText('Finalized', { timeout: TIMEOUT.ui });
+    await readyToFinishReview(first);
+    await readyToFinishReview(second);
+    await expect(finishReview(first)).toBeEnabled();
+    await expect(finishReview(second)).toBeEnabled();
+    await finishReview(first).click();
+    await expect(first.getByTestId('report-completion')).toContainText('Report finalized', { timeout: TIMEOUT.ui });
 
     // The second page still shows the old state. Finalizing again is not an error: the report is
     // returned as it is, and the screen shows it finalized.
     const finalizedAt = (await (await request.get(`${API_BASE}/reports/${reportId}`)).json()).finalized_at;
-    await second.locator(SAVE_AND_FINALIZE).click();
-    const anyway = second.getByRole('button', { name: 'Finalize anyway' });
-    if (await anyway.isVisible().catch(() => false)) await anyway.click();
-    await expect(second.locator('.review-actions')).toContainText('Finalized', { timeout: TIMEOUT.ui });
+    await finishReview(second).click();
+    await expect(second.getByTestId('report-completion')).toContainText('Report finalized', { timeout: TIMEOUT.ui });
     await expect(second.locator('#save-error')).toHaveCount(0);
     expect((await (await request.get(`${API_BASE}/reports/${reportId}`)).json()).finalized_at).toBe(finalizedAt);
   } finally {
@@ -98,7 +95,7 @@ test('an extraction that never finishes stays pending, then offers Try again', a
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   // Still waiting, with a way out, while the poll runs.
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });
@@ -121,4 +118,29 @@ test('an extraction that never finishes stays pending, then offers Try again', a
   await page.unroute('**/extraction-jobs/*');
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.locator('[data-testid="field-list"], [data-testid="class-row"]').first()).toBeVisible({ timeout: TIMEOUT.flow });
+});
+
+test('section navigation leaves another tab editable, conflicting edits remain protected @phone', async ({ page, request, context }) => {
+  const { reportId } = await seedReport(request, {
+    model: 'LSRFortessa', reportType: 'repair', reportDate: '2026-05-02',
+    file: { name: 'concurrent-sections.pdf', contents: uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-pick-fields-form.pdf')).buffer },
+  });
+  const editor = await context.newPage();
+  await editor.setViewportSize({ width: 1280, height: 850 });
+  const route = '/#/reports/' + reportId;
+  await editor.goto(route);
+  const field = '[data-field="fault_description"] textarea';
+  await expect(editor.locator(field)).toBeVisible();
+  await flagReviewFields(page, { report_date: 0.99 });
+  await page.goto(route);
+  await page.getByRole('button', { name: 'Next →', exact: true }).click();
+  await expect(page.locator(field)).toBeVisible();
+
+  await editor.locator(field).fill('Saved in the first tab');
+  await expect(editor.locator('.draft-actions [role=status]')).toContainText('Saved');
+  await page.locator(field).fill('Unsubmitted second edit');
+  await expect(page.locator('#save-error')).toContainText('changed elsewhere');
+  await expect(page.locator(field)).toHaveValue('Unsubmitted second edit');
+  const remote = await (await request.get(API_BASE + '/reports/' + reportId)).json();
+  expect(remote.extracted_fields.fault_description).toBe('Saved in the first tab');
 });

@@ -13,7 +13,7 @@ const SAMPLE = path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf
 test('an unclear report type is explained, outlined and has to be chosen; Review names the unit', async ({ page }) => {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(SAMPLE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
 
   await expect(page.getByTestId('classify-reason')).toContainText('The report type was not clear on the document.');

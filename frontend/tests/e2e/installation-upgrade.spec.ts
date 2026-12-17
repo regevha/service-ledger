@@ -12,13 +12,12 @@ import { finalizeFromReview } from './finalize-helper';
 test('a technician can confirm a report as an installation / upgrade and review its fields', async ({ page }) => {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', 'E2E Install Upgrade');
   await page.locator('input[type="file"]').setInputFiles({
     name: `sample-work-order-upgrade-${Date.now()}.pdf`,
     mimeType: 'application/pdf',
     buffer: uniquePdf('%PDF-1.4 software upgrade'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
 
   const typeSelect = page.locator('select:has(option:has-text("Installation / upgrade"))');

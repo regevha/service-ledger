@@ -1,12 +1,10 @@
 import { plainMessage } from '../../plainMessages';
-import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
+import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, getExtractionJob, listInstrumentTypes, getReport, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, uploadAttachment, type ClassificationResult, type Instrument, type ReportType } from '../../api';
+import type { BatchItem } from '../../batchState';
 import { NOT_A_SERVICE_REPORT, REPORT_TYPE_LABEL } from '../../labels';
-import { showToast } from '../../toast';
 import { prepareUpload } from '../../imageUpload';
 import type { TemplateRequest } from '../../templateRequest';
 import type { useConfirmLeave } from '../../navigationGuard';
-import { reviewSnapshot } from '../../reviewSnapshot';
-import { downtimePayload } from '../../downtime';
 import { useRef, type Dispatch, type SetStateAction } from 'react';
 import { describeSerialMatch, type SerialNotice } from './serialNotices';
 import type { Phase, PhaseAction, WaitingForTemplate } from './phases';
@@ -22,7 +20,6 @@ export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJ
     dispatchPhase: Dispatch<PhaseAction>;
     confirmLeave: ReturnType<typeof useConfirmLeave>;
     files: File[];
-    technicianName: string;
     instruments: Instrument[];
     classificationConfidenceThreshold: number;
     pickInstrumentId: string;
@@ -37,12 +34,13 @@ export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJ
     resetToIntake: () => void;
     onCancel?: () => void;
     preserveExisting?: boolean;
+    onQueueUpdate?: (id: string, patch: Partial<BatchItem>) => void;
     onCreateTemplate?: (request: TemplateRequest) => void;
     onInstrumentAdded?: () => Promise<void> | void;
   };
 
 /**
- * The intake wizard's steps (upload, classify, resolve a template, translate, extract, save) and the
+ * The intake wizard's steps (upload, classify, resolve a template, translate, extract) and the
  * handlers that start them. Each step shows a "working" phase, calls the API, and lands on the same
  * error phase on failure. Called on every render, so the steps close over that render's values exactly
  * as the functions inside IntakeFlow used to.
@@ -60,7 +58,6 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     discardDraftRef,
     dispatchPhase,
     draftIdRef,
-    fields,
     files,
     instruments,
     jobIdRef,
@@ -75,26 +72,19 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     pickReportType,
     pollJob,
     report,
-    reportDate,
-    downtime,
     requestTemplate,
     resetToIntake,
-    saving,
     setAttachmentId,
     setClassification,
     setPickInstrumentId,
     setPickReportType,
     setReport,
-    setSaveError,
-    setSavedSnapshot,
-    setSaving,
     setSerialNotice,
     setTemplate,
     setTranslation,
     setUnitChosen,
     submitOrResume,
     submittedJobs,
-    technicianName,
     template,
   } = ctx;
   // The fleet as the in-flight steps below should see it: the prop, plus any
@@ -103,7 +93,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
   const instrumentsRef = useRef(instruments);
   instrumentsRef.current = instruments;
 
-  // Every step below (upload, classify, resolve-template, extract, save)
+  // Every step below (upload, classify, resolve-template, extract)
   // follows the same shape: show a "working" phase, run some API calls, and
   // on any failure land on the *same* error phase — a banner with the
   // ApiError's own message (or a step-specific fallback for a network/
@@ -150,7 +140,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     submittedJobs.current.clear();
     const jobId = jobIdRef.current;
     discardDraftRef.current = !preserveExisting;
-    const draftId = phase.name !== 'review' && phase.name !== 'done' ? draftIdRef.current : null;
+    const draftId = !preserveExisting && phase.name !== 'review' && phase.name !== 'done' ? draftIdRef.current : null;
     // Stop the job first: deleting a report whose scan is still being read is refused.
     if (jobId && !preserveExisting) await cancelExtractionJob(jobId).catch(() => undefined);
     if (draftId) await discardDraft(draftId);
@@ -164,22 +154,33 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     }
   }
 
-  async function runExtraction(attId: string, reportId: string, tpl: ReportTemplate) {
+  function waitForJob(jobId: string, timeoutMs?: number) {
+    return pollJob(jobId, {
+      timeoutMs,
+      onStatusChange: (status) => dispatchPhase({ type: 'job-status', status }),
+    });
+  }
+
+  async function runExtraction(attId: string, reportId: string) {
     dispatchPhase({ type: 'working', label: 'Reading the fields from the document…' });
-    await attempt('Extraction failed unexpectedly.', () => void runExtraction(attId, reportId, tpl), async () => {
+    await attempt('Extraction failed unexpectedly.', () => void runExtraction(attId, reportId), async () => {
       // §3/§9: this only enqueues the job — app/worker.py is what actually
       // runs it — so wait for it to leave pending/extracting before reading
       // the result back.
       const startedAt = performance.now();
       const submitted = await submitOrResume(`extract:${attId}`, () => extractAttachment(attId));
-      const job = await pollJob(submitted.id);
+      const job = await waitForJob(submitted.id);
       const elapsedSeconds = (performance.now() - startedAt) / 1000;
       if (job.status === 'failed') {
-        failPhase(job.error_message || 'Extraction failed for an unknown reason.', () => void runExtraction(attId, reportId, tpl));
+        failPhase(job.error_message || 'Extraction failed for an unknown reason.', () => void runExtraction(attId, reportId));
         return;
       }
       const refreshed = await getReport(reportId);
-      loadExtraction(refreshed, job.field_confidences ?? {}, elapsedSeconds);
+      if (cancelledRef.current) return;
+      if (!refreshed.applied_template) throw new Error("The report's selected template is missing.");
+      setTemplate(refreshed.applied_template);
+      loadExtraction(refreshed, elapsedSeconds);
+      ctx.onQueueUpdate?.(reportId, { state: 'ready', message: undefined, resume: undefined, classificationJobId: undefined });
       dispatchPhase({ type: 'show', name: 'review' });
     });
   }
@@ -224,7 +225,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
         if (!pinned) throw new Error("The report's selected template is missing.");
         setReport(updated);
         setTemplate(pinned);
-        await runExtraction(attId, reportId, pinned);
+        await runExtraction(attId, reportId);
       }
     );
   }
@@ -241,12 +242,13 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       const submitted = await submitOrResume(`translate:${attId}:${includePages.join(',')}`, () =>
         translateAttachment(attId, includePages)
       );
-      const job = await pollJob(submitted.id, { timeoutMs: 300_000 });
+      const job = await waitForJob(submitted.id, 300_000);
       if (job.status === 'failed') {
         failPhase(job.error_message || 'Translation failed for an unknown reason.', () => void runTranslation(attId, reportId, includePages));
         return;
       }
       const current = await getTranslation(attId);
+      if (cancelledRef.current) return;
       if (current.status === 'pending_review') {
         setTranslation(current);
         dispatchPhase({ type: 'show', name: 'review-translation' });
@@ -264,14 +266,48 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     await runClassification(attachmentId, report.id);
   }
 
-  async function runClassification(attId: string, reportId: string) {
+  async function resumeQueued(reportId: string, jobId?: string) {
+    dispatchPhase({ type: 'working', label: 'Opening report…' });
+    await attempt('Could not open the queued report.', () => void resumeQueued(reportId, jobId), async () => {
+      const saved = await getReport(reportId);
+      if (cancelledRef.current) return;
+      const attId = saved.attachments[0]?.id;
+      if (!attId) throw new Error('Missing attachment');
+      setAttachmentId(attId);
+      setReport(saved);
+      // Never re-read a report that progressed while the queue was closed.
+      if (saved.status === 'extracted' || saved.status === 'in_review' || saved.status === 'finalized') {
+        ctx.onQueueUpdate?.(reportId, { state: saved.status === 'finalized' ? 'approved' : 'ready', resume: undefined, message: undefined });
+        ctx.onCancel?.();
+        return;
+      }
+      const translation = await getTranslation(attId);
+      if (cancelledRef.current) return;
+      if (translation.status === 'pending_review') {
+        setTranslation(translation);
+        dispatchPhase({ type: 'show', name: 'review-translation' });
+      } else if (saved.applied_template && saved.instrument_id) {
+        setTemplate(saved.applied_template);
+        await runExtraction(attId, reportId);
+      } else {
+        await runClassification(attId, reportId, jobId);
+      }
+    });
+  }
+
+  async function runClassification(attId: string, reportId: string, previousJobId?: string) {
     setUnitChosen(false);
     dispatchPhase({ type: 'working', label: 'Reading the instrument and visit type…' });
-    await attempt('Classification failed unexpectedly.', () => void runClassification(attId, reportId), async () => {
+    await attempt('Classification failed unexpectedly.', () => void runClassification(attId, reportId, previousJobId), async () => {
       // §3/§9: submit returns a pending job immediately; app/worker.py picks
       // it up in the background and this polls until it's done.
-      const submitted = await submitOrResume(`classify:${attId}`, () => classifyAttachment(attId));
-      const job = await pollJob(submitted.id);
+      const job = previousJobId ? await getExtractionJob(previousJobId)
+        : await waitForJob((await submitOrResume(`classify:${attId}`, () => classifyAttachment(attId))).id);
+      if (cancelledRef.current) return;
+      if (previousJobId && (job.attachment_id !== attId || !job.classification)) {
+        failPhase('Could not restore the classification.', () => void runClassification(attId, reportId));
+        return;
+      }
       if (job.status === 'failed') {
         failPhase(
           job.error_message || 'Classification failed for an unknown reason.',
@@ -302,12 +338,15 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       );
       if (result.resolved_template_id && result.resolved_instrument_id) {
         const refreshed = await getReport(reportId);
+        if (cancelledRef.current) return;
         const tpl = refreshed.applied_template;
         if (!tpl) throw new Error("The report's selected template is missing.");
         setTemplate(tpl);
         setReport(refreshed);
-        await runExtraction(attId, reportId, tpl);
+        await runExtraction(attId, reportId);
       } else {
+        ctx.onQueueUpdate?.(reportId, { state: 'attention', resume: 'classification', classificationJobId: job.id,
+          message: 'Choose the instrument and report type.' });
         // Pre-select the guessed model's instrument by id — pickInstrumentId
         // (not model) is what the confirm screen's <select> and
         // handleConfirmClassification below actually use, since model alone
@@ -339,7 +378,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     if (files.length === 0) return;
     dispatchPhase({ type: 'working', label: 'Creating report…' });
     await attempt('Could not create the report.', () => void handleStart(), async () => {
-      const newReport = await createReport({ technician_name: technicianName || null });
+      const newReport = await createReport({});
       draftIdRef.current = newReport.id;
       if (cancelledRef.current) {
         if (discardDraftRef.current) await discardDraft(newReport.id);
@@ -405,37 +444,8 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       if (!pickInstrumentId && report?.instrument_id) setPickInstrumentId(report.instrument_id);
       if (template?.report_type) setPickReportType(template.report_type);
       dispatchPhase({ type: 'show', name: 'confirm-classification' });
-    }, 'Going back to Classify and reading the document again replaces edits that are not saved.');
+    }, 'Reading the report again will replace any unsaved edits.');
   }
 
-  async function handleSaveFields(finalize: boolean): Promise<boolean> {
-    if (!report || saving) return false;
-    setSaving(finalize ? 'finalize' : 'save');
-    setSaveError(null);
-    // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
-    // The fault date and halves belong to repair reports; other types send and compare nothing of them.
-    const isRepair = template?.report_type === 'repair';
-    const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
-    try {
-      const updated = await updateReportFields(report.id, {
-        extracted_fields: fields,
-        report_date: reportDate,
-        ...(isRepair ? downtimePayload(downtime) : {}),
-      });
-      setSavedSnapshot(sent);
-      let final = updated;
-      if (finalize) final = await finalizeReport(report.id);
-      setReport(final);
-      if (finalize) dispatchPhase({ type: 'show', name: 'done' });
-      else showToast('Saved');
-      return true;
-    } catch (e) {
-      setSaveError({ message: plainMessage(e instanceof ApiError ? e.message : 'Saving failed unexpectedly.'), finalize });
-      return false;
-    } finally {
-      setSaving(null);
-    }
-  }
-
-  return { failPhase, handleCancel, runExtraction, resolveAndExtract, runTranslation, handleInstrumentAdded, runClassification, handleStart, handleConfirmClassification, backToClassification, handleSaveFields };
+  return { failPhase, handleCancel, resumeQueued, runExtraction, resolveAndExtract, runTranslation, handleInstrumentAdded, runClassification, handleStart, handleConfirmClassification, backToClassification };
 }

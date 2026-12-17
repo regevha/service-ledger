@@ -1,3 +1,4 @@
+import { startEditing } from './edit-helper';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './coverage';
@@ -32,7 +33,7 @@ test('a value read from a PDF is boxed on the page, and the box and the field an
   const text = templates[0].field_schema.fields.find((f) => f.type === 'text');
   expect(numeric && text).toBeTruthy();
   // Values that are written on the sample form: "Laser delay 29.40" and "Technician: Dana Levi".
-  const seeded = await seedReport(request, {
+  const seeded = await seedReport(request, { finalize: true,
     model: 'LSRFortessa',
     reportType: 'repair',
     file: { name: 'pick-fields-form.pdf', contents: FORM },
@@ -48,11 +49,28 @@ test('a value read from a PDF is boxed on the page, and the box and the field an
   expect(res.fields[text!.name].rects.length).toBeGreaterThan(0);
 
   await page.goto(`/#/reports/${seeded.reportId}`);
+  await startEditing(page);
   const onPage = page.getByTestId('fields-on-page');
   await expect(onPage).toBeVisible();
   const box = onPage.locator(`[data-box="${numeric!.name}"]`).first();
   await expect(box).toBeVisible();
   await expect(box).not.toHaveClass(/active/);
+
+  const scanPage = onPage.locator('.fop-page').first();
+  const boxOffset = () => box.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const parent = element.parentElement!.getBoundingClientRect();
+    return (rect.left - parent.left) / parent.width;
+  });
+  const originalWidth = (await scanPage.boundingBox())!.width;
+  const originalOffset = await boxOffset();
+  await expect(onPage.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+  await onPage.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(onPage.getByLabel('Zoom level')).toHaveText('125%');
+  expect((await scanPage.boundingBox())!.width / originalWidth).toBeCloseTo(1.25, 1);
+  expect(await boxOffset()).toBeCloseTo(originalOffset, 2);
+  await expect.poll(() => onPage.getByRole('region', { name: 'Original document pages' })
+    .evaluate((pane) => pane.scrollWidth > pane.clientWidth)).toBe(true);
 
   // Pointing at the field in the list lights its box.
   const field = page.locator(`[data-field="${numeric!.name}"]`);
@@ -70,6 +88,10 @@ test('a value read from a PDF is boxed on the page, and the box and the field an
   const missing = templates[0].field_schema.fields.find((f) => !(f.name in others));
   if (missing) await expect(onPage.locator(`[data-box="${missing.name}"]`)).toHaveCount(0);
 
+  await onPage.getByRole('combobox', { name: /Zoom preset/ }).selectOption({ label: 'Fit width' });
+  await expect(onPage.getByLabel('Zoom level')).toHaveText('100%');
+  await expect(onPage.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+
   // The browser's own PDF viewer is one click away, and back.
   await page.getByTestId('scan-mode-original').click();
   await expect(onPage).toHaveCount(0);
@@ -83,24 +105,25 @@ test('editing a field turns its box to the "changed" colour', async ({ page, req
     'list templates',
   );
   const text = templates[0].field_schema.fields.find((f) => f.type === 'text')!;
-  const seeded = await seedReport(request, {
+  const seeded = await seedReport(request, { finalize: true,
     model: 'LSRFortessa',
     reportType: 'repair',
     file: { name: 'pick-fields-form.pdf', contents: FORM },
     fields: { [text.name]: 'Dana Levi' },
   });
   await page.goto(`/#/reports/${seeded.reportId}`);
+  await startEditing(page);
   const box = page.getByTestId('fields-on-page').locator(`[data-box="${text.name}"]`).first();
   await expect(box).toBeVisible();
   await expect(box).not.toHaveClass(/changed/);
-  // A finalized report opens read-only; this one is only extracted, so its fields can be typed into.
   await page.locator(`[data-field="${text.name}"]`).locator('input, textarea').first().fill('Someone Else');
   await expect(box).toHaveClass(/changed/);
 });
 
 test('a scan with no text shows its pages plain and says why', async ({ page, request }) => {
-  const seeded = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair' });
+  const seeded = await seedReport(request, { finalize: true, model: 'LSRFortessa', reportType: 'repair' });
   await page.goto(`/#/reports/${seeded.reportId}`);
+  await startEditing(page);
   // The seed file is not a real PDF, so no page can be drawn or searched; the note explains.
   const note = page.getByTestId('fields-on-page-note');
   await expect(note).toBeVisible();
@@ -112,7 +135,7 @@ test('a scan whose reading recorded positions gets dashed approximate boxes', as
     'list templates',
   );
   const text = templates[0].field_schema.fields.find((f) => f.type === 'text')!;
-  const seeded = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', fields: { [text.name]: 'Dana Levi' } });
+  const seeded = await seedReport(request, { finalize: true, model: 'LSRFortessa', reportType: 'repair', fields: { [text.name]: 'Dana Levi' } });
   // The backend side is covered by its own tests; here the screen is given what a scan's reading would return.
   await page.route('**/attachments/*/field-locations', (route) =>
     route.fulfill({
@@ -126,6 +149,7 @@ test('a scan whose reading recorded positions gets dashed approximate boxes', as
     }),
   );
   await page.goto(`/#/reports/${seeded.reportId}`);
+  await startEditing(page);
   const box = page.getByTestId('fields-on-page').locator(`[data-box="${text.name}"]`).first();
   await expect(box).toBeVisible();
   await expect(box).toHaveClass(/guess/);

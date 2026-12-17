@@ -1,11 +1,14 @@
 import { SourceLine } from './email/SourceLine';
+import { formatDayFirst } from '../isoDay';
+import { ReportCompletion } from './ReportCompletion';
+import { useReviewDraft } from '../hooks/useReviewDraft';
 import { showToast } from '../toast';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { ReportCompletionContext } from '../reportCompletionContext';
 import {
   ApiError,
   attachmentFileUrl,
   deleteReport,
-  finalizeReport,
   getReport,
   getReportDuplicates,
   reportPdfUrl,
@@ -26,6 +29,7 @@ import { reviewSnapshot } from '../reviewSnapshot';
 import { downtimeOf, downtimePayload, EMPTY_DOWNTIME, sameDowntime, type DowntimeEntry } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
 import { RowMenu } from './RowMenu';
+import { ReviewBackButton } from './review/ReviewBackButton';
 import { SearchMatches } from './SearchMatches';
 
 function describeDuplicate(d: ReportDuplicate): string {
@@ -39,9 +43,8 @@ function describeDuplicate(d: ReportDuplicate): string {
  * One already-saved report, opened from ReportsListScreen.tsx's table (or
  * from InstrumentDetailScreen.tsx's report history). Reuses the same
  * ReviewScreen the live intake flow (IntakeFlow.tsx) uses to review a
- * freshly-extracted report — the two differ only in what they pass it: this
- * screen has no fresh extraction confidences to flag fields with, and only
- * offers "finalize" when the report's current status still allows it.
+ * freshly extracted report. This screen loads the saved extraction and opens
+ * finalized reports in read-only mode.
  */
 export function ReportDetailScreen({
   item,
@@ -73,9 +76,12 @@ export function ReportDetailScreen({
   const [fields, setFields] = useState<Record<string, unknown>>({});
   const [reportDate, setReportDate] = useState<string | null>(null);
   const [downtime, setDowntime] = useState<DowntimeEntry>(EMPTY_DOWNTIME);
+  const [checkedFields, setCheckedFields] = useState<string[]>([]);
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const phone = useMediaQuery('(max-width: 620px)');
+  const queue = useContext(ReportCompletionContext);
+  const returnToQueue = queue?.batchItems.some(entry => entry.reportId === item.id && entry.state !== 'approved') && queue.openBatch;
   // Other saved reports that probably record the same visit as this one.
   // Advisory only: if the check fails the screen simply shows no banner.
   const [duplicates, setDuplicates] = useState<ReportDuplicate[]>([]);
@@ -88,10 +94,19 @@ export function ReportDetailScreen({
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   // A save or finalize request in flight, and why the last one failed. Both are shown on the review
   // screen itself, so a failure keeps the form and the scan view where they were.
-  const [saving, setSaving] = useState<'save' | 'finalize' | null>(null);
-  const [saveError, setSaveError] = useState<{ message: string; finalize: boolean } | null>(null);
+  const [saving, setSaving] = useState<'save' | null>(null);
   const isRepair = template?.report_type === 'repair';
-  const dirty = savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined) !== savedSnapshot;
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [completed, setCompleted] = useState<Report | null>(null);
+  const review = useReviewDraft({
+    report: report?.id === item.id && template ? report : null, fields, reportDate, downtime: isRepair ? downtime : undefined, checkedFields, setCheckedFields, setReport,
+    onDone: result => {
+      setSavedSnapshot(reviewSnapshot(result.extracted_fields, result.report_date, isRepair ? downtimeOf(result) : undefined, result.review_state?.checked_fields));
+      setCompleted(result);
+      setDuplicatesNonce(n => n + 1);
+    },
+  });
+  const dirty = review.draft ? review.dirty : savedSnapshot !== null && reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined, checkedFields) !== savedSnapshot;
   useUnsavedChangesGuard(dirty);
   const confirmLeave = useConfirmLeave();
 
@@ -118,36 +133,39 @@ export function ReportDetailScreen({
       setReport(r);
       setFields(r.extracted_fields ?? {});
       setReportDate(r.report_date);
-      setDowntime(downtimeOf(r));
-      const repair = r.applied_template?.report_type === 'repair';
-      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date, repair ? downtimeOf(r) : undefined));
+      const checks = r.review_state?.checked_fields ?? [];
+      const savedDowntime = downtimeOf(r);
+      setCheckedFields(checks);
+      setDowntime(savedDowntime);
+      setSavedSnapshot(reviewSnapshot(r.extracted_fields ?? {}, r.report_date, r.applied_template?.report_type === 'repair' ? savedDowntime : undefined, checks));
       setTemplate(r.applied_template ?? null);
     },
     [item, reload],
     'Could not load report.'
   );
 
-  async function handleSave(finalize: boolean): Promise<boolean> {
+  async function handleSave(): Promise<boolean> {
     if (!report || saving) return false;
-    setSaving(finalize ? 'finalize' : 'save');
+    setSaving('save');
     setSaveError(null);
     // What is being saved is what the form holds now. Edits made while the request runs stay unsaved.
-    const sent = reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined);
+    const extractionId = report.review_state?.extraction_id ?? null;
     try {
       const updated = await updateReportFields(report.id, {
-        extracted_fields: fields,
-        report_date: reportDate,
+        extracted_fields: fields, report_date: reportDate,
         ...(isRepair ? downtimePayload(downtime) : {}),
+        expected_extraction_id: extractionId,
       });
-      setSavedSnapshot(sent);
-      const final = finalize ? await finalizeReport(report.id) : updated;
-      setReport(final);
+      const checks = updated.review_state?.checked_fields ?? [];
+      setSavedSnapshot(reviewSnapshot(fields, reportDate, isRepair ? downtime : undefined, checks));
+      setCheckedFields(checks);
+      setReport(updated);
       setEditing(false);
       setDuplicatesNonce((n) => n + 1); // a save can change what matches
-      showToast(finalize ? 'Saved and finalized' : 'Saved');
+      showToast('Saved');
       return true;
     } catch (e) {
-      setSaveError({ message: e instanceof ApiError ? e.message : 'Saving failed unexpectedly.', finalize });
+      setSaveError(e instanceof ApiError ? e.message : 'Saving failed unexpectedly.');
       return false;
     } finally {
       setSaving(null);
@@ -155,7 +173,7 @@ export function ReportDetailScreen({
   }
 
   // The app asks before a tab, the Back button or one of this screen's own links would throw unsaved edits away.
-  useNavigationGuard('reports', dirty, () => handleSave(false));
+  useNavigationGuard('reports', dirty, review.draft ? review.save : handleSave);
 
   async function handleDelete() {
     if (!report) return;
@@ -177,14 +195,21 @@ export function ReportDetailScreen({
   // display strings (§7), not the id this screen needs to navigate with.
   const instrument = report?.instrument_id ? instruments.find((i) => i.id === report.instrument_id) : undefined;
 
+  if (completed?.id === item.id && template) return (
+    <ReportCompletion report={completed} typeLabel={REPORT_TYPE_LABEL[template.report_type]}
+      instrumentLabel={instrument ? `${instrument.model} · ${instrument.serial_number}` : undefined}
+      onViewReport={() => setCompleted(null)} />
+  );
+
+  const showReview = Boolean(report && template && !loading && !busyLabel);
+  const backLabel = returnToQueue ? 'Back to queue' : 'Back to reports';
+  const goBack = () => confirmLeave(returnToQueue || onBack);
   return (
     <div className="section">
       {report && <SourceLine report={report} />}
-      <div className="detail-nav-row">
+      {(!showReview || (!review.draft && !phone)) && <div className="detail-nav-row review-detail-nav">
         <div className="detail-nav-links">
-          <button className="btn small back-link" onClick={() => confirmLeave(onBack)}>
-            ← Back to reports
-          </button>
+          {!showReview && <ReviewBackButton label={backLabel} onClick={goBack} />}
           {instrument && !phone && (
             <button className="btn small" onClick={() => confirmLeave(() => onViewInstrument(instrument.id))}>
               View instrument: {instrument.model} ({instrument.serial_number}) →
@@ -196,7 +221,7 @@ export function ReportDetailScreen({
             Delete report
           </button>
         )}
-        {report && !confirmingDelete && phone && (
+        {report && !confirmingDelete && phone && !showReview && (
           <RowMenu
             label="Report actions"
             items={[
@@ -208,7 +233,7 @@ export function ReportDetailScreen({
             ]}
           />
         )}
-      </div>
+      </div>}
 
       {report && confirmingDelete && (
         <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete">
@@ -291,22 +316,27 @@ export function ReportDetailScreen({
           onDowntimeChange={setDowntime}
           downtimeDays={report.downtime_working_days ?? null}
           downtimeSaved={report.report_date === reportDate && sameDowntime(downtimeOf(report), downtime)}
-          fieldConfidences={{}}
+          fieldConfidences={report.review_state?.field_confidences ?? {}}
+          checkedFields={checkedFields}
+          onCheckedFieldsChange={setCheckedFields}
+          placeholderValues={report.review_state?.placeholder_values}
           fieldConfidenceThreshold={fieldConfidenceThreshold}
           onChange={(name, value) => setFields((prev) => ({ ...prev, [name]: value }))}
-          onSave={() => void handleSave(false)}
-          onFinalize={
-            report.status === 'extracted' || report.status === 'in_review' ? () => void handleSave(true) : undefined
-          }
-          title={`${REPORT_TYPE_LABEL[template.report_type]}${instrument ? ` · ${instrument.name}` : ''}`}
+          draft={review.draft}
+          onSave={() => void handleSave()}
+          headerActions={confirmingDelete ? [] : [{ label: 'Delete report', danger: true, onSelect: () => setConfirmingDelete(true) }]}
+          onBack={goBack}
+          backLabel={backLabel}
+          title={REPORT_TYPE_LABEL[template.report_type]}
           titleMeta={
             <>
-              {`${report.report_date ?? 'No report date'} · ${STATUS_LABEL[report.status]}`}
-              {instrument && phone && (
+              {!review.draft && `${report.report_date ? formatDayFirst(report.report_date) : 'No report date'} · ${STATUS_LABEL[report.status]}`}
+              {!review.draft && instrument && !phone && ` · ${instrument.name}`}
+              {instrument && (phone || review.draft) && (
                 <>
-                  {' · '}
+                  {!review.draft && ' · '}
                   <button type="button" className="link-button" onClick={() => confirmLeave(() => onViewInstrument(instrument.id))}>
-                    {`${instrument.model} (${instrument.serial_number}) →`}
+                    {review.draft ? `${instrument.model} · ${instrument.serial_number}` : instrument.name}
                   </button>
                 </>
               )}
@@ -320,9 +350,9 @@ export function ReportDetailScreen({
           scanAttachmentId={report.attachments[0]?.id}
           linksInMenu
           readOnly={report.status === 'finalized' && !editing}
-          busy={saving}
-          saveError={saveError?.message ?? null}
-          onRetrySave={saveError ? () => void handleSave(saveError.finalize) : undefined}
+          busy={review.busy ?? saving}
+          saveError={review.error ?? saveError}
+          onRetrySave={saveError ? () => void handleSave() : undefined}
           onEdit={() => setEditing(true)}
           onCancelEdit={
             report.status === 'finalized' && editing
@@ -330,6 +360,7 @@ export function ReportDetailScreen({
                   setFields(report.extracted_fields ?? {});
                   setReportDate(report.report_date);
                   setDowntime(downtimeOf(report));
+                  setCheckedFields(report.review_state?.checked_fields ?? []);
                   setEditing(false);
                 }
               : undefined

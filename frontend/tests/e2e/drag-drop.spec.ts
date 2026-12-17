@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { test, expect } from './coverage';
 import { uniquePdf } from './unique-upload';
 import { dropProblem } from '../../src/uploadFiles';
@@ -9,7 +10,7 @@ import { tabTestId } from './helpers/ui';
 // scripted, so these dispatch the same drag events a browser would, carrying a real
 // DataTransfer with real File objects.
 
-type Dropped = { name: string; type: string; text?: string };
+type Dropped = { name: string; type: string };
 
 async function dataTransfer(page: Page, items: Dropped[], content: Buffer) {
   return page.evaluateHandle(
@@ -22,31 +23,32 @@ async function dataTransfer(page: Page, items: Dropped[], content: Buffer) {
   );
 }
 
-const PDF = () => uniquePdf('%PDF-1.4 drop test');
+const PDF = () => uniquePdf(readFileSync(new URL('./fixtures/synthetic-confident-scan.pdf', import.meta.url)));
 
 test('dropping a PDF on the upload box selects it, and it can be read', async ({ page }) => {
   await page.goto('/#/new');
-  const zone = page.locator('.dropzone');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  const zone = page.getByTestId('intake-dropzone');
+  await expect(page.getByTestId('intake-upload')).toHaveCount(0);
 
   const dt = await dataTransfer(page, [{ name: 'dropped-scan.pdf', type: 'application/pdf' }], PDF());
   await zone.dispatchEvent('dragenter', { dataTransfer: dt });
   await expect(zone).toHaveClass(/dragging/);
-  await expect(zone.locator('.primary')).toHaveText('Drop the file here');
+  await expect(zone).toContainText('Drop files anywhere');
 
   await zone.dispatchEvent('drop', { dataTransfer: dt });
   await expect(zone).not.toHaveClass(/dragging/);
-  await expect(zone.locator('.primary')).toHaveText('dropped-scan.pdf');
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeEnabled();
+  await expect(zone).toContainText('dropped-scan.pdf');
+  await expect(page.getByTestId('intake-drop-error')).toHaveCount(0);
+  await expect(page.getByTestId('intake-upload')).toBeEnabled();
 
-  await page.getByRole('button', { name: 'Upload & classify' }).click();
-  await page.waitForSelector('[data-testid="field-list"], .class-row, [data-testid="intake-error"]', { timeout: TIMEOUT.flow });
+  await page.getByTestId('intake-upload').click();
+  await expect(page.locator('[data-testid="field-list"], .section-title:has-text("Detected from the document")').first()).toBeVisible({ timeout: TIMEOUT.flow });
+  await expect(page.getByTestId('intake-error')).toHaveCount(0);
 });
 
 test('the highlight goes away when the drag leaves the box', async ({ page }) => {
   await page.goto('/#/new');
-  const zone = page.locator('.dropzone');
+  const zone = page.getByTestId('intake-dropzone');
   const dt = await dataTransfer(page, [{ name: 'x.pdf', type: 'application/pdf' }], PDF());
   await zone.dispatchEvent('dragover', { dataTransfer: dt });
   await expect(zone).toHaveClass(/dragging/);
@@ -56,7 +58,7 @@ test('the highlight goes away when the drag leaves the box', async ({ page }) =>
 
 test('a drag that carries no files (selected text) does not light up the box', async ({ page }) => {
   await page.goto('/#/new');
-  const zone = page.locator('.dropzone');
+  const zone = page.getByTestId('intake-dropzone');
   const dt = await page.evaluateHandle(() => {
     const d = new DataTransfer();
     d.setData('text/plain', 'just some text');
@@ -66,14 +68,14 @@ test('a drag that carries no files (selected text) does not light up the box', a
   await expect(zone).not.toHaveClass(/dragging/);
 });
 
-test('a file that is not a PDF or an image is refused on the spot, with the reason', async ({ page }) => {
+test('an unsupported drop names the file and the accepted formats', async ({ page }) => {
   await page.goto('/#/new');
-  const zone = page.locator('.dropzone');
+  const zone = page.getByTestId('intake-dropzone');
   const dt = await dataTransfer(page, [{ name: 'notes.txt', type: 'text/plain' }], Buffer.from('hello'));
   await zone.dispatchEvent('drop', { dataTransfer: dt });
-  await expect(page.getByRole('alert')).toContainText('“notes.txt” is not a PDF, an HTML file or an image');
-  await expect(zone.locator('.primary')).toContainText('Click to choose');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  await expect(page.getByTestId('intake-drop-error')).toContainText('“notes.txt” is unsupported. Choose PDF, HTML, PNG, JPEG, GIF or WebP.');
+  await expect(zone).toContainText('Choose files');
+  await expect(page.getByTestId('intake-upload')).toHaveCount(0);
 });
 
 test('several PDFs at once open the batch screen, one report each', async ({ page }) => {
@@ -86,31 +88,30 @@ test('several PDFs at once open the batch screen, one report each', async ({ pag
     ],
     PDF()
   );
-  await page.locator('.dropzone').dispatchEvent('drop', { dataTransfer: dt });
+  await page.getByTestId('intake-dropzone').dispatchEvent('drop', { dataTransfer: dt });
   await expect(page.getByTestId('batch-screen')).toBeVisible();
   await expect(page.getByTestId('batch-row')).toHaveCount(2);
 });
 
 test('a good drop after a refused one clears the message, and so does using the file picker', async ({ page }) => {
   await page.goto('/#/new');
-  const zone = page.locator('.dropzone');
+  const zone = page.getByTestId('intake-dropzone');
+  const error = page.getByTestId('intake-drop-error');
   await zone.dispatchEvent('drop', { dataTransfer: await dataTransfer(page, [{ name: 'n.txt', type: 'text/plain' }], Buffer.from('x')) });
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(error).toBeVisible();
   await zone.dispatchEvent('drop', { dataTransfer: await dataTransfer(page, [{ name: 'ok.png', type: 'image/png' }], Buffer.from('x')) });
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(zone.locator('.primary')).toHaveText('ok.png');
+  await expect(error).toHaveCount(0);
+  await expect(zone).toContainText('ok.png');
 
-  // A refused drop does not throw away the file already chosen, and says it was kept.
+  // A refused drop preserves the previous valid selection.
   await zone.dispatchEvent('drop', { dataTransfer: await dataTransfer(page, [{ name: 'n.txt', type: 'text/plain' }], Buffer.from('x')) });
-  await expect(page.getByRole('alert')).toContainText('Keeping ok.png.');
-  await expect(zone.locator('.primary')).toHaveText('ok.png');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeEnabled();
+  await expect(error).toContainText('“n.txt” is unsupported');
+  await expect(zone).toContainText('ok.png');
+  await expect(page.getByTestId('intake-upload')).toBeEnabled();
 
-  await zone.dispatchEvent('drop', { dataTransfer: await dataTransfer(page, [{ name: 'n.txt', type: 'text/plain' }], Buffer.from('x')) });
-  await expect(page.getByRole('alert')).toBeVisible();
-  await page.locator('input[type="file"]').setInputFiles({ name: 'picked.pdf', mimeType: 'application/pdf', buffer: PDF() });
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(zone.locator('.primary')).toHaveText('picked.pdf');
+  await page.getByTestId('intake-file-input').setInputFiles({ name: 'picked.pdf', mimeType: 'application/pdf', buffer: PDF() });
+  await expect(error).toHaveCount(0);
+  await expect(zone).toContainText('picked.pdf');
 });
 
 test('a file dropped anywhere else on the page does not make the browser open it', async ({ page }) => {
@@ -137,13 +138,15 @@ test('dropProblem: what is accepted and what is said when it is not', () => {
   // A system that gives no type: the name decides.
   expect(dropProblem([f('SCAN.PDF', '')])).toBeNull();
   expect(dropProblem([f('photo.JPEG', '')])).toBeNull();
-  expect(dropProblem([f('notes.txt', '')])).toContain('is not a PDF, an HTML file or an image');
+  expect(dropProblem([f('form.htm', '')])).toBeNull();
+  expect(dropProblem([f('form.html', 'text/html')])).toBeNull();
+  expect(dropProblem([f('notes.txt', '')])).toContain('is unsupported');
   expect(dropProblem([f('movie.mp4', 'video/mp4')])).toContain('“movie.mp4”');
   // A wrong type is not rescued by a right-looking name.
-  expect(dropProblem([f('fake.pdf', 'text/plain')])).toContain('is not a PDF, an HTML file or an image');
-  expect(dropProblem([])).toContain('Nothing was dropped');
-  expect(dropProblem([f('a.pdf', 'application/pdf'), f('b.pdf', 'application/pdf')])).toContain('Drop one PDF');
-  // Several photos of the pages are fine, but not mixed with a PDF.
+  expect(dropProblem([f('fake.pdf', 'text/plain')])).toContain('is unsupported');
+  expect(dropProblem([])).toBe('Choose a PDF, HTML file or image.');
+  expect(dropProblem([f('a.pdf', 'application/pdf'), f('b.pdf', 'application/pdf')])).toBeNull();
   expect(dropProblem([f('a.jpg', 'image/jpeg'), f('b.png', 'image/png')])).toBeNull();
-  expect(dropProblem([f('a.jpg', 'image/jpeg'), f('b.pdf', 'application/pdf')])).toContain('Drop one PDF');
+  expect(dropProblem([f('a.jpg', 'image/jpeg'), f('b.pdf', 'application/pdf')])).toBeNull();
+  expect(dropProblem([f('a.html', 'text/html'), f('b.pdf', 'application/pdf')])).toContain('Upload one HTML report at a time');
 });

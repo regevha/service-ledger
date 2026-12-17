@@ -56,7 +56,7 @@ test.describe('destructive actions', () => {
     await expect(del).toHaveClass(/danger/);
     const [delBox, backBox, row] = await Promise.all([
       del.boundingBox(),
-      page.locator('.detail-nav-row .back-link').boundingBox(),
+      page.getByRole('button', { name: 'Back to reports' }).boundingBox(),
       page.locator('.detail-nav-row').boundingBox(),
     ]);
     // Flush with the right edge of the toolbar, and a clear gap from the back link.
@@ -207,7 +207,7 @@ test.describe('phone cards say what each value is', () => {
   });
 });
 
-test.describe('dates read YYYY-MM-DD everywhere', () => {
+test.describe('date entry formats', () => {
   test('the report filters take and show ISO dates; half-typed dates are not applied', async ({ page, request }) => {
     await aReportToLookAt(request);
     await page.goto('/#/reports');
@@ -248,11 +248,11 @@ test.describe('dates read YYYY-MM-DD everywhere', () => {
     await expect(box.getByRole('button', { name: /calendar/i })).toBeVisible();
   });
 
-  test('the service date on the review screen is ISO too', async ({ page }) => {
+  test('the service date on the review screen is day first', async ({ page }) => {
     await page.goto('/#/new');
     await page.locator('input[type="file"]').setInputFiles({ name: 'confident-scan.pdf', mimeType: 'application/pdf', buffer: uniquePdf('%PDF-1.4 datefmt') });
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-upload').click();
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
-    await expect(page.locator('#review-report-date')).toHaveAttribute('placeholder', 'YYYY-MM-DD');
+    await expect(page.locator('#review-report-date')).toHaveAttribute('placeholder', 'DD/MM/YYYY');
   });
 });

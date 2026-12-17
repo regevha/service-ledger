@@ -40,7 +40,7 @@ async function readSampleAs(page: Page, instrumentId: string) {
   await page.reload();
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(SAMPLE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   await page.locator('.class-row select').first().selectOption(instrumentId);
   await confirmClassification(page);
@@ -182,7 +182,7 @@ test('a type with no template at all offers to create one and then reads the rep
       mimeType: 'application/pdf',
       buffer: uniquePdf('%PDF-1.4 dead end'),
     });
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-upload').click();
     await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
     await confirmClassification(page);
 

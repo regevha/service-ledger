@@ -79,11 +79,12 @@ test.describe('on a phone', { tag: '@phone' }, () => {
 
   test('New report: the upload box talks about taking a photo', async ({ page }) => {
     await page.goto('/#/new');
-    await expect(page.locator('.dropzone .primary')).toHaveText('Take a photo or choose a file');
+    await expect(page.getByRole('button', { name: 'Take photo' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Choose files/ })).toBeVisible();
   });
 });
 
-test('on a wide screen: Delete stays a button, the sort row stays, the old wording stays', async ({ page, request }) => {
+test('on a wide screen: Delete is a button, the list has a sort row, and the picker supports dropping files', async ({ page, request }) => {
   // The sort row only shows above a list with reports in it.
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-WideSort-${Date.now()}` });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -94,5 +95,5 @@ test('on a wide screen: Delete stays a button, the sort row stays, the old wordi
   await expect(page.locator('.sort-select-wrap')).toBeHidden();
   await expect(page.getByTestId('sort-date')).toBeVisible({ timeout: TIMEOUT.ui });
   await page.goto('/#/new');
-  await expect(page.locator('.dropzone .primary')).toHaveText('Click to choose a scan or PDF, or drop it here');
+  await expect(page.getByRole('button', { name: /Choose files/ })).toContainText('Drop anywhere');
 });

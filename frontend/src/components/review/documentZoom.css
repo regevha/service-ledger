@@ -1,0 +1,49 @@
+.document-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.document-zoom > .btn {
+  justify-content: center;
+  min-inline-size: 32px;
+  min-block-size: 36px;
+  padding-inline: 4px;
+}
+
+.document-zoom-choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-inline-size: 62px;
+  min-block-size: 36px;
+  padding-inline: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 6px);
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.document-zoom-choice select {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.document-zoom-choice:focus-within {
+  outline: 2px solid var(--focus, currentColor);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .document-zoom > .btn,
+  .document-zoom-choice {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}

@@ -7,8 +7,8 @@ export function createReport(payload: { technician_name?: string | null }): Prom
   return apiFetch('/reports', { method: 'POST', body: JSON.stringify(payload) });
 }
 
-export function getReport(reportId: string): Promise<Report> {
-  return apiFetch(`/reports/${reportId}`);
+export function getReport(reportId: string, signal?: AbortSignal): Promise<Report> {
+  return apiFetch(`/reports/${reportId}`, { signal });
 }
 
 // Permanent: removes the report, its scan and its extraction jobs. A finalized
@@ -122,13 +122,18 @@ export function updateReportFields(
     fault_noticed_date?: string | null;
     fault_noticed_half?: 'am' | 'pm' | null;
     service_end_half?: 'am' | 'pm' | null;
+    expected_extraction_id?: string | null;
+    checked_fields?: string[];
+    expected_revision?: number;
+    review_section?: number;
   }
 ): Promise<Report> {
   return apiFetch(`/reports/${reportId}/fields`, { method: 'PATCH', body: JSON.stringify(payload) });
 }
 
-export function finalizeReport(reportId: string): Promise<Report> {
-  return apiFetch(`/reports/${reportId}/finalize`, { method: 'POST' });
+export function finalizeReport(reportId: string, extractionId?: string | null, revision?: number): Promise<Report> {
+  const body = extractionId === undefined ? undefined : JSON.stringify({ expected_extraction_id: extractionId, expected_revision: revision });
+  return apiFetch(`/reports/${reportId}/finalize`, { method: 'POST', body });
 }
 
 // Not routed through apiFetch — same reasoning as reportsExportUrl/

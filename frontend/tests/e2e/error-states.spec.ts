@@ -21,8 +21,8 @@ test('an unreachable backend surfaces a clear connection error', async ({ page }
 
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  await page.getByTestId('intake-upload').click();
 
   await expect(page.locator('[data-testid="intake-error"]')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('Cannot reach the server');
@@ -39,8 +39,8 @@ test('a failed classification surfaces the backend error and Try again re-attemp
 
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  await page.getByTestId('intake-upload').click();
 
   await expect(page.locator('[data-testid="intake-error"]')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('Simulated classification failure');
@@ -51,49 +51,50 @@ test('a failed classification surfaces the backend error and Try again re-attemp
   expect(classifyAttempts).toBe(2);
 
   await page.click('button:has-text("Start over")');
-  await expect(page.locator('.dropzone')).toBeVisible();
+  await expect(page.getByTestId('intake-dropzone')).toBeVisible();
   await expect(page.locator('[data-testid="intake-error"]')).toHaveCount(0);
 });
 
-test('a file that is not a PDF or an image is refused with the reason', async ({ page }) => {
+test('a file whose bytes do not match an accepted format is refused by the server', async ({ page }) => {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles({
-    name: 'notes.txt',
-    mimeType: 'text/plain',
+  await page.getByTestId('intake-file-input').setInputFiles({
+    name: 'notes.pdf',
+    mimeType: 'application/pdf',
     buffer: Buffer.from('just some notes, not a scan'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
 
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('Unsupported file type', { timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('PDF');
-  await expect(page.locator('button:has-text("Start over")')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose another file' })).toBeVisible();
 });
 
-test('an image scan is accepted, not just a PDF', async ({ page }) => {
-  // A PNG drawn in the page, big enough to pass the minimum image size (the backend refuses thumbnails).
+test('an image scan is accepted and sent to classification', async ({ page }) => {
   await page.goto('/#/new');
-  const png = Buffer.from(
-    await page.evaluate(async () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 800;
-      canvas.height = 600;
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(0, 0, 800, 600);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(40, 40, 300, 60);
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
-      return Array.from(new Uint8Array(await blob!.arrayBuffer()));
-    })
-  );
   await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: png });
-  await page.click('button:has-text("Upload & classify")');
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 800;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = 'white';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = 'black';
+    context.fillText('Synthetic service report', 30, 40);
+    return canvas.toDataURL('image/png');
+  });
+  const png = Buffer.from(dataUrl.split(',')[1], 'base64');
+  await page.getByTestId('intake-file-input').setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: png });
+  const uploaded = page.waitForResponse((response) => response.request().method() === 'POST' && /\/reports\/[^/]+\/attachments$/.test(response.url()));
+  await page.getByTestId('intake-upload').click();
+  const response = await uploaded;
+  expect(response.status()).toBe(201);
+  expect((await response.json()).file_type).toBe('image/jpeg');
 
   // Past the upload step: it reaches classification (the manual pick or the
   // review screen, depending on how many instruments share the guessed model).
-  await page.waitForSelector('[data-testid="field-list"], .class-row', { timeout: TIMEOUT.flow });
+  await expect(page.locator('[data-testid="field-list"], .section-title:has-text("Detected from the document")').first()).toBeVisible({ timeout: TIMEOUT.flow });
   await expect(page.locator('[data-testid="intake-error"]')).toHaveCount(0);
 });
 
@@ -105,8 +106,8 @@ test('a tiny image is refused with its size and the minimum', async ({ page }) =
   );
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: png });
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-file-input').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: png });
+  await page.getByTestId('intake-upload').click();
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('1 x 1 pixels', { timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('600 x 300');
 });

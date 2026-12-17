@@ -1,0 +1,52 @@
+.review-icon-button,
+.review-header .row-menu-button,
+.review-detail-nav .row-menu-button {
+  display: inline-grid;
+  flex: 0 0 44px;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+}
+
+.review-header > .review-icon-button {
+  align-self: center;
+}
+
+.review-header-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.review-header.section-title-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.review-header .section-title-actions {
+  flex: 0 0 auto;
+  width: auto;
+  align-items: center;
+}
+
+.classification-review .review-header {
+  flex-wrap: wrap;
+}
+
+.classification-review :is(.classification-review-actions .btn, select, .cta-row .btn) {
+  min-block-size: 44px;
+}
+
+.classification-review .class-row.uncertain {
+  background: var(--surface);
+  border-color: var(--flag);
+}
+
+@media (max-width: 620px) {
+  .review-header .section-title-actions {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+}

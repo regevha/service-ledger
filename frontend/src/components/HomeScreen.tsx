@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, getHomeSummary, listReportsPage, type HomeSummary, type Instrument, type ReportFilters, type ReportListItem } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { dueText, finalizedNote, instrumentLabel, keptAsReadPercent, maintenanceItems, MIN_FIELDS_FOR_PERCENT, waitingAge, waitingReports } from '../home';
 import { AskReportsBox } from './AskReportsBox';
+import { ReportPicker } from './ReportPicker';
 import { LoadError } from './LoadError';
 
 // How many waiting reports and upcoming services the lists show before pointing at the full screens.
@@ -29,7 +30,8 @@ export function HomeScreen({
   onOpenReport,
   onContinueReport,
   onOpenInstrument,
-  onNewReport,
+  queueCount,
+  onOpenQueue,
   onOpenReports,
   onOpenInstruments,
   onAsk,
@@ -40,53 +42,19 @@ export function HomeScreen({
   onOpenReport: (reportId: string) => void;
   onContinueReport: (reportId: string) => void;
   onOpenInstrument: (instrumentId: string) => void;
-  onNewReport: () => void;
+  queueCount: number;
+  onOpenQueue: () => void;
   onOpenReports: () => void;
   onOpenInstruments: () => void;
   /** The filters a typed request turned into; the app opens Reports with them. */
   onAsk: (filters: ReportFilters) => void;
-  /** Files dropped on the page or chosen with the button; the app opens the several-files screen with them. */
+  /** Files dropped on the page or chosen with the button; the app routes them by selection. */
   onFiles: (files: File[]) => void;
 }) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Fixed for the life of the screen, so the lists do not shift if midnight passes while it is open.
   const [today] = useState(() => new Date());
-  // True while files are being dragged over the page, so the drop box can show it will take them.
-  const [dragging, setDragging] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const onFilesRef = useRef(onFiles);
-  useEffect(() => {
-    onFilesRef.current = onFiles;
-  }, [onFiles]);
-
-  // Files can be dropped anywhere on this screen, not only on the box.
-  useEffect(() => {
-    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
-    const over = (e: DragEvent) => {
-      if (hasFiles(e)) setDragging(true);
-    };
-    const leave = (e: DragEvent) => {
-      if (e.relatedTarget === null) setDragging(false);
-    };
-    const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      setDragging(false);
-      const files = Array.from(e.dataTransfer?.files ?? []);
-      if (files.length > 0) onFilesRef.current(files);
-    };
-    window.addEventListener('dragenter', over);
-    window.addEventListener('dragover', over);
-    window.addEventListener('dragleave', leave);
-    window.addEventListener('drop', drop);
-    return () => {
-      window.removeEventListener('dragenter', over);
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('dragleave', leave);
-      window.removeEventListener('drop', drop);
-    };
-  }, []);
-
   const load = useCallback(() => {
     return Promise.all([
       // Only the newest few of each are shown, so only those are loaded; the counts come from the summary.
@@ -108,6 +76,7 @@ export function HomeScreen({
   const maintenance = useMemo(() => maintenanceItems(instruments, today), [instruments, today]);
   const overdue = maintenance.filter((m) => m.overdue).length;
   const dueSoon = maintenance.length - overdue;
+  const oldest = waitingAge(data?.summary.waiting.oldest_created_at ?? null, today);
 
   const heading = today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const emailDrafts = data?.summary.email_drafts;
@@ -121,6 +90,13 @@ export function HomeScreen({
 
       {error && <LoadError message={error} onRetry={() => void load()} />}
 
+      <div className="home-upload">
+        <ReportPicker location="home" onChoose={onFiles} />
+        {queueCount > 0 && <button type="button" className="btn" onClick={onOpenQueue} data-testid="home-queue">
+          Queue ({queueCount})
+        </button>}
+      </div>
+
       <div className="home-ask" data-testid="home-ask">
         <AskReportsBox
           onApply={onAsk}
@@ -131,52 +107,16 @@ export function HomeScreen({
         />
       </div>
 
-      <div
-        className={`home-add${dragging ? ' dragging' : ''}`}
-        data-testid="home-drop"
-        onDragOver={(e) => e.preventDefault()}
-      >
-        <span className="home-add-icon" aria-hidden="true">
-          +
-        </span>
-        <span className="home-add-text">
-          <strong>Drop service reports anywhere on this page</strong>
-          <small>PDFs or photos, one or many. Each one becomes its own report that you confirm.</small>
-        </span>
-        <div className="home-add-actions">
-          <button type="button" className="btn" data-testid="home-choose-files" onClick={() => fileInput.current?.click()}>
-            Choose files
-          </button>
-          <button type="button" className="btn primary" data-testid="home-new-report" onClick={onNewReport}>
-            Add one by hand
-          </button>
-        </div>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          accept="application/pdf,image/*"
-          aria-label="Choose service reports"
-          data-testid="home-file-input"
-          onChange={(e) => {
-            const files = Array.from(e.target.files ?? []);
-            e.target.value = '';
-            if (files.length > 0) onFiles(files);
-          }}
-        />
-      </div>
-
       <div className="home-tiles" aria-label="Summary">
         <div className={`stat-tile home-tile${data && data.summary.waiting.count > 0 ? ' attention' : ''}`} data-testid="home-tile-review">
           <span className="stat-value">{data ? data.summary.waiting.count : '–'}</span>
-          <span className="stat-label">Waiting for you</span>
+          <span className="stat-label">Reports awaiting review</span>
           <span className="home-tile-note">
             {data === null
               ? ' '
               : data.summary.waiting.count === 0
                 ? 'Nothing is waiting for review'
-                : `Oldest has waited ${waitingAge(data.summary.waiting.oldest_created_at, today) ?? 'a while'}`}
+                : `Oldest uploaded ${oldest === 'today' ? oldest : (oldest ?? 'a while') + ' ago'}`}
           </span>
           {!!emailDrafts?.count && <a className="home-tile-link" href="#home-email-drafts-title"
             onClick={(event) => {

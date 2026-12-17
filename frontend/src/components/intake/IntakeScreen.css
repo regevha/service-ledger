@@ -1,0 +1,49 @@
+.intake-upload {
+  max-width: 760px;
+  margin-inline: auto;
+}
+.home-upload, .intake-upload-header, .intake-upload-actions, .report-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+.home-upload { margin-block: var(--space-3); }
+.home-upload .report-picker { flex: 1 1 300px; }
+.intake-upload-header { justify-content: space-between; margin-bottom: 16px; }
+.intake-upload .intake-heading { font-size: 1.25rem; margin: 0; }
+.intake-upload-actions { justify-content: flex-end; margin-top: 16px; }
+.home-upload .btn, .intake-upload .btn { min-height: 44px; justify-content: center; }
+.report-target, .report-camera.btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--radius);
+  min-height: 72px;
+  padding: 10px 16px;
+}
+.report-target {
+  flex: 1 1 180px;
+  min-width: 0;
+  text-align: start;
+  cursor: pointer;
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+}
+.report-target svg { flex: none; color: var(--accent-strong); }
+.report-target span { display: grid; min-width: 0; overflow-wrap: anywhere; gap: 2px; }
+.report-target small { color: var(--text-muted); font-size: .85rem; }
+.report-target:is(:hover, .dragging) { border-style: solid; outline: 1px solid var(--accent); }
+.report-target:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.report-target:disabled { opacity: .65; cursor: default; }
+.report-picker .drop-error { flex-basis: 100%; }
+@media (max-width: 620px) {
+  .intake-upload-actions .btn { flex: 1 1 auto; }
+  .report-picker { gap: 8px; }
+  .report-target, .report-camera.btn { padding: 8px 10px; gap: 8px; }
+  .report-target { flex-basis: 140px; }
+  .report-camera.btn { flex-direction: column; font-size: .85rem; gap: 4px; }
+}

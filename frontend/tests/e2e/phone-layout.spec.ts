@@ -83,13 +83,15 @@ test.describe('a finalized report on a phone', { tag: '@phone' }, () => {
     await page.goto(`/#/reports/${reportId}`);
     await expect(page.locator('[data-testid="field-list"][data-read-only="true"]').first()).toBeVisible({ timeout: TIMEOUT.ui });
 
-    // The browser's own date box stays invisible, so only the app's YYYY-MM-DD text shows.
-    const native = page.locator('.date-input-native').first();
+    // The browser's own date box stays invisible, so only the day-first text shows.
+    const native = page.locator('.date-input-native');
+    await expect(native).toHaveCount(1);
     expect(await native.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
-    await expect(page.locator('.date-input input[type="text"]').first()).toHaveValue('2026-09-08');
+    await expect(page.locator('.date-input input[type="text"]')).toHaveValue('08/09/2026');
 
-    // Nothing is cut off: the box is as tall as its text.
-    const box = page.locator('[data-testid="field-list"][data-read-only="true"] textarea').first();
+    // Finalized fields are shown together. The box is as tall as its text.
+    await expect(page.getByRole('region', { name: 'Check against original' })).toHaveCount(0);
+    const box = page.locator('[data-field=cst_beads_lot] textarea');
     await expect(box).toHaveValue(longText);
     // The box re-fits when the font loads, so wait for it to settle instead of reading it once.
     await expect.poll(() => box.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
@@ -98,7 +100,7 @@ test.describe('a finalized report on a phone', { tag: '@phone' }, () => {
 
     // Editing brings the normal, resizable box back.
     await startEditing(page);
-    const editBox = page.getByTestId('field-list').locator('textarea').first();
+    const editBox = page.locator('[data-field=cst_beads_lot] textarea');
     const editHeight = await editBox.evaluate((el) => el.clientHeight);
     expect(editHeight).toBeLessThan(client);
   });

@@ -1,6 +1,7 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
+import { draftActions, draftSaved } from './finalize-helper';
 import { createNumericTemplate } from './numeric-fixture';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,13 +13,12 @@ import { seedReport, API_BASE } from './helpers/api';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
-const PHONE = { width: 412, height: 915 };
 
 async function reachReview(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
+  await page.getByTestId('intake-upload').click();
   await page.waitForSelector('[data-testid="field-list"], [data-testid="intake-error"]', { timeout: TIMEOUT.flow });
   await expect(page.locator('#placeholder-notice')).toBeVisible();
 }
@@ -57,49 +57,46 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(more).toHaveText('More');
   });
 
-  test('the save bar is one row: the attention count, Save corrections and Save & finalize', async ({ page }) => {
+  test('the save status and the primary action fit in one row', async ({ page }) => {
     await reachReview(page);
-    const bar = page.locator('.review-actions');
-    await expect(bar).toBeVisible();
-    const boxes = await Promise.all([
-      bar.boundingBox(),
-      bar.locator('button:has-text("Save corrections")').boundingBox(),
-      bar.locator('button:has-text("Save & finalize report")').boundingBox(),
-    ]);
-    const [barBox, saveBox, finalBox] = boxes as NonNullable<(typeof boxes)[number]>[];
-    expect(Math.abs(saveBox.y - finalBox.y)).toBeLessThan(3);
-    expect(barBox.height).toBeLessThan(70);
-    expect(finalBox.x + finalBox.width).toBeLessThanOrEqual(PHONE.width);
-    const next = bar.locator('button', { hasText: '↓' });
-    if (await next.count()) {
-      const nb = (await next.first().boundingBox())!;
-      expect(Math.abs(nb.y + nb.height / 2 - (saveBox.y + saveBox.height / 2))).toBeLessThan(3); // on the same row as the two buttons
-      await expect(next.first().locator('.next-short')).toBeVisible();
-    }
+    const bar = draftActions(page);
+    const editable = page.getByTestId('field-list').locator('textarea').first();
+    await editable.fill('Edited on the phone');
+    const saved = draftSaved(page);
+    await expect(saved).toHaveText('✓ Saved');
+    const action = bar.getByRole('button').last();
+    const [barBox, savedBox, actionBox] = await Promise.all([bar.boundingBox(), saved.boundingBox(), action.boundingBox()]);
+    const mid = (box: NonNullable<typeof barBox>) => box.y + box.height / 2;
+    expect(Math.abs(mid(savedBox!) - mid(actionBox!))).toBeLessThan(3);
+    expect(barBox!.height).toBeLessThan(70);
+    expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   });
 
   test('a saved report: Back and the ⋯ menu share a row, the instrument is a link in the heading, the heading says what it is', async ({ page, request }) => {
     const { reportId, instrumentName } = await seedFinalized(request, `E2E-Phone-Head-${Date.now()}`);
     await page.goto(`/#/reports/${reportId}`);
-    const del = page.locator('.detail-nav-row').getByRole('button', { name: 'Report actions' });
+    const del = page.locator('.review-header').getByRole('button', { name: 'Report actions' });
     await expect(del).toBeVisible({ timeout: TIMEOUT.ui });
-    const [back, delBox] = await Promise.all([page.locator('.detail-nav-row .back-link').boundingBox(), del.boundingBox()]);
+    const [back, delBox] = await Promise.all([page.getByRole('button', { name: 'Back to reports' }).boundingBox(), del.boundingBox()]);
     expect(Math.abs(back!.y - delBox!.y)).toBeLessThan(3);
+    expect(back!.height).toBe(44);
+    expect(back!.width).toBe(44);
+    expect(delBox!.height).toBe(44);
+    expect(delBox!.width).toBe(44);
     // No full-width button any more: the instrument is a link on the line under the heading.
     await expect(page.locator('.detail-nav-row button:has-text("View instrument")')).toHaveCount(0);
     await expect(page.locator('.report-heading-meta .link-button')).toBeVisible();
-    await expect(page.locator('.report-heading')).toContainText(instrumentName);
-    await expect(page.locator('.report-heading-meta')).toContainText('2026-09-08 · Finalized');
+    await expect(page.locator('.report-heading-meta')).toContainText(instrumentName);
+    await expect(page.locator('.report-heading-meta')).toContainText('08/09/2026 · Finalized');
   });
 });
 
-test('on a wide screen the notice is whole, there is no More button, and the full "Next" label shows', async ({ page }) => {
+test('on a wide screen the notice is whole, there is no More button, and the review action shows its full label', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await reachReview(page);
   const text = page.locator('#placeholder-notice .notice-text');
   const m = await text.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
   expect(m.scroll).toBeLessThanOrEqual(m.client + 1);
   await expect(page.locator('#placeholder-notice .notice-more')).toBeHidden();
-  const next = page.locator('.review-actions button', { hasText: 'Next ↓' });
-  if (await next.count()) await expect(next.locator('.next-long')).toBeVisible();
+  await expect(draftActions(page).getByRole('button')).toHaveText(/^(Review \d+ fields?|Confirm & finish)$/);
 });

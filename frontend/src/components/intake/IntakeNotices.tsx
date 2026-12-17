@@ -34,6 +34,8 @@ export function SerialAndDuplicateNotices({
 /** The notices above the review screen: what the template did, and the offer to make a model-specific one. */
 export function TemplateNotices({
   phase,
+  compact = false,
+  serialNote,
   templateNote,
   template,
   reviewInstrument,
@@ -45,6 +47,8 @@ export function TemplateNotices({
   onCreateTemplate,
 }: {
   phase: Phase;
+  compact?: boolean;
+  serialNote?: string;
   templateNote: string | null;
   template: ReportTemplate | null;
   reviewInstrument: Instrument | undefined;
@@ -55,15 +59,19 @@ export function TemplateNotices({
   onDismissGeneric: () => void;
   onCreateTemplate: (waiting: WaitingForTemplate) => void;
 }) {
-  return (
+  if (phase.name !== 'review') return null;
+  const offerTemplate = template?.model === null && reviewInstrument && attachmentId && report && canCreateTemplate && !genericNoticeDismissed;
+  if (!serialNote && !templateNote && !offerTemplate) return null;
+  const notices = (
     <>
-      {phase.name === 'review' && templateNote && (
+      {serialNote && <Notice tone="info" id="serial-notice">{serialNote}</Notice>}
+      {templateNote && (
         <Notice tone="info" id="template-note">
           {templateNote}
         </Notice>
       )}
 
-      {phase.name === 'review' && template && template.model === null && reviewInstrument && attachmentId && report && canCreateTemplate && !genericNoticeDismissed && (
+      {offerTemplate && (
         <Notice
           tone="info"
           id="generic-template-notice"
@@ -91,4 +99,10 @@ export function TemplateNotices({
       )}
     </>
   );
+  return compact ? (
+    <details className="review-document-details">
+      <summary>Instrument and template details</summary>
+      {notices}
+    </details>
+  ) : notices;
 }

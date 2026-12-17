@@ -6,9 +6,20 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
+import pypdfium2 as pdfium
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app import models, schemas
 from app.config import get_settings
@@ -28,7 +39,7 @@ from app.services.duplicates import (
     find_duplicate_report_ids,
     find_read_copy,
 )
-from app.services.field_locator import FieldToLocate, locate_fields
+from app.services.field_locator import FieldToLocate, Located, locate_fields
 from app.services.html_pdf import ensure_display_pdf
 from app.services.image_size import ImageSizeError, check_image_size
 from app.services.job_limits import (
@@ -42,13 +53,33 @@ from app.services.page_text import (
     page_words,
     render_pdf_page,
 )
+from app.services.source_excerpts import (
+    build_excerpts,
+    build_translation_excerpts,
+    position_excerpt,
+)
 from app.services.text_reader import extract_text
-from app.services.translation import translation_gate
+from app.services.translation import current_translation, translation_gate
+from app.services.upload_grouping import compose, load_source, source_page_count
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["attachments"])
 settings = get_settings()
+
+
+@router.post("/uploads/inspect")
+async def inspect_upload(file: UploadFile) -> dict[str, int]:
+    data, media = await load_source(file)
+    return {"page_count": await run_in_threadpool(source_page_count, data, media)}
+
+
+@router.post("/uploads/compose", response_class=Response, responses={200: {"content": {PDF: {}}}})
+async def compose_upload(files: list[UploadFile] = File(), selection: str = Form()) -> Response:
+    return Response(
+        await compose(files, selection), media_type=PDF,
+        headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post(
@@ -219,8 +250,6 @@ def get_attachment_pages(attachment_id: uuid.UUID, db: Session = Depends(get_db)
     attachment, path = _stored_scan(db, attachment_id)
     pdf_path = _pdf_view(attachment, path)
     if pdf_path is not None:
-        import pypdfium2 as pdfium
-
         try:
             with PDFIUM_LOCK:
                 pdf = pdfium.PdfDocument(str(pdf_path))
@@ -278,8 +307,6 @@ def get_attachment_page_words(attachment_id: uuid.UUID, page: int, db: Session =
         return schemas.PageWordsOut(page=1, has_text=False, words=[])
     path = pdf_path
 
-    import pypdfium2 as pdfium
-
     try:
         words, has_text = page_words(path, page)
     except IndexError:
@@ -293,41 +320,58 @@ def get_attachment_page_words(attachment_id: uuid.UUID, page: int, db: Session =
     )
 
 
-@router.get("/attachments/{attachment_id}/field-locations", response_model=schemas.FieldLocationsOut)
+@router.get(
+    "/attachments/{attachment_id}/field-locations",
+    response_model=schemas.FieldLocationsOut,
+    response_model_exclude_unset=True,
+)
 def get_attachment_field_locations(attachment_id: uuid.UUID, db: Session = Depends(get_db)):
     """Where each field of this document's report was read from, so the review screen can draw the fields on
     the PDF. A value is looked up among the page's words, using what the reading first produced (so a field
-    a person has since corrected still points at the spot it came from). A scan or photo has no text to search,
-    so `has_text` is false and the only positions are the boxes the model gave when it read the picture."""
+    a person has since corrected still points at the spot it came from). Evidence crops are returned separately
+    from value highlights so label context and local OCR never appear as precise field positions."""
     attachment, path = _stored_scan(db, attachment_id)
-    report = attachment.report
-    model_boxes = _model_boxes(report, attachment)
     pdf_path = _pdf_view(attachment, path)
+    if attachment.file_type == HTML and pdf_path is None:
+        return schemas.FieldLocationsOut(has_text=False, page_count=1, fields={}, kind="text")
+    report = attachment.report
+    translation = current_translation(attachment)
+    if translation is not None and translation.status == models.TranslationStatus.accepted:
+        image = pdf_path is None
+        try:
+            located = locate_fields(pdf_path, []) if pdf_path is not None else Located(False, 1)
+        except pdfium.PdfiumError:
+            raise HTTPException(422, "The stored PDF could not be opened") from None
+        return schemas.FieldLocationsOut(
+            has_text=located.has_text,
+            page_count=located.page_count,
+            fields={},
+            excerpts=build_translation_excerpts(
+                pdf_path or path, located, _wanted_fields(report, translated=True),
+                translation.ignored_pages, image=image,
+            ),
+        )
+    model_boxes = _model_boxes(report, attachment)
     if pdf_path is None:
-        return schemas.FieldLocationsOut(has_text=False, page_count=1, fields=_model_locations(model_boxes, 1))
-    path = pdf_path
+        fields = _model_locations(model_boxes, 1)
+        positions = fields.copy()
+        template = report.applied_template
+        if template is not None and (model_boxes or len(report.attachments) == 1):
+            sources = {
+                f["name"]: f["source"] for f in template.field_schema.get("fields", [])
+                if f.get("name") and f.get("source")
+            }
+            for name, loc in _model_locations(sources, 1, source="template").items():
+                positions.setdefault(name, loc)
+        excerpts = {name: crop for name, loc in positions.items() if (crop := position_excerpt(loc, 1))}
+        result = schemas.FieldLocationsOut(has_text=False, page_count=1, fields=fields)
+        if excerpts:
+            result.excerpts = excerpts
+        return result
 
-    import pypdfium2 as pdfium
-
-    template = report.applied_template
-    original = report.original_fields or {}
-    current = report.extracted_fields or {}
-
-    def first_read(name: str):
-        read = original.get(name)
-        return read if read not in (None, "", [], {}) else current.get(name)
-
-    wanted: list[FieldToLocate] = []
-    if template is not None:
-        for f in template.field_schema.get("fields", []):
-            name = f.get("name")
-            if name:
-                wanted.append(FieldToLocate(name, f.get("label") or name, first_read(name), f.get("source"), current.get(name)))
-    if report.report_date is not None:
-        wanted.append(FieldToLocate(schemas.REPORT_DATE_KEY, "Service date", report.report_date.isoformat()))
-
+    wanted = _wanted_fields(report)
     try:
-        located = locate_fields(path, wanted)
+        located = locate_fields(pdf_path, wanted)
     except pdfium.PdfiumError:
         raise HTTPException(422, "The stored PDF could not be opened") from None
     fields = {
@@ -343,10 +387,37 @@ def get_attachment_field_locations(attachment_id: uuid.UUID, db: Session = Depen
     # What the text could not place (a scan has no text at all) falls back to where the model said it read it.
     for name, loc in _model_locations(model_boxes, located.page_count).items():
         fields.setdefault(name, loc)
-    return schemas.FieldLocationsOut(has_text=located.has_text, page_count=located.page_count, fields=fields)
+    result = schemas.FieldLocationsOut(has_text=located.has_text, page_count=located.page_count, fields=fields)
+    excerpts = build_excerpts(pdf_path, located, wanted, fields)
+    if excerpts:
+        result.excerpts = excerpts
+    return result
 
 
-def _model_boxes(report, attachment) -> dict:
+def _wanted_fields(report: models.Report, *, translated: bool = False) -> list[FieldToLocate]:
+    template = report.applied_template
+    original = report.original_fields or {}
+    current = report.extracted_fields or {}
+
+    def first_read(name: str):
+        read = original.get(name)
+        return read if translated or read not in (None, "", [], {}) else current.get(name)
+
+    wanted = []
+    if template is not None:
+        for field in template.field_schema.get("fields", []):
+            name = field.get("name")
+            if name and not (translated and field.get("filled_by_person")):
+                wanted.append(FieldToLocate(
+                    name, field.get("label") or name, first_read(name), field.get("source"), current.get(name),
+                ))
+    # Even a blank date can be checked against a printed label.
+    wanted.append(FieldToLocate(schemas.REPORT_DATE_KEY, "Service date",
+                                report.report_date.isoformat() if report.report_date else None))
+    return wanted
+
+
+def _model_boxes(report: models.Report, attachment: models.Attachment) -> dict:
     """The boxes the model gave for this attachment, or {} when there are none or they belong to another
     document of the same report."""
     stored = report.field_boxes or {}
@@ -356,8 +427,8 @@ def _model_boxes(report, attachment) -> dict:
     return boxes if isinstance(boxes, dict) else {}
 
 
-def _model_locations(boxes: dict, page_count: int) -> dict:
-    """Model boxes as locations marked `source: "model"` (approximate), for the pages that exist."""
+def _model_locations(boxes: dict, page_count: int, *, source: str = "model") -> dict[str, schemas.FieldLocationOut]:
+    """Turn saved boxes into approximate locations for the pages that exist."""
     out = {}
     for name, b in boxes.items():
         try:
@@ -366,7 +437,7 @@ def _model_locations(boxes: dict, page_count: int) -> dict:
         except (KeyError, TypeError, ValueError):
             continue
         if 1 <= page <= page_count:
-            out[name] = schemas.FieldLocationOut(page=page, rects=[rect], matches=1, ambiguous=False, source="model")
+            out[name] = schemas.FieldLocationOut(page=page, rects=[rect], matches=1, ambiguous=False, source=source)
     return out
 
 

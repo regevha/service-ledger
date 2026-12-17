@@ -5,7 +5,7 @@ import { createNumericModel } from './numeric-fixture';
 import { TIMEOUT } from './timeouts';
 import { seedReport } from './helpers/api';
 
-// Phone review 2 (2026-10-26): the Fields | Scan switch in dark mode, the toast, the instrument's report
+// Phone review: the scan action in dark mode, the toast, the instrument's report
 // history rows, Cancel while editing a finalized report, and how a read-only report looks.
 
 const PHONE = { width: 412, height: 915 };
@@ -26,13 +26,14 @@ async function seed(request: APIRequestContext): Promise<{ reportId: string; ins
 
 test.describe('on a phone', { tag: '@phone' }, () => {
 
-  test('dark mode: the selected Fields | Scan button is readable', async ({ browser, request }) => {
+  test('dark mode: the View original scan action is readable', async ({ browser, request }) => {
     const { reportId } = await seed(request);
     const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true, colorScheme: 'dark' });
     const page = await context.newPage();
     await page.goto(`/#/reports/${reportId}`);
-    const active = page.locator('.view-switch-button.active');
-    await expect(active).toBeVisible({ timeout: TIMEOUT.ui });
+    await page.getByRole('button', { name: 'Report actions' }).tap();
+    const action = page.getByRole('menuitem', { name: 'View original scan' });
+    await expect(action).toBeVisible({ timeout: TIMEOUT.ui });
     const lum = (rgb: string) => {
       const [r, g, b] = (rgb.match(/[\d.]+/g) ?? ['0', '0', '0']).slice(0, 3).map((v) => {
         const c = Number(v) / 255;
@@ -40,15 +41,12 @@ test.describe('on a phone', { tag: '@phone' }, () => {
       });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const { fg, bg } = await active.evaluate((el) => ({ fg: getComputedStyle(el).color, bg: getComputedStyle(el).backgroundColor }));
+    const { fg, bg } = await action.evaluate((el) => ({
+      fg: getComputedStyle(el).color,
+      bg: getComputedStyle(el.closest('[role="menu"]')!).backgroundColor,
+    }));
     const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
     expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThan(4.5);
-    // …and the idle button too, against the switch's own background.
-    const idle = page.locator('.view-switch-button:not(.active)');
-    const sw = await page.locator('.view-switch').evaluate((el) => getComputedStyle(el).backgroundColor);
-    const idleFg = await idle.evaluate((el) => getComputedStyle(el).color);
-    const [h2, l2] = [lum(idleFg), lum(sw)].sort((a, b) => b - a);
-    expect((h2 + 0.05) / (l2 + 0.05)).toBeGreaterThan(4.5);
     await context.close();
   });
 
@@ -83,7 +81,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     let patches = 0;
     page.on('request', (r) => r.method() === 'PATCH' && r.url().includes('/fields') && patches++);
     await page.goto(`/#/reports/${reportId}`);
-    const lot = page.locator('.field', { hasText: 'Cst beads lot' }).locator('input, textarea').first();
+    const lot = page.locator('[data-field=cst_beads_lot]').locator('input, textarea').first();
     await expect(lot).toHaveValue('LOT-ORIG', { timeout: TIMEOUT.ui });
     await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
     await startEditing(page);
@@ -98,10 +96,14 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     const { reportId } = await seed(request);
     await page.goto(`/#/reports/${reportId}`);
     await expect(page.locator('[data-testid="field-list"][data-read-only="true"]')).toBeVisible({ timeout: TIMEOUT.ui });
-    await expect(page.locator('[data-testid="field-list"] .date-input-pick')).toBeHidden();
-    await expect(page.locator('[data-testid="field-list"] .field-note').first()).toBeHidden();
+    await expect(page.getByTestId('field-list').locator('.date-input-pick')).toBeHidden();
+    await expect(page.locator('[data-field=cst_beads_lot] .field-note')).toBeHidden();
+    await expect(page.getByRole('region', { name: 'Check against original' })).toHaveCount(0);
     await startEditing(page);
     await expect(page.locator('[data-testid="field-list"] .date-input-pick')).toBeVisible();
-    await expect(page.locator('[data-testid="field-list"] .field-note').first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Check against original' })).toBeVisible();
+    const lot = page.locator('[data-field=cst_beads_lot]');
+    await lot.getByText('Field details', { exact: true }).tap();
+    await expect(lot.locator('.field-note')).toHaveText('lot number, for traceability');
   });
 });

@@ -315,9 +315,6 @@
     padding: 12px 16px;
     margin-bottom: 12px;
   }
-  .topbar-new {
-    display: none;
-  }
   .admin-screen {
     grid-template-columns: minmax(0, 1fr);
     padding: 16px;
@@ -367,7 +364,7 @@
     padding-bottom: calc(84px + env(safe-area-inset-bottom));
   }
   /* The save bar sits above the bottom navigation, not under it. */
-  .review-actions {
+  .wrap:has(.view-tabs) .review-actions {
     bottom: calc(56px + env(safe-area-inset-bottom));
   }
   /* At the top: the bottom of the screen already holds the save bar and the tab bar. */

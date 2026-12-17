@@ -28,7 +28,6 @@ import { stateForReportStatus, type BatchItem } from './batchState';
  */
 export async function runItem(
   file: File,
-  technician: string | null,
   update: (patch: Partial<BatchItem>) => void,
   signal: AbortSignal
 ): Promise<void> {
@@ -41,7 +40,7 @@ export async function runItem(
   };
   try {
     update({ state: 'uploading', message: undefined });
-    const report = await createReport({ technician_name: technician });
+    const report = await createReport({});
     reportId = report.id;
     update({ reportId });
     let attachment;
@@ -66,8 +65,7 @@ export async function runItem(
     const translated = await pollExtractionJob(translation.id, { timeoutMs: 300_000, signal });
     if (translated.status === 'failed') throw new ApiError(0, translated.error_message || 'Checking the language failed.');
     if ((await getTranslation(attachment.id)).status === 'pending_review') {
-      await dropDraft();
-      update({ state: 'attention', message: 'A Hebrew form. Upload it on its own in New report, where the translation is checked.' });
+      update({ state: 'attention', resume: 'translation', message: 'Check the English translation.' });
       return;
     }
 
@@ -84,10 +82,11 @@ export async function runItem(
     }
     if (!result.resolved_template_id || !result.resolved_instrument_id) {
       const guess = [result.instrument?.value, result.report_type?.value].filter(Boolean).join(' / ');
-      await dropDraft();
       update({
         state: 'attention',
-        message: `Could not tell the instrument and form${guess ? ` (looks like ${guess})` : ''}. Upload it on its own in New report to choose by hand.`,
+        resume: 'classification',
+        classificationJobId: classified.id,
+        message: guess || 'Choose the instrument and report type.',
       });
       return;
     }

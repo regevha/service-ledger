@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Translation } from '../api';
 import { findDurations } from '../durations';
+import { ScanPages } from './ScanPages';
 
 /**
  * The review checkpoint for a translated document (docs: proposal-hebrew-
@@ -11,6 +12,7 @@ import { findDurations } from '../durations';
 
 export function TranslationReview({
   translation,
+  attachmentId,
   originalUrl,
   busy,
   onAccept,
@@ -18,6 +20,7 @@ export function TranslationReview({
   onTranslateAgain,
 }: {
   translation: Translation;
+  attachmentId: string;
   originalUrl: string;
   busy: boolean;
   /** `editedText` is undefined when the text was not changed. */
@@ -37,9 +40,8 @@ export function TranslationReview({
     <div className="section" id="translation-review">
       <div className="section-title">Check the English translation</div>
       <p className="hint-text">
-        This document was in {translation.source_language === 'he' ? 'Hebrew' : 'another language'} (about{' '}
-        {Math.round((translation.hebrew_share ?? 0) * 100)}% Hebrew letters). Read it against the original, fix anything wrong, then accept: the
-        instrument, report type and fields are read from the accepted English. The English is shown here only and is not saved as a file.
+        Compare the English with the {translation.source_language === 'he' ? 'Hebrew original' : 'original'} and correct any errors.
+        We’ll use the approved text to read the report.
       </p>
 
       {translation.ignored_pages.length > 0 && (
@@ -93,8 +95,15 @@ export function TranslationReview({
 
       <div className="translation-panes">
         <div className="translation-pane">
-          <div className="clabel">Original</div>
-          <iframe className="translation-original" src={originalUrl} title="Original document" />
+          <div className="translation-source-heading">
+            <div className="clabel">Original</div>
+            <a className="link-button" href={originalUrl} target="_blank" rel="noreferrer">Open original</a>
+          </div>
+          <ScanPages
+            key={attachmentId}
+            attachmentId={attachmentId}
+            fallback={<iframe className="translation-original" src={originalUrl} title="Original document" />}
+          />
         </div>
         <div className="translation-pane">
           <div className="clabel">English {edited && <span className="field-note">(edited)</span>}</div>

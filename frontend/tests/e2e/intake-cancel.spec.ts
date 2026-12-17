@@ -1,3 +1,4 @@
+import { tagNextReport } from './helpers/tagReport';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './coverage';
@@ -34,9 +35,9 @@ test('Cancel while the document is being read cancels the job, removes the draft
 
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
+  await tagNextReport(page, marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect.poll(() => sent.filter((s) => s.startsWith('POST') && s.endsWith('/translate')).length, { timeout: TIMEOUT.ui }).toBe(1);
 
@@ -58,9 +59,9 @@ test('Cancel right after pressing Upload leaves no draft either', async ({ page,
   const marker = `E2E-CancelEarly-${Date.now()}`;
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
+  await tagNextReport(page, marker);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.getByTestId('intake-upload').click();
   await page.getByTestId('intake-cancel').click();
   await expect(page.getByTestId('intake-dropzone')).toBeVisible({ timeout: TIMEOUT.ui });
   // Whatever step the request was in, the draft is gone once things settle.

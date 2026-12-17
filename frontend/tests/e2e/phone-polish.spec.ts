@@ -12,7 +12,6 @@ import { seedReport } from './helpers/api';
 // heading, the instrument page has a real heading, and the new-report review opens like a saved one.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PHONE = { width: 412, height: 915 };
 
 async function seed(request: APIRequestContext): Promise<{ reportId: string; instrumentId: string; model: string }> {
   const model = await createNumericModel(request, 'E2E-Polish');
@@ -32,7 +31,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
   test('an empty value in a finalized report shows a dash; editing brings the blank box back', async ({ page, request }) => {
     const { reportId } = await seed(request);
     await page.goto(`/#/reports/${reportId}`);
-    const lot = page.locator('.field', { hasText: 'Cst beads lot' }).locator('input, textarea').first();
+    const lot = page.locator('[data-field=cst_beads_lot]').locator('input, textarea').first();
     await expect(lot).toHaveAttribute('placeholder', '—', { timeout: TIMEOUT.ui });
     await startEditing(page);
     await expect(lot).not.toHaveAttribute('placeholder', '—');
@@ -48,16 +47,20 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.stat-tile', { hasText: 'Most recent activity' })).toContainText('(uploaded)');
   });
 
-  test('a new report opens with the report-screen heading, not a small-caps sentence with two buttons', async ({ page }) => {
+  test('a new report opens with a readable heading and original scan in report actions', async ({ page }) => {
     await page.goto('/#/new');
-    await page.locator('input[type="file"]').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')));
-    await page.click('button:has-text("Upload & classify")');
+    await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')));
+    await page.getByTestId('intake-upload').click();
     await page.waitForSelector('[data-testid="field-list"]', { timeout: 60_000 });
     const heading = page.locator('.report-heading').first();
     expect(await heading.evaluate((el) => getComputedStyle(el).textTransform)).toBe('none');
-    await expect(page.locator('.report-heading-meta')).toHaveText(/attention|Check the values/);
+    await expect(page.getByTestId('extraction-time')).toContainText('Extracted in');
     await expect(page.getByRole('link', { name: 'Download PDF' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'View original scan' })).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: 'Scan' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Scan' })).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Review progress' })).toBeVisible();
+    await page.getByRole('button', { name: 'Report actions' }).tap();
+    await expect(page.getByRole('menuitem', { name: 'Download PDF' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'View original scan' })).toBeVisible();
   });
 });

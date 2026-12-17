@@ -1,0 +1,25 @@
+.scan-pages .scan-zoom-bar {
+  flex-wrap: wrap;
+}
+
+.scan-pages .scan-pane {
+  min-width: 0;
+  overflow: auto;
+  direction: ltr;
+  touch-action: pan-x pan-y;
+  overflow-anchor: none;
+}
+
+.scan-pages .scan-sheet {
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.scan-pages .scan-page {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.scan-sheet > :last-child {
+  margin-bottom: 0;
+}
