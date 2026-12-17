@@ -27,6 +27,7 @@ from app.routers import (
     instruments,
     manufacturers,
     places,
+    repeat_repairs,
     report_photos,
     report_templates,
     reports,
@@ -166,6 +167,7 @@ app.include_router(translations.router)
 app.include_router(translations.settings_router)
 app.include_router(analytics.router)
 app.include_router(home.router)
+app.include_router(repeat_repairs.router)
 app.include_router(accuracy.router)
 app.include_router(worker_status.router)
 
