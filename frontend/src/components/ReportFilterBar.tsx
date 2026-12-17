@@ -1,5 +1,5 @@
 import { numberConditionText } from '../numberCondition';
-import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { type Instrument, type ReportFilters, type ReportStatus } from '../api';
 import { idsInside } from '../placeUtils';
 import { SavedFilters } from './SavedFilters';
@@ -71,17 +71,27 @@ export function ReportFilterBar<F extends BarFilters>({
     writeCollapsed(!collapsed);
   }
 
+  // The typed text the filters last took (at first, the text the bar opened with). Only text the person changed is
+  // sent: a bar that has just opened must not write its starting text, after the pause, over filters set from
+  // outside in the meantime (a question asked in the search sheet), which dropped the kept search (issue #332).
+  const sentTechnician = useRef(technicianInput);
+  const sentSearch = useRef(searchInput);
+
   useEffect(() => {
+    if (technicianInput === sentTechnician.current) return;
     const handle = setTimeout(() => {
-      // Leave the filters object alone when nothing changed (it does on every mount): a new object
-      // reloads the list, which flashes the table away for no reason.
+      sentTechnician.current = technicianInput;
+      // Leave the filters object alone when nothing changed: a new object reloads the list, which flashes the
+      // table away for no reason.
       setFilters((f) => (f.technician === (technicianInput || undefined) ? f : { ...f, technician: technicianInput || undefined }));
     }, 300);
     return () => clearTimeout(handle);
   }, [technicianInput, setFilters]);
 
   useEffect(() => {
+    if (searchInput === sentSearch.current) return;
     const handle = setTimeout(() => {
+      sentSearch.current = searchInput;
       const q = searchInput.trim();
       const next = q.length >= MIN_SEARCH_LENGTH ? q : undefined;
       setFilters((f) => (f.q === next ? f : { ...f, q: next }));
