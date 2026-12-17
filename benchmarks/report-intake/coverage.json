@@ -1,0 +1,52 @@
+{
+  "0": {
+    "components_replaced": "fallback",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "1": {
+    "components_replaced": "fallback",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "2": {
+    "components_replaced": "incomplete",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "3": {
+    "components_replaced": "fallback",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "4": {
+    "components_replaced": "fallback",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "5": {
+    "components_replaced": "incomplete",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "6": {
+    "components_replaced": "fallback",
+    "labor_hours": "fallback",
+    "report_date": "covered"
+  },
+  "7": {
+    "components_replaced": "incomplete",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "8": {
+    "components_replaced": "fallback",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  },
+  "9": {
+    "components_replaced": "fallback",
+    "labor_hours": "covered",
+    "report_date": "covered"
+  }
+}
