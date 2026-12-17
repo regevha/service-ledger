@@ -1794,6 +1794,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instruments/{instrument_id}/repeat-repairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instrument Repeat Repairs
+         * @description The instrument's repeat repairs (later repair newest first), the repairs that could not be compared,
+         *     and how many repairs were not checked.
+         */
+        get: operations["get_instrument_repeat_repairs_instruments__instrument_id__repeat_repairs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/repeat-repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Repeat Repair
+         * @description For any report: the earlier repair it repeats, and the later repairs that repeated it; `checked` false
+         *     with a reason when the report is not a checked finalized repair.
+         */
+        get: operations["get_report_repeat_repair_reports__report_id__repeat_repair_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/repeat-repairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Model Repeat Repairs
+         * @description How many of the model's checked repairs came back within the window (the share is withheld below 3),
+         *     per unit, and how many could not be checked.
+         */
+        get: operations["get_model_repeat_repairs_instrument_models__model_id__repeat_repairs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/home/repeat-repairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Home Repeat Repairs
+         * @description The Home card: repeat repairs whose later repair was finalized in the last 30 days, newest first, the
+         *     first 6 and how many more.
+         */
+        get: operations["get_home_repeat_repairs_home_repeat_repairs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/read-accuracy": {
         parameters: {
             query?: never;
@@ -2032,6 +2116,39 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /**
+         * CouldNotCompareOut
+         * @description A later repair left unpaired because it, or an earlier repair in the window, had nothing to compare.
+         */
+        CouldNotCompareOut: {
+            /**
+             * Earlier Report Id
+             * Format: uuid
+             */
+            earlier_report_id: string;
+            /**
+             * Earlier Date
+             * Format: date
+             */
+            earlier_date: string;
+            /**
+             * Later Report Id
+             * Format: uuid
+             */
+            later_report_id: string;
+            /**
+             * Later Date
+             * Format: date
+             */
+            later_date: string;
+            /** Days Between */
+            days_between: number;
+            /**
+             * Missing
+             * @enum {string}
+             */
+            missing: "earlier" | "later" | "both";
         };
         /**
          * DuplicateReportOut
@@ -2708,6 +2825,66 @@ export interface components {
             /** Unchanged */
             unchanged: number;
         };
+        /**
+         * HomeRepeatRepairItemOut
+         * @description One row of the Home card; it opens the later report.
+         */
+        HomeRepeatRepairItemOut: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /** Model */
+            model: string;
+            /** Serial Number */
+            serial_number: string;
+            /**
+             * Later Report Id
+             * Format: uuid
+             */
+            later_report_id: string;
+            /**
+             * Later Date
+             * Format: date
+             */
+            later_date: string;
+            /**
+             * Later Finalized At
+             * Format: date-time
+             */
+            later_finalized_at: string;
+            /**
+             * Earlier Report Id
+             * Format: uuid
+             */
+            earlier_report_id: string;
+            /**
+             * Earlier Date
+             * Format: date
+             */
+            earlier_date: string;
+            /** Days Between */
+            days_between: number;
+            /** Matched */
+            matched: components["schemas"]["MatchOut"][];
+        };
+        /**
+         * HomeRepeatRepairsOut
+         * @description GET /home/repeat-repairs: repeat repairs whose later repair was finalized in the last `days` days.
+         */
+        HomeRepeatRepairsOut: {
+            /** Window Days */
+            window_days: number;
+            /** Days */
+            days: number;
+            /** Total */
+            total: number;
+            /** More */
+            more: number;
+            /** Items */
+            items: components["schemas"]["HomeRepeatRepairItemOut"][];
+        };
         /** HomeSummaryOut */
         HomeSummaryOut: {
             waiting: components["schemas"]["HomeWaitingOut"];
@@ -3032,6 +3209,23 @@ export interface components {
             maintenance_state?: string | null;
         };
         /**
+         * InstrumentRepeatRepairsOut
+         * @description GET /instruments/{id}/repeat-repairs: the instrument's notice and history marks.
+         */
+        InstrumentRepeatRepairsOut: {
+            /** Window Days */
+            window_days: number;
+            /** Repairs */
+            repairs: number;
+            /** Repairs Checked */
+            repairs_checked: number;
+            not_checked: components["schemas"]["RepeatNotCheckedOut"];
+            /** Repeats */
+            repeats: components["schemas"]["RepeatPairOut"][];
+            /** Could Not Compare */
+            could_not_compare: components["schemas"]["CouldNotCompareOut"][];
+        };
+        /**
          * InstrumentRollupOut
          * @description One row of GET /analytics/fleet's labor_hours_by_instrument. Every
          *     active instrument appears here, including one with zero qualifying
@@ -3229,6 +3423,25 @@ export interface components {
             aliases?: string[] | null;
         };
         /**
+         * MatchOut
+         * @description What the two repairs share: a fault category, or a part as written on the later report.
+         */
+        MatchOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fault_category" | "part";
+            /** Fault Category */
+            fault_category: string | null;
+            /** Part Name */
+            part_name: string | null;
+            /** Part Number */
+            part_number: string | null;
+            /** Label */
+            label: string;
+        };
+        /**
          * ModelComparisonOut
          * @description All units of one instrument model, side by side. `trend_fields` is the
          *     union of the numeric fields any unit's finalized reports carry, so the
@@ -3335,6 +3548,48 @@ export interface components {
             fault_categories: components["schemas"]["ModelFaultCategoryOut"][];
             /** Parts */
             parts: components["schemas"]["PartUsageOut"][];
+        };
+        /**
+         * ModelRepeatRepairsOut
+         * @description GET /instrument-models/{id}/repeat-repairs: "r of n repairs came back within <window> days".
+         */
+        ModelRepeatRepairsOut: {
+            /** Window Days */
+            window_days: number;
+            /** Min Repairs */
+            min_repairs: number;
+            /** Repairs */
+            repairs: number;
+            /** Repairs Checked */
+            repairs_checked: number;
+            /** Repeat Count */
+            repeat_count: number;
+            /** Enough Data */
+            enough_data: boolean;
+            /** Share */
+            share: number | null;
+            not_checked: components["schemas"]["RepeatNotCheckedOut"];
+            /** Could Not Compare */
+            could_not_compare: number;
+            /** Units */
+            units: components["schemas"]["ModelRepeatUnitOut"][];
+        };
+        /**
+         * ModelRepeatUnitOut
+         * @description One instrument of the model and how many of its repairs are repeat repairs.
+         */
+        ModelRepeatUnitOut: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /** Name */
+            name: string;
+            /** Serial Number */
+            serial_number: string;
+            /** Repeat Count */
+            repeat_count: number;
         };
         /**
          * ModelTrendOut
@@ -3740,6 +3995,76 @@ export interface components {
             repairs: number;
         };
         /**
+         * RepeatLinkOut
+         * @description The other report of a pair, seen from one report's page.
+         */
+        RepeatLinkOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+            /** Days Between */
+            days_between: number;
+            /** Matched */
+            matched: components["schemas"]["MatchOut"][];
+        };
+        /**
+         * RepeatNotCheckedOut
+         * @description Repairs that take part but are not checked: no report date, or no fault category and no parts.
+         */
+        RepeatNotCheckedOut: {
+            /** Without Date */
+            without_date: number;
+            /** Nothing To Compare */
+            nothing_to_compare: number;
+        };
+        /**
+         * RepeatPairOut
+         * @description One repeat repair on an instrument: the later report (marked "Repeat repair") and its earlier repair.
+         */
+        RepeatPairOut: {
+            /**
+             * Earlier Report Id
+             * Format: uuid
+             */
+            earlier_report_id: string;
+            /**
+             * Earlier Date
+             * Format: date
+             */
+            earlier_date: string;
+            /**
+             * Later Report Id
+             * Format: uuid
+             */
+            later_report_id: string;
+            /**
+             * Later Date
+             * Format: date
+             */
+            later_date: string;
+            /**
+             * Later Start Date
+             * Format: date
+             */
+            later_start_date: string;
+            /**
+             * Later Start From
+             * @enum {string}
+             */
+            later_start_from: "fault_noticed" | "report_date";
+            /** Days Between */
+            days_between: number;
+            /** Matched */
+            matched: components["schemas"]["MatchOut"][];
+        };
+        /**
          * ReportCountByInstrumentOut
          * @description One row of GET /analytics/fleet's report_counts_by_instrument: how many reports matched the
          *     filters (finalized unless the status filter says otherwise, any report type) for one instrument.
@@ -3970,6 +4295,21 @@ export interface components {
             thumbnail_url: string;
             /** Server Blurred */
             server_blurred: boolean;
+        };
+        /**
+         * ReportRepeatRepairOut
+         * @description GET /reports/{id}/repeat-repair: the lines on one report's page.
+         */
+        ReportRepeatRepairOut: {
+            /** Window Days */
+            window_days: number;
+            /** Checked */
+            checked: boolean;
+            /** Not Checked Reason */
+            not_checked_reason: ("not_a_finalized_repair" | "no_instrument" | "without_date" | "nothing_to_compare") | null;
+            repeat_of: components["schemas"]["RepeatLinkOut"] | null;
+            /** Followed By */
+            followed_by: components["schemas"]["RepeatLinkOut"][];
         };
         /** ReportSearchParseIn */
         ReportSearchParseIn: {
@@ -8029,6 +8369,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeFaultPatternsOut"];
+                };
+            };
+        };
+    };
+    get_instrument_repeat_repairs_instruments__instrument_id__repeat_repairs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentRepeatRepairsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_repeat_repair_reports__report_id__repeat_repair_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRepeatRepairOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_repeat_repairs_instrument_models__model_id__repeat_repairs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelRepeatRepairsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_home_repeat_repairs_home_repeat_repairs_get: {
+        parameters: {
+            query?: {
+                /** @description true returns every repeat repair of the period (the "see all" link). */
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRepeatRepairsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

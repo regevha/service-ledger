@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from app.config import Settings
 
@@ -16,3 +17,21 @@ def test_job_retention_defaults_to_90_days(monkeypatch: pytest.MonkeyPatch) -> N
 def test_job_retention_can_be_overridden(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JOB_RETENTION_DAYS", "30")
     assert Settings(_env_file=None).job_retention_days == 30
+
+
+def test_repeat_repair_window_defaults_to_365_days(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Repeat repair flag R-2: one year unless REPEAT_REPAIR_WINDOW_DAYS says otherwise.
+    monkeypatch.delenv("REPEAT_REPAIR_WINDOW_DAYS", raising=False)
+    assert Settings(_env_file=None).repeat_repair_window_days == 365
+
+
+def test_repeat_repair_window_can_be_overridden(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REPEAT_REPAIR_WINDOW_DAYS", "30")
+    assert Settings(_env_file=None).repeat_repair_window_days == 30
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "1.5"])
+def test_repeat_repair_window_must_be_a_whole_number_of_at_least_1(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("REPEAT_REPAIR_WINDOW_DAYS", value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
