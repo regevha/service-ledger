@@ -114,11 +114,31 @@ the same instrument; not on another unit — `saved-duplicates.spec.ts`, whose
 test PDFs come from `text-pdf.ts` so the backend reads a real text layer), and the app's error
 states (an unreachable backend, a failed classification call).
 
+### Report intake and review
+
+With the Playwright prerequisites below in place, run these focused checks
+from `frontend/`. The [workflow](../docs/features/report-intake/PRODUCT.md)
+and [interaction guide](../docs/features/report-intake/DESIGN.md) describe
+the expected behavior.
+
+```bash
+npm run test:e2e -- batch-upload.spec.ts photo-upload.spec.ts intake-resume.spec.ts
+npm run test:e2e -- hebrew-translation.spec.ts in-place-source.spec.ts phone-scan.spec.ts
+npm run test:e2e -- phone-review-editing.spec.ts production-flow.spec.ts offline-states.spec.ts
+```
+
+Check that a refresh resumes uploaded work without uploading it twice.
+Compare phone sections with the continuous desktop list. Open the original
+from an excerpt and return to the field. For a failed save, verify that the
+edit survives and **Retry** persists it. A later edit must survive a slow
+response to an earlier save. Use the separate live smoke test to evaluate
+provider behavior.
+
 ### Instrument detail page
 
 Reached from the Reports tab — pick an instrument in the filter row, then
-"View instrument details", or open any report and follow its "View
-instrument: ..." link. Shows the instrument's own metadata, two stat tiles
+"View instrument details", or follow the linked instrument in a report
+header. Shows the instrument's own metadata, two stat tiles
 (report count / most recent activity), and its full report history via the
 existing `GET /reports?instrument_id=` filter — no new backend endpoint
 needed, since the fleet is small enough (§1: a fixed 3-instrument list, at

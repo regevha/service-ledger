@@ -2,12 +2,15 @@
 
 [![Tests](https://github.com/regevha/service-ledger/actions/workflows/test.yml/badge.svg)](https://github.com/regevha/service-ledger/actions/workflows/test.yml)
 
-A document-first service ledger for a small fleet of lab instruments (flow
-cytometers, to start): lab managers upload a scanned service report, Claude
-classifies which instrument and report type it is and extracts the
-structured fields, and the lab manager reviews/corrects the result before
-finalizing it. Reports become searchable, exportable, and chartable
-(per-instrument trend lines, fleet-wide analytics, side-by-side comparison of units of the same model) once finalized.
+ServiceLedger helps lab managers track service visits across a fleet of
+instruments. Start on **Home** or **New report** to upload PDFs, group photos
+into reports or add an HTML report individually. The app identifies the
+instrument and visit type, then reads the fields for the selected template.
+
+Check the proposed values against the original document. Draft corrections
+save automatically. You decide when to finalize each report and whether to
+continue to the next one. Finalized reports support search, export, trends
+and comparisons across instruments.
 
 This repo is a real, running implementation of the design in
 [`docs/service-ledger-spec.html`](docs/service-ledger-spec.html) (SL-ARCH-001,
@@ -101,16 +104,16 @@ a failing order with `pytest -p randomly --randomly-seed=<seed>` or
 `E2E_SHUFFLE_SEED=<seed> npm run test:e2e:shuffled`. On your own machine
 `pytest` shuffles every run unless you pass `-p no:randomly`.
 
-An opt-in live-Claude smoke test (`frontend/tests/e2e-live/`) and a
-CLI-driven demo script (`docs/service-ledger-demo-script.md`) are also
-available — see `frontend/README.md` and that script for details.
+See [frontend tests](frontend/README.md) for the opt-in live-Claude smoke test
+and the [demo script](docs/demo-script.md) for a guided walkthrough.
 
 ## Docs
 
 - [`docs/service-ledger-spec.html`](docs/service-ledger-spec.html) — SL-ARCH-001, the architecture/product spec.
 - [`docs/service-ledger-tdd.html`](docs/service-ledger-tdd.html) — SL-TDD-001, the technical design doc (modules, request lifecycles, API surface).
 - [`docs/service-ledger-tracker.html`](docs/service-ledger-tracker.html) — build tracker against the spec.
-- [`docs/service-ledger-demo-script.md`](docs/service-ledger-demo-script.md) — a presenter's walkthrough of the app end to end.
+- [Report intake and review](docs/features/report-intake/PRODUCT.md) — upload, queue recovery, checking and finalization.
+- [Presenter walkthrough](docs/demo-script.md) — a guided demo with sample files.
 - [`docs/PLAN.md`](docs/PLAN.md) — the hardening plan: waves, migration order and decisions.
 - `docs/*-demo.html` — standalone UI mockups the real screens were built against.
 

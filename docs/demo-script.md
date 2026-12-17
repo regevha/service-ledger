@@ -1,6 +1,6 @@
-# ServiceLedger demo script (October 2026)
+# ServiceLedger demo script
 
-A presenter's walkthrough of the app as it stands on `main` on 2026-10-19. It replaces `service-ledger-demo-script.md`, which describes an earlier build and is no longer kept up to date.
+Use this walkthrough with the sample files below. See [report intake and review](features/report-intake/PRODUCT.md) for the workflow and recovery cases. The older `service-ledger-demo-script.md` is historical.
 
 About 25 minutes for everything. The **10-minute cut** is Parts 1, 2, 3 and 6. Part 2 (the flagged path) is the one to keep whatever else goes.
 
@@ -33,8 +33,10 @@ A report that just works. Most uploads land here, and it should be boring.
 1. On **Home** or **New report**, choose `confident-scan.pdf` or drop it anywhere on the page. On a phone, **Take photo** is also available.
 2. Click **Upload**. A confident instrument and report type match takes you straight to review.
 3. Compare the service date and other values with the original excerpts above them. Fields without a reliable excerpt share a searchable original when document text is available. Check the actual scan before trusting a value, especially when the demo uses placeholders.
-4. Correct a value and watch **Saving…** change to **Saved**. If saving fails, use **Retry**. On a phone, move through sections with **Next** and **Back**. On desktop, scroll through one continuous list.
-5. Check the flagged fields, then choose **Confirm & finish** and **Upload more reports**.
+4. Correct a value and wait for **Saved**. Reopen the draft from **Reports** and verify the correction. On a phone, move through sections with **Next** and **Back**. On desktop, scroll through one continuous list.
+5. Check flagged fields and choose **Confirm & finish**. Show the completion message before starting another upload.
+
+**Optional recovery demo.** In an isolated demo browser, take the tab offline after loading a draft. Change a field and wait for **Not saved**. Show that the correction is still present. Restore the connection, choose **Retry** and wait for **Saved** before leaving.
 
 **Optional queue demo.** Select two distinct, previously unused PDFs together. When reviewing photos, group pages that belong to the same report before starting. Finalize one report and choose **Review next report** when the next one is ready. Finish the queue and return home or upload more. Refreshing can recover reports already uploaded. Files that never left this device must be selected again. Upload HTML reports individually.
 
@@ -46,16 +48,16 @@ A real ambiguity, handled honestly instead of guessed past.
 2. Before extraction, rows appear: the model and serial the document shows (each with a badge), the **Instrument** it resolves to, and the **Report type**. The report type has an amber badge.
 3. *Say:* "Repair, preventive maintenance and installation look almost the same on this vendor's forms, so the system says it is unsure instead of picking silently."
 4. **Confirm & continue**. (The same button lets you override a confident wrong guess.)
-5. On the review screen: **fault category** is filled from the text, **work performed** is a full paragraph, and **root cause** is blank with a highlighted "pending" state. It is not on the document, and the model declined to invent it.
-6. Enter the verified root cause, check any remaining flagged fields and choose **Confirm & finish**.
+5. Compare **Work performed** with the original. For an unsupported or missing value, open the full document. If document text is available, search for the relevant section.
+6. Check **Root cause** against the source. Leave it blank if the cause is unknown. Address any remaining flagged fields and choose **Confirm & finish**.
 
-*Land this:* the badges and the pending highlight are the trust boundary. A lab manager only re-checks the two or three fields the system flags.
+*Say:* "The flags help me decide where to look first. I can still compare a high-confidence value with the original and correct it."
 
 ## Part 3: Upload checks and serial matching (3 min)
 
 1. Drop `notes.txt`. The picker explains which formats are supported. Choose a PDF, HTML file or supported image to continue.
 2. **Instruments** → **+ New instrument**: name "LSRFortessa Annex", model LSRFortessa, serial `R900002A0093`, manufacturer BD → **Create instrument**. There are now two LSRFortessas.
-3. Upload `sample-work-order.pdf` again: it is refused, "This exact file is already on file and has been read" (a good moment to say the app never reads the same bytes twice). Now upload `sample-work-order-2.pdf`, the same form with one byte changed. The instrument row says **Select instrument…** and **Confirm & continue** stays disabled until you choose. *Say:* "The model alone no longer says which machine, so it will not guess."
+3. Upload `sample-work-order.pdf` again. The app points to the report already read. Now upload `sample-work-order-2.pdf`, the same form with one byte changed. Show how the reviewer can choose the correct instrument when the model alone matches more than one unit.
 4. Start another report and upload `scan_R900002A0093.pdf`. Check that the review header identifies the correct unit by serial number.
 5. Finalize it. You will find it under the Annex unit in Part 4.
 
@@ -91,12 +93,13 @@ A real ambiguity, handled honestly instead of guessed past.
 
 1. **Another company's form.** Upload `othermaker-ZZ1234.pdf`. The confirm screen says "<maker> <model> (not in your fleet)" and offers a pre-filled add-instrument panel. Check the name and the **Kind of instrument** (it can default to the wrong kind: set it to Flow cytometer), click **Add instrument & classify again**, and the document is classified again and matched by serial.
 2. **No template for the model.** If the new instrument's report type has only the generic template, the review screen shows a notice (*Create a <model> template* / *Not now*). The button opens the Templates tab with **Start from** set to the closest template. Save it and you return to the waiting report, which is read again with the new template. *Say:* "It suggests the closest existing template; a person still decides."
-3. **Hebrew.** Upload `hebrew-visit.pdf`. The review screen shows the original beside an editable English translation. Point out:
+3. **Hebrew.** For this demonstration, use a test environment with translation review enabled. Upload `hebrew-visit.pdf`. Compare the original with the editable English translation. Point out:
    - the **ignored pages** (the daily QC printouts, here pages 2 and 3), with **Include page 2** if wanted;
    - the **identifier check**: serials, order numbers and part numbers in the original must appear in the English;
    - **durations** such as 01:25 shown as decimal hours (1.42 h).
-   Edit the English and click **Accept my edits & continue** (or **Discard and use the original**). Classification runs only on the accepted English.
-   - *Say:* "Review is always required for Hebrew. The English is shown on screen only and is not offered as a download."
+   Edit the English and choose **Accept my edits & continue**. The accepted text supplies classification and extraction. **Discard and use the original** follows the original-document path instead. When translation review is disabled, a new translation can be accepted automatically.
+
+   With a genuine Hebrew sample, compare a proposed field with its original-language excerpt. If the source is missing or incomplete, use the full original. The renamed stub fixture demonstrates the decision flow only.
 
 Without a key a Hebrew text layer is refused with a clear message; the stub serves a fixed translation for file names containing "hebrew". With a live key the translation is real.
 
@@ -109,7 +112,7 @@ Without a key a Hebrew text layer is refused with a clear message; the stub serv
 
 ## What to say about trust and limits
 
-- **What is real today:** upload checks, task-code typing (T113 repair, T111 preventive maintenance, T107 installation/upgrade), serial and model matching, duplicate warnings (same bytes or same work order, warn only), search, saved filters, sorting, Analytics, template management and comparison, translation review.
-- **Live model:** classification and extraction call the API when `USE_LIVE_CLAUDE=true`. It has been run end to end on every supplied sample document (six English reports and two Hebrew ones). One known intermittent miss: free text such as `service_description` can keep a wrong serial from the Subject line. Hebrew output varies between runs, which is why review is required.
+- **Duplicate handling.** An exact file already read under another report is blocked. A different file with a matching work order can trigger a warning.
+- **Live reading.** With `USE_LIVE_CLAUDE=true`, some documents can be classified from their own text. Model output can vary. Compare identifiers and free text with the original before finalizing.
 - **Not done yet:** sign-in and roles (anyone with the URL can edit templates and instruments; the work is parked on purpose), a production build and deployment (it runs as a dev server on a local Postgres), object storage for attachments (local disk today), HEIC photos, and cross-type template comparison or an export of the comparison.
-- **Fallback if a live run goes wrong:** the static pages in `docs/` (`new-report-demo.html`, `pm-review-demo.html`, `repair-review-demo.html`, `instrument-timeline-demo.html`) show the main screens with sample data and need no server. They predate search, saved filters, translation review and template comparison.
+- **Historical material.** The standalone HTML demos predate unified intake and review. Use the running app to demonstrate the queue, autosave and source excerpts.

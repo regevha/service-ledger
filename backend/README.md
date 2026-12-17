@@ -226,11 +226,20 @@ running backend — run from `frontend/` (see its `package.json`).
 
 ## The document-first flow, live
 
-This is the exact sequence the new-report-demo.html artifact simulates,
-now backed by a real API:
+The sequence below follows one report. For grouped uploads, the client can
+inspect source files with `POST /uploads/inspect` and assemble selected pages
+with `POST /uploads/compose` before attaching the resulting PDF. Neither
+operation creates a report. See the [intake API](../docs/features/report-intake/API.md)
+for request details and the [review state guide](../docs/features/report-intake/DATA_MODEL.md)
+for migration `0030_report_review_state` and recovery after a refresh.
 
 1. `POST /reports` — bare draft, no instrument or template yet.
-2. `POST /reports/{id}/attachments` — upload the scan (multipart file).
+2. `POST /reports/{id}/attachments` — upload the document (multipart file).
+   The intake flow submits `POST /attachments/{id}/translate` and polls the
+   returned job. A readable non-Hebrew text layer can skip a model call.
+   For a pending translation, resolve the review before classifying.
+   An accepted translation supplies the English text for reading. The
+   original remains available for comparison.
 3. `POST /attachments/{id}/classify` — enqueues a classify job and returns
    it immediately (`202`, `status: "pending"`) — §3's background worker
    (`python -m app.worker`, see above) is what actually calls
@@ -261,9 +270,15 @@ now backed by a real API:
    returns a pending job immediately; the worker runs `extract()` against
    the resolved template and the report moves to `extracted` once the
    polled job reaches `succeeded`.
-6. `PATCH /reports/{id}/fields` — lab manager corrections; moves to
-   `in_review`. Synchronous.
-7. `POST /reports/{id}/finalize` — moves to `finalized`. Synchronous. Finalizing a report that is already finalized returns it unchanged (so a retry is harmless); any other status that cannot be finalized is a 409.
+6. `GET /attachments/{id}/field-locations` returns available positions and
+   excerpts for review. The client autosaves corrections and review progress
+   through `PATCH /reports/{id}/fields`. A draft under review is `in_review`.
+7. `POST /reports/{id}/finalize` — explicitly finish an extracted or
+   in-review report. Save pending edits first. For versioned writes, send
+   the current extraction ID and revision. A stale version can return 409
+   even on a retry. Reopen the latest report before reconciling edits.
+   Repeating finalization with a matching version preserves the original
+   finalization time.
 8. `DELETE /reports/{id}` — permanently removes the report, its attachments,
    their extraction jobs and the stored scan files (204). A finalized report
    needs `?force=true` (otherwise 409); a report whose scan is still pending

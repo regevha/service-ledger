@@ -6,11 +6,12 @@ Use this system to build screens for ServiceLedger, a document-first service led
 
 ## Content fundamentals
 
-- Write plain words in sentence case: "Review & finalize", "Take a photo or choose a file", "3 fields need your attention". Show progress as Upload, Classify, Review & finalize, never as job states.
+- Use sentence case and name the action the person can take. Examples include "Upload", "Take photo" and "Confirm & finish". Show which section needs attention and whether edits are saved. Keep internal job states out of user-facing instructions.
+- In [report review](../features/report-intake/DESIGN.md), place the original evidence above the related inputs. Give each action one clear entry point. Label unfamiliar actions and give icon-only controls an accessible name.
 - Address the person as "you" and name the thing: "Check it against the form." No exclamation marks, no emoji, no marketing tone.
 - Say what happened instead of showing a number that is not a measurement: a confidence percentage appears only where a model produced it; otherwise write "read from document text", "from task code", "demo value" or "not found".
 - Errors say what went wrong and what to do next. Destructive buttons name the action ("Delete report"), and the confirming step repeats it.
-- Dates are shown with day, short month and year (`toLocaleDateString` with `day: 'numeric', month: 'short', year: 'numeric'`), so the order and spelling follow the browser's locale, for example "4 Dec 2026" or "Dec 4, 2026". Serial numbers and task codes use `mono`.
+- Show the editable service date in report review as `DD/MM/YYYY`, for example `15/03/2026`. For localized display dates elsewhere, use day, short month and year in the browser's locale. Serial numbers and task codes use `mono`.
 
 ## Visual foundations
 
