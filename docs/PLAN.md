@@ -444,8 +444,8 @@ The December 13 [product brief](features/repeat-repair-flag/PRODUCT.md) is the s
 
 | ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
-| SL-208 | Repeat repair engine, window setting, instrument, report, model and Home endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-11, AC-13 to AC-18, AC-20 to AC-22, AC-24 (screens at API level) | todo |
-| SL-209 | Demo seed with invented instruments: a repeat by fault category, one by part only, one outside the window, one that cannot be compared | db-engineer | 2 | SL-208 | AC-23 | todo |
+| SL-208 | Repeat repair engine, window setting, instrument, report, model and Home endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-11, AC-13 to AC-18, AC-20 to AC-22, AC-24 (screens at API level) | done |
+| SL-209 | Demo seed with invented instruments: a repeat by fault category, one by part only, one outside the window, one that cannot be compared | db-engineer | 2 | SL-208 | AC-23 | done |
 
 Order: sequential. SL-209's test reads the seeded data back through SL-208's engine to prove each state shows, so it starts after SL-208 is merged; the two tasks share no file. Each task writes and runs its own tests; no separate tester task (every criterion is a backend test against invented data; the reviewer audits them). Specs: `docs/tasks/SL-208.yml` and `SL-209.yml`.
 
