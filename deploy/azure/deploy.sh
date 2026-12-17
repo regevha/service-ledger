@@ -23,6 +23,8 @@
 #   SHARED_PASSWORD=...            at least 12 characters (generated if absent)
 #   INGRESS=external               public URL, protected by the shared password
 #   IMAGE_TAG=latest
+#   SKIP_SEED=1                    create the seed job but do not run it: no demo instruments or templates
+#                                  (for an environment that gets a backup with restore.sh next)
 #   BUILD_IMAGE=1                  build the frontend (npm) and then the image in
 #                                  the registry from backend/Dockerfile
 #   WORKER_MODE=job|app            job (default): the on-demand worker. No always-on worker; the
@@ -312,6 +314,37 @@ properties:
 YAML
 }
 
+write_seed_job_yaml() {  # $1 file
+cat > "$1" <<YAML
+location: $LOCATION
+properties:
+  environmentId: $(az containerapp env show -g "$RG" -n "$ENV_NAME" --query id -o tsv)
+  configuration:
+    triggerType: Manual
+    manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+    replicaTimeout: 600
+    replicaRetryLimit: 1
+    registries:
+      - server: $ACR_SERVER
+        username: $ACR_USER
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: "$ACR_PASS"
+      - name: database-url
+        value: "$DATABASE_URL"
+  template:
+    containers:
+      - name: job-seed-$NAME
+        image: $IMAGE
+        command: ["sh", "-c"]
+        args: ["python -m app.seed_instruments && python -m app.seed_templates"]
+        resources: { cpu: 0.5, memory: 1Gi }
+        env:
+          - { name: DATABASE_URL, secretRef: database-url }
+YAML
+}
+
 echo "== One-off migration job (alembic upgrade head)"
 if exists az containerapp job show -g "$RG" -n "job-migrate-$NAME"; then
   # It holds the old database password; recreating it is simpler than patching it, and it keeps no data.
@@ -347,25 +380,29 @@ if exists az containerapp job show -g "$RG" -n "job-seed-$NAME"; then
   echo "   replacing the seed job left by an earlier run"
   az containerapp job delete -g "$RG" -n "job-seed-$NAME" --yes -o none
 fi
-az containerapp job create -g "$RG" -n "job-seed-$NAME" --environment "$ENV_NAME" \
-  --trigger-type Manual --replica-timeout 600 --replica-retry-limit 1 \
-  --image "$IMAGE" --registry-server "$ACR_SERVER" --registry-username "$ACR_USER" --registry-password "$ACR_PASS" \
-  --secrets "database-url=$DATABASE_URL" --env-vars "DATABASE_URL=secretref:database-url" \
-  --command "sh" --args "-c" "python -m app.seed_instruments && python -m app.seed_templates" --cpu 0.5 --memory 1Gi -o none
-echo "   running the seed and waiting for it..."
-az containerapp job start -g "$RG" -n "job-seed-$NAME" -o none
-STATUS=""
-for _ in $(seq 1 30); do
-  STATUS="$(az containerapp job execution list -g "$RG" -n "job-seed-$NAME" --query '[0].properties.status' -o tsv 2>/dev/null || true)"
-  [[ "$STATUS" == "Succeeded" || "$STATUS" == "Failed" ]] && break
-  sleep 10
-done
-if [[ "$STATUS" != "Succeeded" ]]; then
-  echo "The seed did not succeed (status: ${STATUS:-unknown}). Nothing else was started. See the job log:" >&2
-  echo "  az containerapp job logs show -g $RG -n job-seed-$NAME --container job-seed-$NAME" >&2
-  exit 1
+# The command goes in a YAML file, like the migration job's: given on the command line, the Azure CLI reads the
+# "-c" of "sh -c" as one of its own options and stops with "unrecognized arguments".
+write_seed_job_yaml "$TMP/seed-job.yaml"
+az containerapp job create -g "$RG" -n "job-seed-$NAME" --yaml "$TMP/seed-job.yaml" -o none
+if [[ "${SKIP_SEED:-0}" == "1" ]]; then
+  # The job exists, so it can still be started by hand later (README), but it does not run now.
+  echo "   not run (SKIP_SEED=1): no demo instruments or templates; restore a backup with restore.sh next"
+else
+  echo "   running the seed and waiting for it..."
+  az containerapp job start -g "$RG" -n "job-seed-$NAME" -o none
+  STATUS=""
+  for _ in $(seq 1 30); do
+    STATUS="$(az containerapp job execution list -g "$RG" -n "job-seed-$NAME" --query '[0].properties.status' -o tsv 2>/dev/null || true)"
+    [[ "$STATUS" == "Succeeded" || "$STATUS" == "Failed" ]] && break
+    sleep 10
+  done
+  if [[ "$STATUS" != "Succeeded" ]]; then
+    echo "The seed did not succeed (status: ${STATUS:-unknown}). Nothing else was started. See the job log:" >&2
+    echo "  az containerapp job logs show -g $RG -n job-seed-$NAME --container job-seed-$NAME" >&2
+    exit 1
+  fi
+  echo "   seed succeeded"
 fi
-echo "   seed succeeded"
 
 echo "== API app (ingress: $INGRESS) and worker ($WORKER_MODE)"
 if [[ "$INGRESS" == "external" ]]; then INGRESS_YAML="ingress: { external: true, targetPort: 8000, allowInsecure: false }"; else INGRESS_YAML="ingress: { external: false, targetPort: 8000, allowInsecure: false }"; fi
