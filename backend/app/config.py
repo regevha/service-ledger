@@ -126,6 +126,13 @@ class Settings(BaseSettings):
             raise ValueError("image size limits must be at least 1 pixel")
         return v
 
+    @field_validator("repeat_repair_window_days")
+    @classmethod
+    def _repeat_window_positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("REPEAT_REPAIR_WINDOW_DAYS must be a whole number of at least 1")
+        return value
+
     @field_validator("debug_claude_log_days")
     @classmethod
     def _debug_days_in_range(cls, value: int) -> int:
@@ -239,6 +246,11 @@ class Settings(BaseSettings):
     # each kind per document (job_queue.prune_finished_jobs). 0 keeps everything. Kept above
     # the 24 hour windows the job caps count over.
     job_retention_days: int = 90  # D-4 / D-10
+    # Repeat repair flag (docs/features/repeat-repair-flag, R-2): a later finalized repair on the same
+    # instrument that matches an earlier one is a repeat repair when its start (fault noticed date, else
+    # report date) is at most this many days after the earlier repair's report date. Default 365 (one
+    # year); a whole number of at least 1, else the app refuses to start.
+    repeat_repair_window_days: int = 365
     worker_retention_interval_seconds: float = 3600.0
 
     # On-demand worker (`python -m app.worker --once`): instead of one process polling
