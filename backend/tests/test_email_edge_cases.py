@@ -209,6 +209,12 @@ def test_receipt_type_hint_needs_exactly_one_candidate_from_the_task_code_too():
     ('Service Report\nInstrument: LSRFortessa\nPreventive Maintenance\n', ['OtherModel'], FileOutcome.needs_report_type, None),
     ('Service Report\nInstrument: LSRFortessa2\nPreventive Maintenance\n', ['LSRFortessa'], FileOutcome.needs_report_type, None),
     ('Service Report\nInstrument: LSRFortessa\nPreventive Maintenance\n', [''], FileOutcome.needs_report_type, None),
+    # Hebrew is treated the same as English (same keywords, see report_keywords.py).
+    ('חשבונית מספר 55\nסכום לתשלום 100', [], FileOutcome.refused, 'not_service_report'),
+    ('הצעת מחיר עבור חלקים', [], FileOutcome.refused, 'not_service_report'),
+    ('חשבונית מצורפת לקריאת שירות', [], FileOutcome.held, 'unsure'),  # a service word cancels the refusal
+    ('דוח שירות\nמכשיר: ציטומטר\n', [], FileOutcome.needs_report_type, None),
+    ('דוח שירות\nמכשיר: LSRFortessa\nPreventive Maintenance\n', ['LSRFortessa'], FileOutcome.loaded, None),
 ])
 def test_relevance_rules(text, models_, outcome, reason):
     assert email_intake._relevance(text, models_) == (outcome, reason)
