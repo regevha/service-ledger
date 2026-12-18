@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import sys
 from types import SimpleNamespace
 
 from app.services import classification, claude_client, extraction
+from app.services.errors import LiveClaudeError
 from scripts import prompt_eval
 
 
@@ -66,3 +68,31 @@ def test_extract_fields_and_date_are_scored(tmp_path, monkeypatch):
     result = {name: ok for name, ok, _, _ in checks}
     assert result == {"extract.labor_hours": True, "extract.fault_description": False, "extract.report_date": True}
     assert "extract" in hashes
+
+def test_refusals_separate_document_failures_from_unscored_expected_fields(tmp_path, monkeypatch, capsys):
+    def refuse(*args, **kwargs):
+        raise LiveClaudeError("synthetic refusal")
+
+    monkeypatch.setattr(claude_client.settings, "view_prompts", False)
+    monkeypatch.setattr(classification, "_live_classify", refuse)
+    monkeypatch.setattr(extraction, "_live_extract", refuse)
+    monkeypatch.setattr(prompt_eval, "_preview_of", lambda _call: {"blocks": [], "tools": []})
+    monkeypatch.setattr(prompt_eval, "get_settings", lambda: SimpleNamespace(anthropic_api_key="fake"))
+    _case(tmp_path, {
+        "classify": {"instrument_model": "Fiction", "report_type": "repair",
+                     "serial": "DEMO-001", "work_order": "WO-DEMO"},
+        "extract": {"report_type": "repair", "fields": {"labor_hours": 2.0, "fault_description": None},
+                    "report_date": "2026-01-15"},
+    })
+    report = tmp_path / "result.json"
+    monkeypatch.setattr(sys, "argv", ["prompt_eval", str(tmp_path), "--out", str(report)])
+
+    assert prompt_eval.main() == 1
+    assert "0/7 fields scored; 7 unscored); 2 document-stage refusals" in capsys.readouterr().out
+    checks = json.loads(report.read_text(encoding="utf-8"))[0]["checks"]
+    assert [c["name"] for c in checks if c["status"] == "refused"] == ["classify.answer", "extract.answer"]
+    unscored = {c["name"] for c in checks if c["status"] == "unscored" and c["pass"] is None}
+    assert unscored == {
+        "classify.instrument_model", "classify.report_type", "classify.serial", "classify.work_order",
+        "extract.labor_hours", "extract.fault_description", "extract.report_date",
+    }

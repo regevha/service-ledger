@@ -10,7 +10,8 @@
 # Optional: NO_FILES=1            restore the database only
 #           SKIP_SAFETY_BACKUP=1  do not back up the current state first (not recommended)
 #           MY_IP=...             this machine's public address, if it cannot be looked up
-# The API and the worker are stopped while it runs and started again at the end. The restore runs as
+# The API and the worker are stopped while it runs and started again at the end; the email poller's schedule
+# (if email intake is set up) is held and put back at the end. The restore runs as
 # one transaction (the schema is dropped and recreated first, so a database that is newer than the
 # backup is fine): if it fails, the database is left as it was. A dump older than the deployed code
 # comes back with the old schema; run ./deploy/azure/update.sh <name> afterwards to migrate it.
@@ -39,6 +40,7 @@ fi
 
 open_database
 APPS_STOPPED=0
+POLLER_HELD=0
 # shellcheck source=_apps.sh
 source "$HERE/_apps.sh"
 mapfile -t APPS < <(deployed_apps)
@@ -53,7 +55,13 @@ start_apps() {
     done
   fi
 }
-cleanup() { rm -f "${RESTORE_SQL:-}"; start_apps; close_database; }
+release_held_poller() {
+  if [[ "$POLLER_HELD" == "1" ]]; then
+    echo "== Email poller"
+    release_poller || echo "   could not put the poller's schedule back; run ./deploy/azure/resume.sh $NAME" >&2
+  fi
+}
+cleanup() { rm -f "${RESTORE_SQL:-}"; start_apps; release_held_poller; close_database; }
 trap cleanup EXIT
 
 echo "== Stopping the API and the worker"
@@ -65,6 +73,19 @@ for app in "${APPS[@]}"; do
   wait_app_status "$app" Stopped || { echo "Not restoring while $app may still be running." >&2; exit 1; }
   echo "   $app stopped"
 done
+
+if poller_exists; then
+  # A poller run would read new mail into the database that is about to be replaced.
+  # If pause.sh held it already, it stays held after the restore (the apps are started either way).
+  echo "== Holding the email poller"
+  if [[ -n "$(poller_held_cron)" ]]; then
+    echo "   held already by pause.sh; it stays held (run ./deploy/azure/resume.sh $NAME to release it)"
+    az containerapp job stop -g "$RG" -n "job-email-$NAME" -o none 2>/dev/null || true
+  else
+    hold_poller || { echo "Not restoring while the poller may still run." >&2; exit 1; }
+    POLLER_HELD=1
+  fi
+fi
 
 if az containerapp job show -g "$RG" -n "job-worker-$NAME" -o none 2>/dev/null; then
   # WORKER_MODE=job: stop worker runs in progress. The scheduled run (every 15 minutes) can still fire

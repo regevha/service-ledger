@@ -328,6 +328,5 @@ Next, in the app (Admin, Email intake):
   3. Run the live Gmail acceptance check (docs/features/email-intake/DEMO.md).
 Check the poller: ./deploy/azure/setup-email-intake.sh $NAME status
   or:             az containerapp job execution list -g $RG -n $POLLER -o table
-After set-secrets.sh (password, key or key-off), run apply again: the poller keeps its own copy of
-the password and follows the API's USE_LIVE_CLAUDE.
+set-secrets.sh, pause.sh, resume.sh and restore.sh handle the poller from now on.
 NEXT

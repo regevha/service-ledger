@@ -3,7 +3,8 @@ import { uniqueFixture } from './unique-upload';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TIMEOUT } from './timeouts';
-import { confirmClassification } from './helpers/ui';
+import { confirmClassification, nextReportId } from './helpers/ui';
+import { API_BASE } from './helpers/api';
 
 import { finalizeFromReview } from './finalize-helper';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -13,14 +14,13 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf')
 // extraction, shown on the review screen for the technician to check, and
 // saved with any correction. Before this, nothing in the UI ever set it, so
 // every report created in the app was invisible to the Reports date filters.
-test('the extracted service date is shown on review, can be corrected, and is saved', async ({ page }) => {
-  const technician = `E2E Service Date ${Date.now()}`;
-
+test('the extracted service date is shown on review, can be corrected, and is saved', async ({ page, request }) => {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', technician);
+  const made = nextReportId(page);
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
+  const reportId = await made;
 
   // The stub classifier picks from the whole fleet, which other specs add
   // to (instrument-management.spec.ts adds two instruments sharing a model),
@@ -40,18 +40,22 @@ test('the extracted service date is shown on review, can be corrected, and is sa
   await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   // The suite runs without an API key, so the badge says "placeholder" rather
   // than showing a percentage that nothing measured, and a notice says why.
-  await expect(page.locator('.field', { has: dateInput }).locator('.badge')).toContainText('placeholder');
+  await expect(page.locator('.field', { has: dateInput }).locator('.badge')).toContainText('sample value');
   await expect(page.locator('#placeholder-notice')).toBeVisible();
 
   await dateInput.fill('2025-03-14');
   await finalizeFromReview(page);
   await expect(page.locator('.success-panel')).toBeVisible({ timeout: TIMEOUT.ui });
 
-  // The corrected date is what's stored — and the date filter finds it.
+  // The corrected date is what's stored — and the date filter finds it (the report is on a fleet unit, with no
+  // lab manager to pick its row out by, so the filter's own answer is checked by id).
+  expect((await (await request.get(`${API_BASE}/reports/${reportId}`)).json()).report_date).toBe('2025-03-14');
+  const found = await (await request.get(`${API_BASE}/reports`, { params: { date_from: '2025-03-14', date_to: '2025-03-14' } })).json();
+  expect(found.map((r: { id: string }) => r.id)).toContain(reportId);
   await page.getByTestId('tab-reports').click();
   await page.locator('input[aria-label="From date"]').fill('2025-03-14');
   await page.locator('input[aria-label="To date"]').fill('2025-03-14');
-  const row = page.getByTestId('report-row').filter({ hasText: technician });
-  await expect(row).toBeVisible();
-  await expect(row).toContainText('2025-03-14');
+  const rows = page.getByTestId('report-row');
+  await expect(rows.first()).toContainText('Mar 14, 2025', { timeout: TIMEOUT.ui });
+  for (const text of await rows.allTextContents()) expect(text).toContain('Mar 14, 2025');
 });

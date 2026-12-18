@@ -126,6 +126,7 @@ ANTHROPIC_API_KEY=... ./deploy/azure/deploy.sh sl-test            # live Claude
 | `ANTHROPIC_API_KEY` | none | Turns live Claude on. Environment variable only, never a file. |
 | `SHARED_PASSWORD` | generated | At least 12 characters. A generated one is printed once at the end. |
 | `INGRESS` | `internal` | `external` gives a public address; the script asks you to type `open` first |
+| `SKIP_SEED` | `0` | `1` creates the seed job but does not run it (no demo instruments or templates), for an environment that gets a backup with `restore.sh` next (the restore replaces the whole database anyway). |
 
 Needs: the Azure CLI with the `containerapp` extension, `openssl`, and `npm` when `BUILD_IMAGE=1`.
 
@@ -160,7 +161,7 @@ The value comes from `ANTHROPIC_API_KEY` or `SHARED_PASSWORD` when set; otherwis
 ./deploy/azure/resume.sh sl-test             # database first, then the apps
 ```
 
-Nothing is deleted. While paused the address answers nothing. Jobs that were running are recovered when the worker starts again. Azure starts a stopped database by itself after 7 days, so a long pause needs `pause.sh` again. Still charged while paused: database storage, the file share, the registry and the log workspace. In job mode the sweep still fires every 15 minutes and fails against the stopped database; that is harmless.
+Nothing is deleted. While paused the address answers nothing. Jobs that were running are recovered when the worker starts again. Azure starts a stopped database by itself after 7 days, so a long pause needs `pause.sh` again. Still charged while paused: database storage, the file share, the registry and the log workspace. In job mode the sweep still fires every 15 minutes and fails against the stopped database; that is harmless. With email intake set up, `pause.sh` holds the poller's schedule (with or without `--keep-db`) and `resume.sh` puts it back once the apps run.
 
 ### Back up and restore
 
@@ -169,13 +170,35 @@ Nothing is deleted. While paused the address answers nothing. Jobs that were run
 ./deploy/azure/restore.sh sl-test backups/sl-test-20261025-203000Z
 ```
 
-A backup folder holds `database.dump`, `attachments/` (every scan), `MANIFEST.txt` (migration version, row counts) and `SHA256SUMS`. Keep the folder together: the database holds only the paths of the scans. `NO_FILES=1` skips the scans.
+A backup folder holds `database.dump`, `attachments/` (every scan, and every report photo with its thumbnail in each report's `photos/` folder), `MANIFEST.txt` (migration version, row counts) and `SHA256SUMS`. Keep the folder together: the database holds only the paths of the scans. `NO_FILES=1` skips the scans and photos.
 
-`restore.sh` checks the checksums, shows the manifest and asks you to type the environment name. It then takes a safety backup, stops the apps, replaces the database in one transaction (it drops and recreates the schema first, so a database newer than the backup is fine; a failure leaves it as it was), copies the scans back and starts the apps. Anything saved after the backup is lost. If the backup is older than the deployed code, run `update.sh` afterwards to migrate it.
+`restore.sh` checks the checksums, shows the manifest and asks you to type the environment name. It then takes a safety backup, stops the apps, replaces the database in one transaction (it drops and recreates the schema first, so a database newer than the backup is fine; a failure leaves it as it was), copies the scans and photos back and starts the apps. With email intake set up, the poller's schedule is held for the restore and put back at the end, also when it fails; if `pause.sh` had held it, it stays held. Files on the share that are not in the backup are left in place. Anything saved after the backup is lost. If the backup is older than the deployed code, run `update.sh` afterwards to migrate it.
 
 Both need `pg_dump`, `pg_restore` and `psql` version 16 or newer, and `curl`. The database allows Azure services only, so each script opens it to this machine's address for the run and closes it again; set `MY_IP` if the address cannot be looked up.
 
 The dump is **not encrypted** and holds real lab data. `backups/` is ignored by git; keep the folders somewhere private. Azure also keeps its own database backups for 7 days (raise with `az postgres flexible-server update --backup-retention 35`).
+
+A photo removed in the app, or deleted with its report, stays in every older backup folder until that folder is deleted. Delete old backup folders you no longer need.
+
+### Turn report photos off
+
+Photos are on by default. To turn them off for one environment, set `REPORT_PHOTOS_ENABLED=false` on the API app:
+
+```bash
+az containerapp update -g rg-sl-test -n api-sl-test --set-env-vars REPORT_PHOTOS_ENABLED=false
+```
+
+The app then hides "Add photos", every photo strip and every photo count, and photo links answer "not found". Stored photos stay on the share untouched, and deleting a report still deletes its photos. Set it back to `true` the same way to show them again. `update.sh` keeps the setting.
+
+### Photo size limit per report
+
+Each report holds at most 10 photos and at most 10 MB of stored photos in total (thumbnails not counted), whichever comes first. A photo that would go over the total is refused with a message that says so. To change the total for one environment, set `REPORT_PHOTOS_MAX_TOTAL_BYTES` (in bytes; the default 10485760 is 10 MB) on the API app:
+
+```bash
+az containerapp update -g rg-sl-test -n api-sl-test --set-env-vars REPORT_PHOTOS_MAX_TOTAL_BYTES=20971520
+```
+
+Photos already stored stay as they are; the limit applies to the next photo added. `update.sh` keeps the setting.
 
 ### Delete the environment
 
@@ -226,7 +249,7 @@ cp deploy/azure/email-intake.env.example deploy/azure/email-intake.env   # fill 
 - The poller job on the API's current image, database, shared password and `/data` mount, schedule `POLLER_CRON` (default every minute, UTC). With the on-demand worker it also gets `WORKER_TRIGGER`, `AZURE_WORKER_JOB_ID` and Contributor on `job-worker-<name>`.
 - The email settings on both. Optional ones you leave empty are removed.
 
-Settings come from `deploy/azure/email-intake.env` (another file with `EMAIL_INTAKE_CONFIG=<path>`) or from environment variables of the same names, which win. Nothing secret goes in that file. Run it again after `set-secrets.sh`: the poller keeps its own copy of the shared password and follows the API's `USE_LIVE_CLAUDE`. You need rights to create role assignments in `rg-<name>`.
+Settings come from `deploy/azure/email-intake.env` (another file with `EMAIL_INTAKE_CONFIG=<path>`) or from environment variables of the same names, which win. Nothing secret goes in that file. The poller keeps its own copy of the shared password and follows the API's `USE_LIVE_CLAUDE`; `set-secrets.sh` updates both, so there is no need to run this again after it. `pause.sh` and `restore.sh` hold the poller's schedule (kept in its `PAUSED_CRON` setting, the schedule set to once a year, runs in progress stopped), and `resume.sh` and the end of `restore.sh` put it back. Run `apply` while the environment runs, not while it is paused: `resume.sh` puts back the schedule kept at pause time, not a new `POLLER_CRON` (if you did, run `pause.sh` again to hold it, then `resume.sh`, then `apply`). A pause that spans 1 January 00:00 UTC lets the poller run once; that run fails harmlessly. You need rights to create role assignments in `rg-<name>`.
 
 Then follow *Verify and roll back*: pause polling in any other environment that uses the mailbox (`setup-email-intake.sh <old-name> off`), press **Check for new mail** in Admin, then turn on automatic polling. The manual steps below stay as the reference for what the script does.
 

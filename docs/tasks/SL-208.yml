@@ -1,0 +1,71 @@
+id: SL-208
+title: Repeat repair engine, window setting, instrument, report, model and Home endpoints, generated API types, tests
+owner: backend-dev
+branch: SL-208-repeat-repair-engine
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- backend/app/services/repeat_repairs.py
+- backend/app/services/model_reliability.py
+- backend/app/services/fault_patterns.py
+- backend/app/schemas/repeat_repairs.py
+- backend/app/schemas/__init__.py
+- backend/app/routers/repeat_repairs.py
+- backend/app/main.py
+- backend/app/config.py
+- backend/.env.example
+- frontend/src/generated/api-schema.ts
+- backend/tests/test_repeat_repairs.py
+- backend/tests/test_repeat_repairs_api.py
+- backend/tests/test_config_defaults.py
+- docs/tasks/SL-208.yml
+- docs/tasks/SL-208.md
+read_first:
+- docs/features/repeat-repair-flag/API.md (all of it; it is short)
+- docs/PLAN.md#repeat-repair-flag (Conventions; Decisions D-1, D-4 to D-10)
+- docs/features/repeat-repair-flag/PRODUCT.md (AC-01 to AC-24 only)
+- backend/app/services/model_reliability.py (finalized_repairs_query, fault_categories_of, MIN_REPAIRS)
+- backend/app/services/fault_patterns.py (_normalized, _Row, _part_rows; how the module is laid out)
+- backend/app/services/home_summary.py (_start_of and the finalized_at period)
+- backend/app/routers/home.py and backend/app/routers/instrument_models.py (how routers call a service with date.today())
+- backend/app/config.py (job_retention_days, email_log_retention_days and its positive-limit validator)
+- backend/tests/test_config_defaults.py
+- backend/tests/test_model_reliability.py (how repairs are seeded) and backend/tests/test_fault_patterns.py (fixed today)
+mode: team
+ui: false
+acceptance: [AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09, AC-10, AC-11, AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-20, AC-21, AC-22, AC-24]
+# Backend only (D-1): the screen criteria are met when the API returns what those screens show. AC-12 is
+# frontend-only and waits for the new UI; AC-19 is `later`; AC-23 is SL-209.
+# Code: new service services/repeat_repairs.py (engine + the four builders, each taking window_days and today);
+# in model_reliability.py split the base query (finalized repairs, no model filter) out of finalized_repairs_query,
+# which builds on it unchanged (D-4); in fault_patterns.py make the parts reader and normalization public as
+# part_rows and normalized (renaming the private ones and their call sites; behaviour unchanged, D-6); new schemas
+# file re-exported from schemas/__init__.py; new router routers/repeat_repairs.py included in main.py (D-5);
+# setting repeat_repair_window_days = 365 with a validator (whole number >= 1) in config.py and a commented
+# REPEAT_REPAIR_WINDOW_DAYS=365 line in backend/.env.example. test_model_reliability.py, test_fault_patterns*.py
+# and test_fault_pattern_summary.py must pass unchanged. Run the CI codegen step to refresh api-schema.ts.
+# Tests (engine with a fixed today = 2026-12-16 and window 365 unless stated; invented names, TST-0001 serials):
+# - category match and part match each make a pair; part by number, by name ignoring case and spacing when one
+#   row has no number, different numbers with the same name do not match (AC-01, R-3, D-6);
+# - window edges: start exactly 365 days after the earlier service date pairs, 366 does not; a smaller window
+#   passed in changes the result; fault_noticed_date used as the start, ignored when after report_date, and a
+#   fault noticed before the earlier service date does not pair (AC-01, D-7);
+# - same-day repairs never pair; chain A, B, C gives A-B and B-C; nearest matching earlier repair is chosen when
+#   two match; an earlier repair followed by two repeats lists both (AC-05, R-7);
+# - PM and installation/upgrade reports replacing the same part, drafts and in_review reports never make or
+#   complete a pair and are not counted; a second repair to fit a part on order is flagged (AC-16 to AC-18, AC-20);
+# - not checked: no report date and nothing to compare (no category, parts missing, not a list, empty) are counted
+#   and never paired; could-not-compare lists earlier, later and both (AC-11, AC-21, R-4, D-8);
+# - instrument response order and empty case (AC-02 to AC-04); report endpoint: repeat_of, followed_by, and each
+#   not_checked_reason (AC-06, AC-07, D-10); model figures r, n, share, withheld below 3, per-unit counts,
+#   repairs equal to /reliability's repair_count, an instrument with no model still checked on its own endpoint
+#   (AC-09 to AC-11); Home: 30-day finalized_at edge (00:00 UTC), no finalized_at left out, order, 6 rows and
+#   more, all=true, empty items (AC-13 to AC-15, D-9);
+# - flag follows the data: change a category, parts or dates, reopen, delete, or move a report to another
+#   instrument and the next call changes (AC-08);
+# - no response field holds a person, vendor, issuer, contract or price: seed a lab manager and technician name
+#   and an issuer on the invented data and assert none appears in any of the four JSON bodies (AC-22);
+# - API: each endpoint 200 shape, 404 Instrument not found / Report not found / Model not found, window_days is
+#   365 by default; config: default 365, REPEAT_REPAIR_WINDOW_DAYS=30 is read, 0, -1 and "abc" are refused.
+# - AC-24: no job row is added and no Claude client is called by any endpoint (assert the jobs table count).

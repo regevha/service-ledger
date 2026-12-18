@@ -126,6 +126,13 @@ class Settings(BaseSettings):
             raise ValueError("image size limits must be at least 1 pixel")
         return v
 
+    @field_validator("repeat_repair_window_days")
+    @classmethod
+    def _repeat_window_positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("REPEAT_REPAIR_WINDOW_DAYS must be a whole number of at least 1")
+        return value
+
     @field_validator("debug_claude_log_days")
     @classmethod
     def _debug_days_in_range(cls, value: int) -> int:
@@ -168,6 +175,31 @@ class Settings(BaseSettings):
     pdf_sandbox_max_image_bytes: int = 16 * 1024 * 1024
     pdf_sandbox_max_concurrent: int = 2
     max_image_upload_bytes: int = 5 * 1024 * 1024
+    # Photos on a report (docs/features/report-photos, services/report_photos.py). false hides the feature: the photo
+    # endpoints answer 404 and the screens hide it; stored photos and their rows are kept. Default true.
+    report_photos_enabled: bool = True
+    # Most bytes of stored photos on one report: the sum of the stored (re-encoded) photos, thumbnails not counted.
+    # A photo that would take a report over it is refused with 409 (AC-24). Default 10 MB.
+    report_photos_max_total_bytes: int = 10 * 1024 * 1024
+    # Most pixels a photo may have before it is decoded (width x height, read from the header). Lower than
+    # max_image_pixels_total because a PNG or WebP decodes at full size: 25 MP keeps one upload's memory near
+    # 100 MB. The browser always sends 2000 px or less (4 MP). The lower of the two limits applies. Default 25 MP.
+    report_photos_max_pixels: int = 25_000_000
+
+    @field_validator("report_photos_max_total_bytes")
+    @classmethod
+    def _positive_photo_total(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("REPORT_PHOTOS_MAX_TOTAL_BYTES must be positive")
+        return value
+
+    @field_validator("report_photos_max_pixels")
+    @classmethod
+    def _positive_photo_pixels(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("REPORT_PHOTOS_MAX_PIXELS must be at least 1 pixel")
+        return value
+
     # Image size in pixels (services/image_size.py). Too small to be a report: refused at upload. Larger than
     # max_image_long_side: shrunk, only the copy sent to the model (the stored original is untouched).
     # Above max_image_pixels_total: refused, to protect the server while decoding. Starting values, to tune on real files.
@@ -214,6 +246,11 @@ class Settings(BaseSettings):
     # each kind per document (job_queue.prune_finished_jobs). 0 keeps everything. Kept above
     # the 24 hour windows the job caps count over.
     job_retention_days: int = 90  # D-4 / D-10
+    # Repeat repair flag (docs/features/repeat-repair-flag, R-2): a later finalized repair on the same
+    # instrument that matches an earlier one is a repeat repair when its start (fault noticed date, else
+    # report date) is at most this many days after the earlier repair's report date. Default 365 (one
+    # year); a whole number of at least 1, else the app refuses to start.
+    repeat_repair_window_days: int = 365
     worker_retention_interval_seconds: float = 3600.0
 
     # On-demand worker (`python -m app.worker --once`): instead of one process polling

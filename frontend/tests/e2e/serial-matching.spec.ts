@@ -12,7 +12,8 @@ import { finalizeFromReview } from './finalize-helper';
 test('a document naming a serial number is assigned to that unit even when its model has several', async ({ page, request }) => {
   const serial = `SM-${Date.now()}`;
   const created = await request.post(`${API_BASE}/instruments`, {
-    data: { name: `Aria serial test ${serial}`, model: 'FACSAria III', manufacturer: 'BD', serial_number: serial },
+    // Its lab manager is a marker: the report the upload makes shows it once it is on this unit.
+    data: { name: `Aria serial test ${serial}`, model: 'FACSAria III', manufacturer: 'BD', serial_number: serial, lab_manager: `Serial ${serial}` },
   });
   expect(created.status()).toBe(201);
   const instrumentId = (await created.json()).id as string;
@@ -24,13 +25,12 @@ test('a document naming a serial number is assigned to that unit even when its m
   try {
     await page.goto('/#/new');
     await page.getByTestId('tab-new').click();
-    await page.fill('input[placeholder="Your name (optional)"]', `Serial ${serial}`);
     await page.locator('input[type="file"]').setInputFiles({
       name: `service_${serial}.pdf`,
       mimeType: 'application/pdf',
       buffer: uniquePdf('%PDF-1.4 serial test'),
     });
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
 
     // Straight through to review: no manual pick, even though two FACSAria IIIs exist.
     await expect(page.locator('#review-report-date')).toBeVisible({ timeout: TIMEOUT.flow });
@@ -61,11 +61,11 @@ test('the confirm screen shows the model and the serial as separate fields', asy
     mimeType: 'application/pdf',
     buffer: uniquePdf('%PDF-1.4 x'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
 
   await expect(page.locator('#read-model')).toContainText('LSRFortessa');
   await expect(page.locator('#read-serial')).toContainText('P900001A0003');
-  await expect(page.locator('#read-serial .badge')).toHaveText('demo value');
+  await expect(page.locator('#read-serial .badge')).toHaveText('sample value');
   await expect(page.locator('#read-serial')).toContainText('different model');
 });

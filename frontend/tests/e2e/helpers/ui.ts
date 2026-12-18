@@ -30,15 +30,21 @@ export async function openTrendFold(page: Page): Promise<void> {
   if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
 }
 
-/** The instrument trend opens as a table; this switches it to the chart (and waits for it). */
+/**
+ * The instrument trend opens on the work dates (issue #449); this picks the first measured field, unless a field is
+ * already picked, and waits for its chart.
+ */
 export async function showTrendChart(page: Page): Promise<void> {
   await openTrendFold(page);
-  // The switch only exists once the trend has loaded, so wait for it.
-  await page.locator('.trend-section').getByRole('button', { name: 'Chart', exact: true }).click();
-  await page.waitForSelector('.trend-chart-wrap svg');
+  const picker = page.locator('.trend-section [aria-label="Field to chart"]');
+  if ((await picker.inputValue()) === '__work_dates__') {
+    const first = await picker.locator('option:not([value="__work_dates__"])').first().getAttribute('value');
+    if (first) await picker.selectOption(first);
+  }
+  await page.waitForSelector('.trend-chart-wrap svg[role="img"]');
 }
 
-/** A report from the Reports list, found by text in its row (a technician name used as a marker). */
+/** A report from the Reports list, found by text in its row (a lab manager used as a marker: seedReport's `technician`). */
 export async function openReportFromList(page: Page, marker: string): Promise<void> {
   await openReports(page);
   await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
@@ -71,4 +77,17 @@ export async function confirmClassification(page: Page, reportType: string = 're
 export function tabTestId(label: string): string {
   const ids: Record<string, string> = { 'New report': 'tab-new', Reports: 'tab-reports', Analytics: 'tab-analytics', Templates: 'tab-templates', Home: 'tab-home', Instruments: 'tab-instruments', Admin: 'tab-admin', More: 'tab-more' };
   return ids[label] ?? `tab-${label.toLowerCase()}`;
+}
+
+/**
+ * The id of the next report the screen makes (the answer to its POST /reports). A report started on the screen
+ * has no lab manager until it is on a unit that has one, so a spec finds its own report by this id. Start
+ * waiting before the step that makes it: `const made = nextReportId(page); <upload>; const id = await made;`.
+ */
+export async function nextReportId(page: Page): Promise<string> {
+  const response = await page.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/reports') && r.status() === 201,
+    { timeout: TIMEOUT.flow }
+  );
+  return ((await response.json()) as { id: string }).id;
 }

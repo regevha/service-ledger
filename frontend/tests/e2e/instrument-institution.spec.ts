@@ -15,21 +15,21 @@ test('institution: set on create, shown in the list, changed and cleared on edit
   await page.getByTestId('form-label').filter({ hasText: 'Model' }).locator('input').fill('E2E-Model');
   await page.getByTestId('form-label').filter({ hasText: 'Manufacturer' }).locator('input').fill('E2E Maker');
   await page.getByTestId('form-label').filter({ hasText: 'Serial number' }).locator('input').fill(serial);
-  await page.getByTestId('form-label').filter({ hasText: 'Institute' }).locator('input').fill('  Alpha University ');
+  await page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input').fill('  Alpha University ');
   await page.click('button:has-text("Create instrument")');
 
   const row = page.getByTestId('instrument-row').filter({ hasText: name });
   await expect(row.locator('.instrument-institution')).toHaveText('Alpha University');
 
   await row.locator('button:has-text("Edit")').click();
-  const input = page.getByTestId('form-label').filter({ hasText: 'Institute' }).locator('input');
+  const input = page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input');
   await expect(input).toHaveValue('Alpha University');
   await input.fill('Delta University');
   await page.click('button:has-text("Save changes")');
   await expect(row.locator('.instrument-institution')).toHaveText('Delta University');
 
   await row.locator('button:has-text("Edit")').click();
-  await page.getByTestId('form-label').filter({ hasText: 'Institute' }).locator('input').fill('');
+  await page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input').fill('');
   await page.click('button:has-text("Save changes")');
   await expect(row).toBeVisible();
   await expect(row.locator('.instrument-institution')).toHaveCount(0);
@@ -61,8 +61,8 @@ test('a room needs an institution: the form will not save a room alone', async (
   await field('Manufacturer').fill('E2E Maker');
   await field('Serial number').fill(`E2E-ROOMONLY-${Date.now()}`);
   await field('Room name').fill('Room 7');
-  await expect(page.locator('#place-hint')).toContainText('A room needs an institute');
+  await expect(page.locator('#place-hint')).toContainText('A room needs an institution');
   await expect(page.getByRole('button', { name: 'Create instrument' })).toBeDisabled();
-  await field('Institute').fill('Alpha University');
+  await field('Institution').fill('Alpha University');
   await expect(page.getByRole('button', { name: 'Create instrument' })).toBeEnabled();
 });

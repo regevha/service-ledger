@@ -16,6 +16,8 @@ Each case can score:
             template picked by `report_type` and `model`
 The report prints a hash of every prompt, so two runs are comparable only when
 the hash is the same (or changed on purpose), plus pass/fail per value.
+Provider refusals are counted separately from wrong values; expected fields
+without a usable answer are explicitly reported as unscored.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ import sys
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Literal
 
 from app.config import get_settings
 from app.seed_instruments import INSTRUMENTS
@@ -90,11 +93,22 @@ def _preview_of(call) -> dict:
     raise RuntimeError("the call went through without stopping")
 
 
-def run_case(path: Path, dry_run: bool) -> tuple[list[tuple[str, bool, object, object]], dict[str, str]]:
+# A None verdict means there was no usable document-level answer, not a wrong value.
+Check = tuple[str, bool | None | Literal["refused"], object, object]
+
+
+def _status(check: Check) -> str:
+    _, ok, _, _ = check
+    if ok == "refused":
+        return "refused"
+    return "unscored" if ok is None else "passed" if ok else "failed"
+
+
+def run_case(path: Path, dry_run: bool) -> tuple[list[Check], dict[str, str]]:
     spec = json.loads(path.read_text(encoding="utf-8"))
     pdf = (path.parent / spec["file"]).resolve()
     attachment = SimpleNamespace(file_path=str(pdf), translations=[])
-    checks: list[tuple[str, bool, object, object]] = []
+    checks: list[Check] = []
     hashes: dict[str, str] = {}
     settings = claude_client.settings
 
@@ -108,16 +122,17 @@ def run_case(path: Path, dry_run: bool) -> tuple[list[tuple[str, bool, object, o
                 read = classification.DocumentRead(*call())
             except LiveClaudeError as e:
                 # A refused answer (missing field, cut off) is a result, not a crash.
-                checks.append(("classify.answer", False, str(e), "a usable answer"))
-                read = None
-            got = read and {
-                "instrument_model": read.instrument.value,
-                "report_type": read.report_type.value,
-                "serial": read.serial.value if read.serial else None,
-                "work_order": read.work_order_number,
-            }
-            for key, want in spec["classify"].items() if got else []:
-                checks.append((f"classify.{key}", _same(got.get(key), want), got.get(key), want))
+                checks.append(("classify.answer", "refused", str(e), "a usable answer"))
+                checks.extend((f"classify.{key}", None, None, want) for key, want in spec["classify"].items())
+            else:
+                got = {
+                    "instrument_model": read.instrument.value,
+                    "report_type": read.report_type.value,
+                    "serial": read.serial.value if read.serial else None,
+                    "work_order": read.work_order_number,
+                }
+                for key, want in spec["classify"].items():
+                    checks.append((f"classify.{key}", _same(got.get(key), want), got.get(key), want))
 
     if "extract" in spec:
         ex = spec["extract"]
@@ -131,7 +146,10 @@ def run_case(path: Path, dry_run: bool) -> tuple[list[tuple[str, bool, object, o
             try:
                 result = call()
             except LiveClaudeError as e:
-                checks.append(("extract.answer", False, str(e), "a usable answer"))
+                checks.append(("extract.answer", "refused", str(e), "a usable answer"))
+                checks.extend((f"extract.{name}", None, None, want) for name, want in (ex.get("fields") or {}).items())
+                if "report_date" in ex:
+                    checks.append(("extract.report_date", None, None, ex["report_date"]))
                 return checks, hashes
             for name, want in (ex.get("fields") or {}).items():
                 checks.append((f"extract.{name}", _same(result.extracted_fields.get(name), want),
@@ -160,22 +178,32 @@ def main() -> int:
         print(f"No *.expected.json files in {args.cases_dir}", file=sys.stderr)
         return 2
 
-    passed = failed = 0
+    totals = dict.fromkeys(('passed', 'failed', 'refused', 'unscored'), 0)
     report = []
     for path in [p for p in files for _ in range(1 if args.dry_run else max(args.repeat, 1))]:
         checks, hashes = run_case(path, args.dry_run)
         print(f"\n{path.name}  prompts: " + ", ".join(f"{k}={v}" for k, v in hashes.items()))
-        for name, ok, got, want in checks:
-            passed += ok
-            failed += not ok
-            print(f"  {'PASS' if ok else 'FAIL'}  {name}" + ("" if ok else f"   got {got!r}, expected {want!r}"))
-        report.append({"case": path.name, "prompts": hashes,
-                       "checks": [{"name": n, "pass": ok, "got": g, "expected": w} for n, ok, g, w in checks]})
+        entries = []
+        for check in checks:
+            name, ok, got, want = check
+            status = _status(check)
+            totals[status] += 1
+            label = {"passed": "PASS", "failed": "FAIL", "refused": "REFUSED", "unscored": "UNSCORED"}[status]
+            detail = f"   got {got!r}, expected {want!r}" if status in {"failed", "refused"} else ""
+            print(f"  {label}  {name}{detail}")
+            entries.append({"name": name, "pass": False if status == "refused" else ok, "status": status, "got": got, "expected": want})
+        report.append({"case": path.name, "prompts": hashes, "checks": entries})
     if not args.dry_run:
-        print(f"\n{passed} passed, {failed} failed")
+        scored = totals["passed"] + totals["failed"]
+        expected = scored + totals["unscored"]
+        print(
+            f"\n{totals['passed']} passed, {totals['failed']} failed"
+            f" ({scored}/{expected} fields scored; {totals['unscored']} unscored);"
+            f" {totals['refused']} document-stage refusals"
+        )
     if args.out:
         args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
-    return 1 if failed else 0
+    return 1 if totals['failed'] or totals['refused'] else 0
 
 
 if __name__ == "__main__":

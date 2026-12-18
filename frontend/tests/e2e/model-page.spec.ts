@@ -1,7 +1,7 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
 import { createNumericTemplate } from './numeric-fixture';
-import { API_BASE, seedReport } from './helpers/api';
+import { API_BASE, seedReport, setLabManager } from './helpers/api';
 
 // Models plan step 3: a model's page shows its instruments side by side (last service date, report
 // counts) and its newest reports, with links to the instrument and the report.
@@ -27,7 +27,6 @@ async function finalizedReport(request: APIRequestContext, model: string, instru
     instrumentId,
     model,
     reportType: 'installation_upgrade',
-    technician: 'Dana Levi',
     fields: { cst_beads_lot: 'LOT-1' },
     reportDate: day,
     finalize: true,
@@ -39,6 +38,7 @@ test('the model page lists its instruments with last service and its reports, wi
   const model = `E2E-MPage-${Date.now()}`;
   await createNumericTemplate(request, model);
   const serviced = await makeUnit(request, model, 'a');
+  await setLabManager(request, serviced.id, 'Dana Example');
   await makeUnit(request, model, 'b');
   const reportId = await finalizedReport(request, model, serviced.id, '2026-05-09');
 
@@ -55,7 +55,7 @@ test('the model page lists its instruments with last service and its reports, wi
 
   const row = page.getByTestId('model-report-row');
   await expect(row).toHaveCount(1);
-  await expect(row.locator('[data-label="Technician"]')).toHaveText('Dana Levi');
+  await expect(row.locator('[data-label="Lab manager"]')).toHaveText('Dana Example');
   await row.locator('.model-report-link').click();
   await expect(page).toHaveURL(new RegExp(`#/reports/${reportId}$`));
 });

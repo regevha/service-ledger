@@ -24,9 +24,9 @@ const EXAMPLES = ['repairs of the FACSAria III last month', 'waiting for review'
 export function AskReportsBox({
   onApply,
   showUnderstood = true,
-  label = 'Ask in plain words',
+  label = 'Search in plain words',
   placeholder = 'repairs of the FACSAria III last month',
-  submitLabel = 'Show',
+  submitLabel = 'Search',
   inSheet = false,
   onDone,
 }: {

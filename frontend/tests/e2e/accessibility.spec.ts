@@ -57,7 +57,7 @@ test('analytics', async ({ page, request }) => {
 for (const [part, ready] of [
   ['Instruments', '[data-testid="instrument-row"]'],
   ['Models', '#models-section'],
-  ['Makers', '#makers-section'],
+  ['Manufacturers', '#makers-section'],
   ['Places', '#places-section'],
 ] as const) {
   test(`instruments tab: ${part.toLowerCase()}`, async ({ page, request }) => {
@@ -110,7 +110,8 @@ test('analytics with a table that scrolls sideways', async ({ page, request }) =
 
 // Borders that mark out a control need 3:1 against what is next to them (WCAG 1.4.11). axe does not check
 // non-text contrast, so this does: light mode, a plain .btn (added to the page for the check, because the
-// intake screen's only desktop button is a filled primary one) and the name field, against --surface. SL-57 raised --input-border to pass; this keeps a later token edit from undoing it.
+// intake screen's only desktop button is a filled primary one) and a .text-input (also added: the intake screen lost its
+// name field when the lab manager moved to the instrument), against --surface. SL-57 raised --input-border to pass; this keeps a later token edit from undoing it.
 test('light-mode control borders reach 3:1 against the surface', async ({ page, context }) => {
   await context.addInitScript(() => {
     try {
@@ -149,11 +150,15 @@ test('light-mode control borders reach 3:1 against the surface', async ({ page, 
     btn.className = 'btn';
     btn.textContent = 'Probe';
     document.body.appendChild(btn);
+    const input = document.createElement('input');
+    input.className = 'text-input';
+    document.body.appendChild(input);
     for (const sel of ['.btn', '.text-input']) {
-      const el = sel === '.btn' ? btn : document.querySelector(sel);
+      const el = sel === '.btn' ? btn : input;
       out[sel] = el ? Math.round(ratio(rgb(getComputedStyle(el).borderTopColor), surface) * 100) / 100 : 0;
     }
     btn.remove();
+    input.remove();
     return out;
   });
   for (const [sel, r] of Object.entries(ratios)) expect(r, `${sel} border against --surface`).toBeGreaterThanOrEqual(3);

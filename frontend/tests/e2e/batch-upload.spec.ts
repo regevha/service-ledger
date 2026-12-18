@@ -40,7 +40,6 @@ test('pure helpers: counts, states and the pool limit', async () => {
 });
 
 test('several PDFs are read one by one and each is checked on its report screen', async ({ page, request }) => {
-  const tech = `E2E-Batch-${Date.now()}`;
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('open-batch').click();
@@ -59,7 +58,8 @@ test('several PDFs are read one by one and each is checked on its report screen'
   await expect(page.getByTestId('batch-row')).toHaveCount(3);
   await expect(page.getByTestId('batch-row').first()).toHaveAttribute('data-state', 'queued');
 
-  await page.getByLabel('Technician name').fill(tech);
+  // No box for a name: a report's lab manager comes from its instrument.
+  await expect(page.getByLabel('Technician name')).toHaveCount(0);
   await page.getByTestId('batch-start').click();
 
   // The two confident files end ready to check; the one the stub cannot place stops with a reason.
@@ -86,7 +86,7 @@ test('several PDFs are read one by one and each is checked on its report screen'
     .toBe('finalized');
   await page.goto('/#/batch');
   await expect(page.getByTestId('batch-row').first()).toHaveAttribute('data-state', 'approved', { timeout: 15_000 });
-  await expect(page.getByTestId('batch-counts')).toContainText('1 approved');
+  await expect(page.getByTestId('batch-counts')).toContainText('1 finalized');
 });
 
 test('an exact file read before is shown as already on file', async ({ page }) => {

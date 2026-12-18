@@ -44,6 +44,12 @@ COPY backend/alembic ./alembic
 COPY backend/app ./app
 COPY frontend/dist ./web
 
+# The server face check of report photos (app/services/photo_faces.py) needs the YuNet model, which ships
+# inside app/assets/face-detector/, and opencv-python-headless, whose bundled libraries need only libc,
+# libstdc++, libgcc_s and zlib (all in the slim image). Load it once here, so an image in which the
+# detector cannot load fails to build instead of refusing every photo upload at run time.
+RUN python -c "import cv2; cv2.FaceDetectorYN.create('app/assets/face-detector/face_detection_yunet_2023mar.onnx', '', (320, 320))"
+
 # Run as a normal user, with a place for uploaded files that it owns. In
 # deployment the attachments folder is a mounted share at /data.
 RUN useradd --system --uid 10001 --home-dir /app app \

@@ -36,7 +36,7 @@ def _blank_pdf() -> bytes:
 
 
 def _upload(client, name, data, content_type):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     r = client.post(f"/reports/{report['id']}/attachments", files={"file": (name, data, content_type)})
     assert r.status_code == 201
     return r.json()["id"], report["id"]

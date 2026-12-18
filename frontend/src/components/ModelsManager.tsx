@@ -14,7 +14,9 @@ import { useMakerNames } from './MakerSuggestions';
 import { SuggestInput } from './SuggestInput';
 import { ModelPage } from './ModelPage';
 import { RowMenu } from './RowMenu';
+import { LoadError } from './LoadError';
 import { showToast } from '../toast';
+import { useFormLeaveGuard } from '../navigationGuard';
 
 /**
  * The Models list under the Instruments tab. A model is a record of its own;
@@ -37,12 +39,20 @@ function ModelForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(existing?.name ?? '');
-  const [manufacturer, setManufacturer] = useState(existing?.manufacturer ?? '');
+  // What the form opened with: it has unsaved edits while it differs from this.
+  const [opened] = useState(() => ({
+    name: existing?.name ?? '',
+    manufacturer: existing?.manufacturer ?? '',
+    typeKey: existing?.instrument_type ?? types.find((t) => t.is_default)?.key ?? types[0]?.key ?? '',
+    interval: existing?.service_interval_months?.toString() ?? '',
+    notes: existing?.notes ?? '',
+  }));
+  const [name, setName] = useState(opened.name);
+  const [manufacturer, setManufacturer] = useState(opened.manufacturer);
   const makerNames = useMakerNames();
-  const [typeKey, setTypeKey] = useState(existing?.instrument_type ?? types.find((t) => t.is_default)?.key ?? types[0]?.key ?? '');
-  const [interval, setInterval] = useState(existing?.service_interval_months?.toString() ?? '');
-  const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [typeKey, setTypeKey] = useState(opened.typeKey);
+  const [interval, setInterval] = useState(opened.interval);
+  const [notes, setNotes] = useState(opened.notes);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +64,7 @@ function ModelForm({
   const intervalBad = intervalNumber !== null && (!Number.isInteger(intervalNumber) || intervalNumber < 1 || intervalNumber > 600);
   const canSave = name.trim() !== '' && !intervalBad && !saving;
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setSaving(true);
     setError(null);
     const payload = {
@@ -71,16 +81,33 @@ function ModelForm({
       }
       showToast(existing ? 'Model saved' : 'Model added');
       onSaved();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save this model.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  const dirty =
+    name !== opened.name ||
+    manufacturer !== opened.manufacturer ||
+    typeKey !== opened.typeKey ||
+    interval !== opened.interval ||
+    notes !== opened.notes;
+  const leave = useFormLeaveGuard(dirty, async () => {
+    if (saving) return false;
+    if (!canSave) {
+      setError(name.trim() === '' ? 'Not saved: the model needs a name.' : 'Not saved: fix the service interval first.');
+      return false;
+    }
+    return save();
+  });
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
         ← Back to models
       </button>
       <div className="section-title">{existing ? 'Edit model' : 'New model'}</div>
@@ -145,7 +172,7 @@ function ModelForm({
       {intervalBad && <p className="form-missing">The service interval is a whole number of months from 1 to 600.</p>}
 
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={() => void save()} disabled={!canSave}>
@@ -164,6 +191,8 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
   const [types, setTypes] = useState<InstrumentType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Why the list could not be loaded: shown with Try again in place of the list, never as "No models yet".
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
@@ -174,9 +203,10 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
       .then(([m, t]) => {
         setModels(m);
         setTypes(t);
+        setLoadError(null);
         setError(null);
       })
-      .catch((e: unknown) => setError(e instanceof ApiError ? e.message : 'Could not load the models.'))
+      .catch((e: unknown) => setLoadError(e instanceof ApiError ? e.message : 'Could not load the models.'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -299,6 +329,8 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
           <div className="spinner" />
           <div>Loading models…</div>
         </div>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => void load()} />
       ) : models.length === 0 ? (
         <div className="empty-hint">No models yet.</div>
       ) : (

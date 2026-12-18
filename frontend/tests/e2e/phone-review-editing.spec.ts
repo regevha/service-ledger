@@ -15,7 +15,7 @@ const CONFIDENT_SCAN = path.join(__dirname, 'fixtures', 'synthetic-confident-sca
 async function openIntakeReview(page: Page) {
   await page.goto('/#/new');
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(CONFIDENT_SCAN));
-  await page.getByRole('button', { name: 'Upload & classify' }).tap();
+  await page.getByRole('button', { name: 'Upload & read' }).tap();
   await page.waitForSelector('[data-testid="field-list"]', { timeout: 30_000 });
 }
 

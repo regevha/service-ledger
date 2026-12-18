@@ -1,6 +1,6 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
-import { seedReport } from './helpers/api';
+import { API_BASE, seedReport } from './helpers/api';
 
 // The instrument detail page (App.tsx's InstrumentDetailScreen) — reached
 // from the Reports tab's instrument filter via "View instrument details",
@@ -9,11 +9,13 @@ import { seedReport } from './helpers/api';
 // docs/instrument-timeline-demo.html were the only prior hints this screen
 // should exist, and nothing wired either into the running app.
 //
-// This suite has no per-test truncation, so a unique technician marker
+// This suite has no per-test truncation, so a unique lab manager marker
 // identifies this test's own seeded report regardless of what other specs
 // (or earlier runs of this one) left behind on the fixed 3-instrument fleet
 // — assertions check that this run's report appears, not exact fleet-wide
-// counts, which would be flaky depending on run order.
+// counts, which would be flaky depending on run order. The marker is the
+// lab manager of a throwaway copy of the fleet unit (seedReport's `technician`),
+// so the page shown is that copy's, under the fleet unit's name.
 
 async function seedFinalizedReport(
   request: APIRequestContext,
@@ -37,13 +39,14 @@ test('instrument detail page: reached from the reports filter, shows history, an
   const technician = `E2E-Tech-${Date.now()}`;
   const { instrumentId } = await seedFinalizedReport(request, {
     model: 'FACSAria III',
-    // The seeded unit, by serial: a model alone can match another FACSAria III
-    // another spec added, and this test asserts this unit's own serial below.
+    // A copy of the seeded unit, by serial: a model alone can match another
+    // FACSAria III another spec added.
     serial: 'P900001A0003',
     reportType: 'repair',
     technician,
     extractedFields: { labor_hours: 2, fault_category: 'electronics' },
   });
+  const serial = ((await (await request.get(`${API_BASE}/instruments/${instrumentId}`)).json()) as { serial_number: string }).serial_number;
 
   await page.goto('/#/new');
   await page.getByTestId('tab-reports').click();
@@ -60,7 +63,9 @@ test('instrument detail page: reached from the reports filter, shows history, an
   // name — always the page's first .section-title — needs .first() here.
   await expect(page.locator('.section-title').first()).toContainText('FACSAria III');
   await expect(page.locator('.instrument-meta')).toContainText('FACSAria III');
-  await expect(page.locator('.instrument-meta')).toContainText('P900001A0003');
+  await expect(page.locator('.instrument-meta')).toContainText(serial);
+  // The header line ends with the unit's lab manager.
+  await expect(page.locator('.instrument-meta')).toContainText(`Lab manager: ${technician}`);
   await expect(page.locator('.status-pill.instrument-status-active')).toContainText('Active');
 
   const reportsOnFile = page.locator('.stat-tile').first().locator('.stat-value');
@@ -80,8 +85,8 @@ test('instrument detail page: reached from the reports filter, shows history, an
   await expect(page.getByTestId('field-list')).toBeVisible();
   await expect(page.locator('button:has-text("View instrument: FACSAria III")')).toBeVisible();
 
-  await page.click('button:has-text("← Back to reports")');
-  await expect(page.locator('.instrument-meta')).toContainText('P900001A0003');
+  await page.click('button:has-text("← Back to the instrument")');
+  await expect(page.locator('.instrument-meta')).toContainText(serial);
   await expect(page.locator('.instrument-report-row-body', { hasText: technician })).toBeVisible();
 
   // One more "back" from the instrument page returns to the top-level list.

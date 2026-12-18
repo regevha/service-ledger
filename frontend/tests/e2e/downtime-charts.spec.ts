@@ -47,7 +47,6 @@ async function repair(request: APIRequestContext, s: { instrumentId: string; tem
     templateId: s.templateId,
     model: '',
     reportType: 'repair',
-    technician: 'Dana Levi',
     fields: { labor_hours: 2 },
     reportDate: day,
   });
@@ -118,12 +117,11 @@ test('the instrument Work dates timeline draws a bar for downtime, and its table
   await openTrendFold(page);
   await page.getByLabel('Field to chart').selectOption({ label: 'Work dates (timeline)' });
 
-  // The table first: 3, 2, 2 and a blank for the repair without a fault date.
+  // The table under the timeline: 3, 2, 2 and a blank for the repair without a fault date.
   const cells = page.getByTestId('downtime-cell');
   await expect(page.getByRole('columnheader', { name: 'Downtime (working days)' })).toBeVisible();
   await expect(cells).toHaveText(['3', '2', '2', '']);
 
-  await page.locator('.trend-section').getByRole('button', { name: 'Timeline', exact: true }).click();
   await expect(page.getByTestId('timeline-bar')).toHaveCount(3);
   await expect(page.getByTestId('timeline-dot')).toHaveCount(1);
 
@@ -152,7 +150,6 @@ test('an unfinished repair stays a dot with a blank downtime, and a bar starting
   await expect(cells.nth(0)).not.toHaveText('');
   await expect(cells.nth(1)).toHaveText('');
 
-  await page.locator('.trend-section').getByRole('button', { name: 'Timeline', exact: true }).click();
   await expect(page.getByTestId('timeline-bar')).toHaveCount(1);
   await expect(page.getByTestId('timeline-dot')).toHaveCount(1);
   // The axis starts before the fault date, so the bar begins inside the plot (the plot's left edge is x = 24).

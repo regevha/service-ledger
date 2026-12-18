@@ -1,3 +1,4 @@
+import { formatDate } from '../dates';
 import { fieldLabel } from '../fieldLabels';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +7,7 @@ import { useAsyncEffect } from '../hooks/useAsyncEffect';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import type { ReportListItem } from '../api';
 import { WorkTimeline } from './WorkTimeline';
+import { LoadError } from './LoadError';
 
 /**
  * The instrument detail page's trend chart — the real version of
@@ -18,13 +20,13 @@ import { WorkTimeline } from './WorkTimeline';
  * laser key for a number[detector]/number[laser] field, categorical color
  * from the app's --series-1..5 tokens (dataviz's validated slots 1-5, fixed
  * order — see index.css), a hover crosshair + one-tooltip-every-series
- * readout, a legend whenever there are >= 2 series, and a table-view
- * fallback so every value stays reachable without hovering. Hand-rolled SVG
+ * readout, a legend whenever there are >= 2 series, and the same values as
+ * a table just under the chart, so every value stays reachable without hovering. Hand-rolled SVG
  * rather than a charting library, matching AnalyticsScreen's bars — this
  * app has no charting dependency and one more chart type doesn't earn one.
  */
 
-/** Table first, the picture second ("Chart", or "Timeline" for the work dates). */
+/** Table first, the picture second. Used by the model and analytics charts; the instrument Trend shows both at once (issue #449). */
 export function TrendViewSwitch({
   showTable,
   onChange,
@@ -102,13 +104,6 @@ export function formatValue(value: number, unit: string | null): string {
   return unit === '%' ? `${rounded}%` : `${rounded} ${unit}`;
 }
 
-export function formatDate(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
 /**
  * Where the end-value label goes: on the side of the last point away from the line that arrives at it,
  * so the label never sits on the line (above when the line rises into it, below when it falls into it).
@@ -131,17 +126,7 @@ const CHART_H = 260;
 const DATE_LABEL_W = 84;
 const PLOT_H = CHART_H - MARGIN.top - MARGIN.bottom;
 
-function TrendLineChart({
-  field,
-  points,
-  showTable,
-  onShowTable,
-}: {
-  field: TrendField;
-  points: TrendPoint[];
-  showTable: boolean;
-  onShowTable: (table: boolean) => void;
-}) {
+function TrendLineChart({ field, points }: { field: TrendField; points: TrendPoint[] }) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -208,8 +193,8 @@ function TrendLineChart({
 
   return (
     <div className="trend-chart-card" ref={cardRef}>
-      <div className="trend-chart-head">
-        {series.length >= 2 && (
+      {series.length >= 2 && (
+        <div className="trend-chart-head">
           <div className="legend-row">
             {series.map((s) => (
               <span className="legend-item" key={s.key}>
@@ -218,147 +203,143 @@ function TrendLineChart({
               </span>
             ))}
           </div>
-        )}
-        <TrendViewSwitch showTable={showTable} onChange={onShowTable} pictureLabel="Chart" />
-      </div>
+        </div>
+      )}
 
-      {!showTable && (
-        <div className="trend-chart-wrap">
-          <svg
-            ref={svgRef}
-            viewBox={`0 0 ${chartW} ${CHART_H}`}
-            role="img"
-            aria-label={`${fieldLabel(field.name, field.unit)} across ${n} report${n === 1 ? '' : 's'}`}
-          >
-            {yTicks.map((t) => (
-              <g key={t}>
-                <line
-                  x1={MARGIN.left}
-                  x2={chartW - MARGIN.right}
-                  y1={yAt(t)}
-                  y2={yAt(t)}
-                  className="trend-grid"
-                />
-                <text x={MARGIN.left - 8} y={yAt(t) + 3} textAnchor="end" className="trend-tick-label">
-                  {t % 1 === 0 ? t : t.toFixed(1)}
-                </text>
-              </g>
-            ))}
-
-            {points.map((p, i) =>
-              i % labelEvery === 0 ? (
-                <text key={p.report_id} x={xAt(i)} y={CHART_H - 8} textAnchor="middle" className="trend-tick-label">
-                  {formatDate(p.report_date)}
-                </text>
-              ) : null
-            )}
-
-            {series.map((s) =>
-              runsFor(s).map((run, runIdx) => (
-                <g key={`${s.key}-${runIdx}`}>
-                  {run.length > 1 && (
-                    <polyline
-                      points={run.map((pt) => `${pt.x},${pt.y}`).join(' ')}
-                      fill="none"
-                      stroke={s.color}
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  )}
-                  {run.map((pt, i) => (
-                    <circle key={i} cx={pt.x} cy={pt.y} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />
-                  ))}
-                </g>
-              ))
-            )}
-
-            {soleSeries && soleLastIndex >= 0 && (
-              <text
-                x={xAt(soleLastIndex) - 8}
-                y={endLabelY(soleSeries.values, soleLastIndex, yAt)}
-                textAnchor="end"
-                className="trend-end-label"
-              >
-                {formatValue(soleSeries.values[soleLastIndex]!, field.unit)}
+      {/* The chart, and its values as a table just below it (issue #449: no Table | Chart switch). */}
+      <div className="trend-chart-wrap">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${chartW} ${CHART_H}`}
+          role="img"
+          aria-label={`${fieldLabel(field.name, field.unit)} across ${n} report${n === 1 ? '' : 's'}`}
+        >
+          {yTicks.map((t) => (
+            <g key={t}>
+              <line
+                x1={MARGIN.left}
+                x2={chartW - MARGIN.right}
+                y1={yAt(t)}
+                y2={yAt(t)}
+                className="trend-grid"
+              />
+              <text x={MARGIN.left - 8} y={yAt(t) + 3} textAnchor="end" className="trend-tick-label">
+                {t % 1 === 0 ? t : t.toFixed(1)}
               </text>
-            )}
+            </g>
+          ))}
 
-            {hoverIndex !== null && (
-              <>
-                <line
-                  x1={tooltipX}
-                  x2={tooltipX}
-                  y1={MARGIN.top}
-                  y2={CHART_H - MARGIN.bottom}
-                  className="trend-crosshair"
-                />
-                {series.map((s) => {
-                  const v = s.values[hoverIndex];
-                  if (v === undefined) return null;
-                  return (
-                    <circle key={s.key} cx={tooltipX} cy={yAt(v)} r={6} fill={s.color} stroke="var(--surface)" strokeWidth={2} />
-                  );
-                })}
-              </>
-            )}
+          {points.map((p, i) =>
+            i % labelEvery === 0 ? (
+              <text key={p.report_id} x={xAt(i)} y={CHART_H - 8} textAnchor="middle" className="trend-tick-label">
+                {formatDate(p.report_date)}
+              </text>
+            ) : null
+          )}
 
-            <rect
-              x={MARGIN.left}
-              y={MARGIN.top}
-              width={plotW}
-              height={PLOT_H}
-              fill="transparent"
-              onPointerMove={handlePointerMove}
-              onPointerLeave={() => setHoverIndex(null)}
-            />
-          </svg>
+          {series.map((s) =>
+            runsFor(s).map((run, runIdx) => (
+              <g key={`${s.key}-${runIdx}`}>
+                {run.length > 1 && (
+                  <polyline
+                    points={run.map((pt) => `${pt.x},${pt.y}`).join(' ')}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+                {run.map((pt, i) => (
+                  <circle key={i} cx={pt.x} cy={pt.y} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />
+                ))}
+              </g>
+            ))
+          )}
 
-          {hovered && (
-            <div className="trend-tooltip" style={{ left: `${tooltipPct}%` }}>
-              <div className="trend-tooltip-date">{formatDate(hovered.report_date)}</div>
+          {soleSeries && soleLastIndex >= 0 && (
+            <text
+              x={xAt(soleLastIndex) - 8}
+              y={endLabelY(soleSeries.values, soleLastIndex, yAt)}
+              textAnchor="end"
+              className="trend-end-label"
+            >
+              {formatValue(soleSeries.values[soleLastIndex]!, field.unit)}
+            </text>
+          )}
+
+          {hoverIndex !== null && (
+            <>
+              <line
+                x1={tooltipX}
+                x2={tooltipX}
+                y1={MARGIN.top}
+                y2={CHART_H - MARGIN.bottom}
+                className="trend-crosshair"
+              />
               {series.map((s) => {
-                const v = s.values[hoverIndex!];
+                const v = s.values[hoverIndex];
                 if (v === undefined) return null;
                 return (
-                  <div className="trend-tooltip-row" key={s.key}>
-                    <span className="trend-tooltip-key">
-                      <span className="legend-key" style={{ background: s.color }} />
-                      {s.label}
-                    </span>
-                    <span className="trend-tooltip-value">{formatValue(v, field.unit)}</span>
-                  </div>
+                  <circle key={s.key} cx={tooltipX} cy={yAt(v)} r={6} fill={s.color} stroke="var(--surface)" strokeWidth={2} />
                 );
               })}
-            </div>
+            </>
           )}
-        </div>
-      )}
 
-      {showTable && (
-        <div className="trend-table-wrap" tabIndex={0} role="region" aria-label="Trend values, as a table">
-          <table className="trend-table">
-            <thead>
-              <tr>
-                <th>Date</th>
+          <rect
+            x={MARGIN.left}
+            y={MARGIN.top}
+            width={plotW}
+            height={PLOT_H}
+            fill="transparent"
+            onPointerMove={handlePointerMove}
+            onPointerLeave={() => setHoverIndex(null)}
+          />
+        </svg>
+
+        {hovered && (
+          <div className="trend-tooltip" style={{ left: `${tooltipPct}%` }}>
+            <div className="trend-tooltip-date">{formatDate(hovered.report_date)}</div>
+            {series.map((s) => {
+              const v = s.values[hoverIndex!];
+              if (v === undefined) return null;
+              return (
+                <div className="trend-tooltip-row" key={s.key}>
+                  <span className="trend-tooltip-key">
+                    <span className="legend-key" style={{ background: s.color }} />
+                    {s.label}
+                  </span>
+                  <span className="trend-tooltip-value">{formatValue(v, field.unit)}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="trend-table-wrap" tabIndex={0} role="region" aria-label="Trend values, as a table">
+        <table className="trend-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              {series.map((s) => (
+                <th key={s.key}>{s.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {points.map((p, i) => (
+              <tr key={p.report_id}>
+                <td>{formatDate(p.report_date)}</td>
                 {series.map((s) => (
-                  <th key={s.key}>{s.label}</th>
+                  <td key={s.key}>{s.values[i] !== undefined ? formatValue(s.values[i]!, field.unit) : '—'}</td>
                 ))}
               </tr>
-            </thead>
-            <tbody>
-              {points.map((p, i) => (
-                <tr key={p.report_id}>
-                  <td>{formatDate(p.report_date)}</td>
-                  {series.map((s) => (
-                    <td key={s.key}>{s.values[i] !== undefined ? formatValue(s.values[i]!, field.unit) : '—'}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -379,8 +360,6 @@ export function InstrumentTrendSection({
   const [fields, setFields] = useState<TrendField[] | null>(null);
   const [selectedField, setSelectedField] = useState<string>('');
   const [trend, setTrend] = useState<InstrumentTrend | null>(null);
-  // Table or picture: the table is the default, and the choice stays when another field or the work dates are picked.
-  const [showTable, setShowTable] = useState(true);
   // On a phone the whole section is folded, closed at first, so it costs one line of the page.
   const phone = useMediaQuery('(max-width: 620px)');
   const [open, setOpen] = useState(focus);
@@ -393,24 +372,21 @@ export function InstrumentTrendSection({
     sectionRef.current?.scrollIntoView?.({ block: 'start' });
   }, [focus, ready]);
 
-  // A failure here leaves `fields` at null, which the `fields === null`
-  // check below already renders as "still loading" — so, as before this was
-  // pulled out to useAsyncEffect, this particular error is intentionally
-  // never reached by a banner (the early return happens first) and this
-  // call's own `error`/`loading` are deliberately left unused here.
-  useAsyncEffect(
+  // A failure here keeps the section on the page with the notice and Try again (issue #555), instead of the
+  // section disappearing as if the instrument had nothing to chart.
+  const { error: fieldsError, retry: retryFields } = useAsyncEffect(
     async (isCancelled) => {
       const list = await getInstrumentTrendFields(instrumentId);
       if (isCancelled()) return;
       setFields(list);
-      // No numeric field yet: the work-dates timeline is still something to show.
-      setSelectedField(list.length ? list[0].name : WORK_DATES);
+      // The work dates come first, whether or not there is a numeric field (issue #449); the fields stay in the list.
+      setSelectedField(WORK_DATES);
     },
     [instrumentId],
     'Could not load chartable fields.'
   );
 
-  const { loading, error } = useAsyncEffect(
+  const { loading, error, retry } = useAsyncEffect(
     async (isCancelled) => {
       if (!selectedField || selectedField === WORK_DATES) return;
       const t = await getInstrumentTrend(instrumentId, selectedField);
@@ -420,23 +396,39 @@ export function InstrumentTrendSection({
     "Could not load this field's history."
   );
 
+  const folded = phone && !open;
+  const toggle = phone && (
+    <button type="button" className="trend-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="section-title">Trend</span>
+      <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+    </button>
+  );
+
   if (fields === null) {
-    return null; // still loading the field list — the page's own history table below carries the loading state
+    if (!fieldsError) return null; // still loading the field list — the page's own history table below carries the loading state
+    return (
+      <div ref={sectionRef} className={`trend-section${phone ? ' trend-section-fold' : ''}`} data-testid="trend-section">
+        {toggle}
+        {!folded && (
+          <>
+            {!phone && (
+              <div className="section-title-row">
+                <div className="section-title">Trend</div>
+              </div>
+            )}
+            <LoadError message={fieldsError} onRetry={retryFields} />
+          </>
+        )}
+      </div>
+    );
   }
 
   const timeline = selectedField === WORK_DATES;
   const fieldMeta = fields.find((f) => f.name === selectedField) ?? fields[0];
 
-  const folded = phone && !open;
-
   return (
     <div ref={sectionRef} className={`trend-section${phone ? ' trend-section-fold' : ''}`} data-testid="trend-section">
-      {phone && (
-        <button type="button" className="trend-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="section-title">Trend</span>
-          <span aria-hidden="true">{open ? '▴' : '▾'}</span>
-        </button>
-      )}
+      {toggle}
       {!folded && (
         <>
       <div className="section-title-row">
@@ -452,10 +444,11 @@ export function InstrumentTrendSection({
         </select>
       </div>
 
-      {error && !timeline && <div className="banner banner-warn">{error}</div>}
-
       {timeline ? (
-        <WorkTimeline reports={reports} showTable={showTable} onShowTable={setShowTable} />
+        <WorkTimeline reports={reports} />
+      ) : error ? (
+        // A failed load is not "no data" and does not spin: the notice with Try again only.
+        <LoadError message={error} onRetry={retry} />
       ) : loading || !trend ? (
         <div className="working-panel">
           <div className="spinner" />
@@ -478,7 +471,7 @@ export function InstrumentTrendSection({
           </span>
         </div>
       ) : (
-        <TrendLineChart field={fieldMeta} points={trend.points} showTable={showTable} onShowTable={setShowTable} />
+        <TrendLineChart field={fieldMeta} points={trend.points} />
       )}
         </>
       )}

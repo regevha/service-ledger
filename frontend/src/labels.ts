@@ -26,8 +26,8 @@ export const INSTRUMENT_STATUS_LABEL: Record<InstrumentStatus, string> = {
 // of App.tsx into their own files.
 export const STATUS_LABEL: Record<ReportStatus, string> = {
   draft: 'Draft',
-  classified: 'Classified',
-  extracted: 'Extracted',
+  classified: 'Not read yet',
+  extracted: 'Ready to check',
   in_review: 'In review',
   finalized: 'Finalized',
 };

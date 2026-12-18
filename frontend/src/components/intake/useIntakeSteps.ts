@@ -1,4 +1,5 @@
 import { plainMessage } from '../../plainMessages';
+import { browserOnline, intakeConnectionLost, isUnreachable } from '../../connectionWording';
 import { deleteReport, ApiError, classifyAttachment, confirmTemplate, createReport, extractAttachment, findTemplate, listInstrumentTypes, finalizeReport, getReport, getTranslation, PollAborted, cancelExtractionJob, translateAttachment, updateReportFields, uploadAttachment, type ClassificationResult, type Instrument, type ReportTemplate, type ReportType } from '../../api';
 import { NOT_A_SERVICE_REPORT, REPORT_TYPE_LABEL } from '../../labels';
 import { showToast } from '../../toast';
@@ -14,15 +15,17 @@ import type { useIntakeJobs } from './useIntakeJobs';
 import type { useReviewState } from './useReviewState';
 import type { useTranslationReview } from './useTranslationReview';
 
+/** The card's title when no template fits the report, so it does not read as a failed reading. */
+export const NO_TEMPLATE_TITLE = 'No template for this report yet';
+
 /** Everything the intake steps read from or write to in the container; see IntakeFlow. */
-export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJob'> &
+export type IntakeStepsContext = Omit<ReturnType<typeof useIntakeJobs>, 'forgetJob' | 'jobWait'> &
   ReturnType<typeof useReviewState> &
   Pick<ReturnType<typeof useTranslationReview>, 'setTranslation'> & {
     phase: Phase;
     dispatchPhase: Dispatch<PhaseAction>;
     confirmLeave: ReturnType<typeof useConfirmLeave>;
     files: File[];
-    technicianName: string;
     instruments: Instrument[];
     classificationConfidenceThreshold: number;
     pickInstrumentId: string;
@@ -94,7 +97,6 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     setUnitChosen,
     submitOrResume,
     submittedJobs,
-    technicianName,
     template,
   } = ctx;
   // The fleet as the in-flight steps below should see it: the prop, plus any
@@ -112,10 +114,11 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
   // directly for a job that finished with status 'failed', which isn't a
   // thrown exception); `attempt` wraps a step's body so each step below only
   // states its fallback message, its retry, and what it actually does.
-  function failPhase(message: string, retry: () => void, action?: { label: string; run: () => void }, retryLabel?: string) {
+  function failPhase(message: string, retry: () => void, action?: { label: string; run: () => void }, retryLabel?: string, title?: string) {
     if (cancelledRef.current) return;
     // The step that was running stays the one the step bar shows, and names what failed.
-    const plain = plainMessage(message);
+    // Connection lost once the draft exists: say the report may keep reading on the server (#476).
+    const plain = isUnreachable(message) && draftIdRef.current ? intakeConnectionLost(browserOnline()) : plainMessage(message);
     dispatchPhase({
       type: 'fail',
       message: plain,
@@ -123,6 +126,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       retry,
       retryLabel,
       action,
+      title,
     });
   }
 
@@ -166,7 +170,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
 
   async function runExtraction(attId: string, reportId: string, tpl: ReportTemplate) {
     dispatchPhase({ type: 'working', label: 'Reading the fields from the document…' });
-    await attempt('Extraction failed unexpectedly.', () => void runExtraction(attId, reportId, tpl), async () => {
+    await attempt('Reading the fields failed unexpectedly.', () => void runExtraction(attId, reportId, tpl), async () => {
       // §3/§9: this only enqueues the job — app/worker.py is what actually
       // runs it — so wait for it to leave pending/extracting before reading
       // the result back.
@@ -175,7 +179,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       const job = await pollJob(submitted.id);
       const elapsedSeconds = (performance.now() - startedAt) / 1000;
       if (job.status === 'failed') {
-        failPhase(job.error_message || 'Extraction failed for an unknown reason.', () => void runExtraction(attId, reportId, tpl));
+        failPhase(job.error_message || 'Reading the fields failed for an unknown reason.', () => void runExtraction(attId, reportId, tpl));
         return;
       }
       const refreshed = await getReport(reportId);
@@ -215,7 +219,10 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
                   label: `Create a ${REPORT_TYPE_LABEL[reportType]} template for ${model}`,
                   run: () => requestTemplate({ reportId, attachmentId: attId, instrument, reportType }),
                 }
-              : undefined
+              : undefined,
+            undefined,
+            // Nothing went wrong in the reading: say what is missing instead of "Reading the document failed".
+            NO_TEMPLATE_TITLE
           );
           return;
         }
@@ -241,7 +248,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       const submitted = await submitOrResume(`translate:${attId}:${includePages.join(',')}`, () =>
         translateAttachment(attId, includePages)
       );
-      const job = await pollJob(submitted.id, { timeoutMs: 300_000 });
+      const job = await pollJob(submitted.id);
       if (job.status === 'failed') {
         failPhase(job.error_message || 'Translation failed for an unknown reason.', () => void runTranslation(attId, reportId, includePages));
         return;
@@ -267,14 +274,14 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
   async function runClassification(attId: string, reportId: string) {
     setUnitChosen(false);
     dispatchPhase({ type: 'working', label: 'Reading the instrument and visit type…' });
-    await attempt('Classification failed unexpectedly.', () => void runClassification(attId, reportId), async () => {
+    await attempt('Checking the report type failed unexpectedly.', () => void runClassification(attId, reportId), async () => {
       // §3/§9: submit returns a pending job immediately; app/worker.py picks
       // it up in the background and this polls until it's done.
       const submitted = await submitOrResume(`classify:${attId}`, () => classifyAttachment(attId));
       const job = await pollJob(submitted.id);
       if (job.status === 'failed') {
         failPhase(
-          job.error_message || 'Classification failed for an unknown reason.',
+          job.error_message || 'Checking the report type failed for an unknown reason.',
           () => void runClassification(attId, reportId)
         );
         return;
@@ -339,7 +346,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
     if (files.length === 0) return;
     dispatchPhase({ type: 'working', label: 'Creating report…' });
     await attempt('Could not create the report.', () => void handleStart(), async () => {
-      const newReport = await createReport({ technician_name: technicianName || null });
+      const newReport = await createReport();
       draftIdRef.current = newReport.id;
       if (cancelledRef.current) {
         if (discardDraftRef.current) await discardDraft(newReport.id);
@@ -405,7 +412,7 @@ export function useIntakeSteps(ctx: IntakeStepsContext) {
       if (!pickInstrumentId && report?.instrument_id) setPickInstrumentId(report.instrument_id);
       if (template?.report_type) setPickReportType(template.report_type);
       dispatchPhase({ type: 'show', name: 'confirm-classification' });
-    }, 'Going back to Classify and reading the document again replaces edits that are not saved.');
+    }, 'Going back to the report type and reading the document again replaces edits that are not saved.');
   }
 
   async function handleSaveFields(finalize: boolean): Promise<boolean> {
