@@ -1,0 +1,27 @@
+id: SL-215
+title: "Enroll Gmail API in Azure Container Apps secrets without Key Vault"
+owner: lead
+branch: SL-215-gmail-container-secrets
+wave: direct
+depends_on: [SL-160]
+mode: direct
+migration: false
+ui: false
+files_touched:
+  - deploy/azure/README.md
+  - deploy/azure/setup-email-intake.sh
+  - deploy/azure/email-intake.env.example
+  - deploy/azure/enroll_gmail_oauth.py
+  - deploy/azure/enroll_gmail_container_apps.py
+  - deploy/azure/test_enroll_gmail_container_apps.py
+  - deploy/azure/test_setup_gmail_container_apps.py
+  - docs/tasks/SL-215.yml
+  - docs/tasks/SL-215.md
+read_first:
+  - deploy/azure/README.md#email-intake
+  - docs/features/email-intake/DEMO.md#live-gmail-acceptance-check
+  - docs/tasks/SL-160.md
+acceptance:
+  - "From an existing Azure deployment, prepare the separate poller disabled, dry-run enrollment without credentials, explicitly enroll the dedicated Gmail account into native Container Apps secrets on the API and poller, and explicitly enable both secret references without requiring Key Vault."
+  - "Keep other secrets and the existing opt-in Key Vault path intact; reject the wrong mailbox and missing/wrong deployment resources; report partial writes without disclosing secret material."
+  - "Document Google Cloud client JSON and consent, correct Azure target and the staged manual/automatic acceptance checks; verify both paths with offline tests, no real tenant or inbox changes."
