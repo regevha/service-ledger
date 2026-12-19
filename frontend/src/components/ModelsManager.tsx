@@ -17,6 +17,7 @@ import { RowMenu } from './RowMenu';
 import { LoadError } from './LoadError';
 import { showToast } from '../toast';
 import { useFormLeaveGuard } from '../navigationGuard';
+import { useScrollIntoViewOnMount } from './useScrollIntoViewOnMount';
 
 /**
  * The Models list under the Instruments tab. A model is a record of its own;
@@ -187,6 +188,7 @@ type Mode = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; model: Instr
 type Pending = { kind: 'delete'; model: InstrumentModel } | { kind: 'merge'; model: InstrumentModel; intoId: string };
 
 export function ModelsManager({ onChanged }: { onChanged: () => void }) {
+  const scrollIntoView = useScrollIntoViewOnMount();
   const [models, setModels] = useState<InstrumentModel[]>([]);
   const [types, setTypes] = useState<InstrumentType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -278,7 +280,7 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
       {error && <div className="banner banner-warn">{error}</div>}
 
       {pending?.kind === 'delete' && (
-        <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete model">
+        <div ref={scrollIntoView} className="banner banner-crit" role="alertdialog" aria-label="Confirm delete model">
           <div>
             Delete the model “{pending.model.name}”? This deletes only the model record; it has no instruments.
             {pending.model.template_count > 0
@@ -296,7 +298,7 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
       )}
 
       {pending?.kind === 'merge' && (
-        <div className="banner banner-warn" role="alertdialog" aria-label="Merge model">
+        <div ref={scrollIntoView} className="banner banner-warn" role="alertdialog" aria-label="Merge model">
           <label className="schema-form-label" data-testid="form-label">
             Merge “{pending.model.name}” into
             <select value={pending.intoId} onChange={(e) => setPending({ ...pending, intoId: e.target.value })}>

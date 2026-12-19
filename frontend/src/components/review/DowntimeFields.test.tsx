@@ -7,9 +7,9 @@ import { EMPTY_DOWNTIME, type DowntimeEntry } from '../../downtime';
 
 afterEach(cleanup);
 
-function renderFields(value: DowntimeEntry, extra: { days?: number | null; saved?: boolean; readOnly?: boolean } = {}) {
+function renderFields(value: DowntimeEntry, extra: { days?: number | null; saved?: boolean; readOnly?: boolean; serviceDate?: string | null } = {}) {
   const onChange = vi.fn();
-  render(<DowntimeFields value={value} onChange={onChange} days={extra.days ?? null} saved={extra.saved ?? true} readOnly={extra.readOnly ?? false} />);
+  render(<DowntimeFields value={value} onChange={onChange} days={extra.days ?? null} saved={extra.saved ?? true} readOnly={extra.readOnly ?? false} serviceDate={extra.serviceDate} />);
   return onChange;
 }
 
@@ -19,6 +19,11 @@ describe('DowntimeFields', () => {
     expect((screen.getByLabelText('Fault noticed: morning or afternoon') as HTMLSelectElement).disabled).toBe(true);
     expect((screen.getByLabelText('Service ended') as HTMLSelectElement).disabled).toBe(true);
     expect(screen.getByTestId('downtime-result').textContent).toMatch(/^Optional\./);
+  });
+
+  it('service ended shows the report\'s service date next to the half', () => {
+    renderFields({ ...EMPTY_DOWNTIME, faultDate: '2026-12-01' }, { serviceDate: '2026-12-04' });
+    expect(screen.getByTestId('downtime-end-date').textContent).toBe('Dec 4, 2026');
   });
 
   it('service ended defaults to the afternoon', () => {

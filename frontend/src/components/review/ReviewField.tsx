@@ -55,6 +55,7 @@ export function ReviewField({
               confidence={confidence}
               threshold={fieldConfidenceThreshold}
               label={placeholderValues ? 'sample value' : undefined}
+              checked={!flagged}
             />
           )
         )}

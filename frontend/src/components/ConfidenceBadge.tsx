@@ -13,16 +13,21 @@ export function ConfidenceBadge({
   confidence,
   threshold,
   label,
+  checked = false,
 }: {
   confidence: number;
   threshold: number;
   label?: string;
+  // The person marked a low-confidence read as checked: the badge keeps the number but stops asking for review.
+  checked?: boolean;
 }) {
   const pct = Math.round(confidence * 100);
   const ok = confidence >= threshold;
+  // One pattern everywhere: the percentage is always the model's confidence; a low one adds what to do.
+  const text = ok ? `${pct}% confident` : checked ? `${pct}% confident · checked` : `${pct}% confident · review`;
   return (
-    <span className={`badge ${ok ? 'badge-good' : 'badge-warn'}`}>
-      {label ?? `${pct}% ${ok ? 'confident' : 'needs review'}`}
+    <span className={`badge ${ok || checked ? 'badge-good' : 'badge-warn'}`}>
+      {label ?? text}
     </span>
   );
 }

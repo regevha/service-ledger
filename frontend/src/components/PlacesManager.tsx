@@ -4,6 +4,7 @@ import { RowMenu } from './RowMenu';
 import { LoadError } from './LoadError';
 import { showToast } from '../toast';
 import { useFormLeaveGuard } from '../navigationGuard';
+import { useScrollIntoViewOnMount } from './useScrollIntoViewOnMount';
 
 /**
  * The Places list under the Instruments tab: institutes, the buildings inside
@@ -160,6 +161,7 @@ type Mode = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; place: Place
 type Pending = { kind: 'delete'; place: Place } | { kind: 'merge'; place: Place; intoId: string };
 
 export function PlacesManager({ onChanged }: { onChanged: () => void }) {
+  const scrollIntoView = useScrollIntoViewOnMount();
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -239,7 +241,7 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
       {error && <div className="banner banner-warn">{error}</div>}
 
       {pending?.kind === 'delete' && (
-        <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete place">
+        <div ref={scrollIntoView} className="banner banner-crit" role="alertdialog" aria-label="Confirm delete place">
           <div>
             Delete the {kindWord(pending.place.kind)} “{pending.place.name}”? This deletes only the place record; nothing is inside it and no instrument is in it. This
             cannot be undone.
@@ -254,7 +256,7 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
       )}
 
       {pending?.kind === 'merge' && (
-        <div className="banner banner-warn" role="alertdialog" aria-label="Merge place">
+        <div ref={scrollIntoView} className="banner banner-warn" role="alertdialog" aria-label="Merge place">
           <label className="schema-form-label" data-testid="form-label">
             Merge “{pending.place.name}” into
             <select value={pending.intoId} onChange={(e) => setPending({ ...pending, intoId: e.target.value })}>

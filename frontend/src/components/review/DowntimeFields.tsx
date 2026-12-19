@@ -1,4 +1,5 @@
 import { DateInput } from '../DateInput';
+import { formatDate } from '../../dates';
 import { formatWorkingDays, type DowntimeEntry, type Half } from '../../downtime';
 
 /**
@@ -12,6 +13,7 @@ export function DowntimeFields({
   days,
   saved,
   readOnly,
+  serviceDate = null,
 }: {
   value: DowntimeEntry;
   onChange: (value: DowntimeEntry) => void;
@@ -20,6 +22,8 @@ export function DowntimeFields({
   /** False while the form holds values the server has not seen, so the number may be out of date. */
   saved: boolean;
   readOnly: boolean;
+  /** The report's service date, shown as the day the service ended (it is set in the Service date field above). */
+  serviceDate?: string | null;
 }) {
   const hasFault = !!value.faultDate;
   const halfOptions = (
@@ -60,14 +64,19 @@ export function DowntimeFields({
           <label className="downtime-sub" htmlFor="review-service-end-half">
             Service ended
           </label>
-          <select
-            id="review-service-end-half"
-            value={value.endHalf}
-            disabled={readOnly || !hasFault}
-            onChange={(e) => onChange({ ...value, endHalf: e.target.value as Half })}
-          >
-            {halfOptions}
-          </select>
+          <div className="downtime-inputs">
+            <span data-testid="downtime-end-date" title="The service date, set above">
+              {formatDate(serviceDate)}
+            </span>
+            <select
+              id="review-service-end-half"
+              value={value.endHalf}
+              disabled={readOnly || !hasFault}
+              onChange={(e) => onChange({ ...value, endHalf: e.target.value as Half })}
+            >
+              {halfOptions}
+            </select>
+          </div>
         </div>
       </div>
       <div className="field-note" data-testid="downtime-result" aria-live="polite">

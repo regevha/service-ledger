@@ -33,6 +33,7 @@ import { PhotoStrip } from './photos/PhotoStrip';
 import { reportDeleteText } from '../photoStrip';
 import { SearchMatches } from './SearchMatches';
 import { LoadError } from './LoadError';
+import { useScrollIntoViewOnMount } from './useScrollIntoViewOnMount';
 
 function describeDuplicate(d: ReportDuplicate): string {
   const type = d.report_type ? `${REPORT_TYPE_LABEL[d.report_type].toLowerCase()} ` : '';
@@ -76,6 +77,7 @@ export function ReportDetailScreen({
   highlight?: string;
   onContinue?: (reportId: string) => void;
 }) {
+  const scrollIntoView = useScrollIntoViewOnMount();
   const [reload, setReload] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [template, setTemplate] = useState<ReportTemplate | null>(null);
@@ -255,7 +257,7 @@ export function ReportDetailScreen({
       </div>
 
       {report && confirmingDelete && (
-        <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete">
+        <div ref={scrollIntoView} className="banner banner-crit" role="alertdialog" aria-label="Confirm delete">
           <div>
             {reportDeleteText(
               report.status === 'finalized',
