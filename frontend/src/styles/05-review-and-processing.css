@@ -82,15 +82,18 @@
 .review-actions {
   position: sticky;
   bottom: 0;
-  z-index: 5;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   margin-top: 16px;
-  padding: 12px 0;
+  /* Room for the home indicator on an iPad or iPhone. */
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  /* Solid all the way across: the shadows cover the side padding of the card, where form fields showed through. */
   background: var(--surface);
+  box-shadow: -24px 0 0 var(--surface), 24px 0 0 var(--surface);
   border-top: 1px solid var(--border);
 }
 .review-actions-status {

@@ -444,12 +444,44 @@
   background: var(--surface);
 }
 .translation-text {
-  padding: 8px;
+  /* Room above the first line: iOS Safari otherwise draws it against the border. */
+  padding: 12px;
+  -webkit-appearance: none;
+  appearance: none;
   font: inherit;
   font-size: 13px;
   line-height: 1.45;
   color: var(--text);
   resize: vertical;
+}
+/* The translation's tables, drawn as real tables under the editable text. */
+.translation-preview {
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.translation-preview p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+.translation-preview-table {
+  overflow-x: auto;
+  margin: 6px 0;
+}
+.translation-preview-table table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+.translation-preview-table th,
+.translation-preview-table td {
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.translation-preview-table th {
+  background: var(--surface-2);
+  font-weight: 600;
 }
 @media (max-width: 900px) {
   .translation-panes {
