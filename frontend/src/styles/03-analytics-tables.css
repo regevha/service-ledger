@@ -401,7 +401,9 @@ button.fleet-row:hover {
   grid-template-columns:
     minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 132px 148px;
   gap: 10px;
-  align-items: center;
+  /* Tops line up: a Name cell with a second line (institution, repair count) must not push the
+     one-line cells down. */
+  align-items: start;
   padding: 14px 20px;
   text-align: left;
 }
