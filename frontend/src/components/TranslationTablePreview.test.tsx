@@ -23,6 +23,18 @@ describe('TranslationTablePreview', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('draws the rows our translation prompt asks for: cells separated by " | ", no outer pipes', () => {
+    render(<TranslationTablePreview text={'Parts\nPart | Qty\nValve | 2\nPump | 1'} />);
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.getAllByRole('cell')).toHaveLength(6);
+  });
+
+  it('does not draw one line with a pipe, or lines of different widths, as a table', () => {
+    expect(render(<TranslationTablePreview text={'Tighten the cap | then check'} />).container.firstChild).toBeNull();
+    cleanup();
+    expect(render(<TranslationTablePreview text={'a | b\nc | d | e'} />).container.firstChild).toBeNull();
+  });
+
   it('keeps text before and after a table', () => {
     const kinds = parseTables('a\n| x | y |\nb').map((b) => b.kind);
     expect(kinds).toEqual(['text', 'table', 'text']);

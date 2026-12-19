@@ -91,10 +91,16 @@
   margin-top: 16px;
   /* Room for the home indicator on an iPad or iPhone. */
   padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
-  /* Solid all the way across: the shadows cover the side padding of the card, where form fields showed through. */
+  /* Solid all the way across: the shadows fill exactly the space beside the bar (18px gap to the scan on the
+     left, 20px card padding on the right; 14px on phones), where form fields showed through. */
   background: var(--surface);
-  box-shadow: -24px 0 0 var(--surface), 24px 0 0 var(--surface);
+  box-shadow: -18px 0 0 var(--surface), 20px 0 0 var(--surface);
   border-top: 1px solid var(--border);
+}
+@media (max-width: 620px) {
+  .review-actions {
+    box-shadow: -14px 0 0 var(--surface), 14px 0 0 var(--surface);
+  }
 }
 .review-actions-status {
   display: flex;

@@ -2,38 +2,51 @@ import type { ReactNode } from 'react';
 
 type Block = { kind: 'text'; lines: string[] } | { kind: 'table'; header: string[] | null; rows: string[][] };
 
-const isTableLine = (line: string) => /^\s*\|.*\|\s*$/.test(line);
+const isOuterPipeLine = (line: string) => /^\s*\|.*\|\s*$/.test(line);
+// The translation prompt asks for rows like "Part | Qty" (no outer pipes), so a line with " | " can be a row too.
+const isRowLike = (line: string) => isOuterPipeLine(line) || line.includes(' | ');
 const isSeparator = (cells: string[]) => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
-const splitRow = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+const splitRow = (line: string) => {
+  const t = line.trim();
+  return (isOuterPipeLine(t) ? t.replace(/^\|/, '').replace(/\|$/, '') : t).split('|').map((c) => c.trim());
+};
 
-/** Splits the translated text into plain text and pipe tables ("| a | b |" lines, with or without a "|---|" line). */
+/**
+ * Splits the translated text into plain text and pipe tables. A run of lines with outer pipes ("| a | b |") is a table;
+ * a run of lines without them only counts when it has 2 or more lines of the same cell count, so a sentence with a
+ * pipe in it stays text. A "|---|" line under the first row makes that row the header.
+ */
 export function parseTables(text: string): Block[] {
   const blocks: Block[] = [];
+  const addText = (lines: string[]) => {
+    const last = blocks[blocks.length - 1];
+    if (last?.kind === 'text') last.lines.push(...lines);
+    else blocks.push({ kind: 'text', lines: [...lines] });
+  };
   let run: string[] = [];
   const flush = () => {
     if (!run.length) return;
     const rows = run.map(splitRow);
-    const hasHeader = rows.length > 1 && isSeparator(rows[1]);
-    const body = rows.filter((r, i) => !(hasHeader && i === 1) && !(isSeparator(r) && i > 0));
-    blocks.push({ kind: 'table', header: hasHeader ? body[0] : null, rows: hasHeader ? body.slice(1) : body });
+    const outer = run.every(isOuterPipeLine);
+    const sameWidth = rows.every((r) => r.length === rows[0].length && r.length >= 2);
+    if (!outer && !(run.length >= 2 && sameWidth)) {
+      addText(run);
+    } else {
+      const hasHeader = rows.length > 1 && isSeparator(rows[1]);
+      const body = rows.filter((r, i) => !(hasHeader && i === 1) && !(isSeparator(r) && i > 0));
+      blocks.push({ kind: 'table', header: hasHeader ? body[0] : null, rows: hasHeader ? body.slice(1) : body });
+    }
     run = [];
   };
-  let textLines: string[] = [];
-  const flushText = () => {
-    if (textLines.length) blocks.push({ kind: 'text', lines: textLines });
-    textLines = [];
-  };
   for (const line of text.split('\n')) {
-    if (isTableLine(line)) {
-      flushText();
+    if (isRowLike(line)) {
       run.push(line);
     } else {
       flush();
-      textLines.push(line);
+      addText([line]);
     }
   }
   flush();
-  flushText();
   return blocks;
 }
 
