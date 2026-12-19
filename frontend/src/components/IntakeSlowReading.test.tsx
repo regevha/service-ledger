@@ -204,7 +204,7 @@ describe('no template for the report', () => {
     templates = [];
     await startUpload();
     await wait(5);
-    fireEvent.click(screen.getByRole('button', { name: /Confirm & continue to reading/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm & continue to review/ }));
     await wait(2);
     const card = screen.getByTestId('intake-error');
     expect(card.textContent).toMatch(/No template for this report yet/);

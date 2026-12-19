@@ -360,7 +360,7 @@ export function ReviewScreen({
           onMarkChecked={() => markChecked('report_date')}
         />
         {downtime && onDowntimeChange && (
-          <DowntimeFields value={downtime} onChange={onDowntimeChange} days={downtimeDays} saved={downtimeSaved} readOnly={readOnly} />
+          <DowntimeFields value={downtime} onChange={onDowntimeChange} days={downtimeDays} saved={downtimeSaved} readOnly={readOnly} serviceDate={reportDate} />
         )}
         {template.field_schema.fields.map((field, i) => (
           <ReviewField

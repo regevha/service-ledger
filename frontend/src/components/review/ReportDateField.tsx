@@ -38,6 +38,7 @@ export function ReportDateField({
             confidence={reportDateConfidence}
             threshold={fieldConfidenceThreshold}
             label={placeholderValues ? 'sample value' : undefined}
+            checked={!reportDateFlagged}
           />
         )}
       </div>

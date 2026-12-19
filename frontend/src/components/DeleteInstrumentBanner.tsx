@@ -1,5 +1,6 @@
 import { useReportPhotosEnabled, type Instrument } from '../api';
 import { instrumentDeleteWhat } from '../photoStrip';
+import { useScrollIntoViewOnMount } from './useScrollIntoViewOnMount';
 
 export type PendingInstrumentDelete = { instrument: Instrument; total: number; finalized: number };
 
@@ -15,10 +16,11 @@ export function DeleteInstrumentBanner({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const scrollIntoView = useScrollIntoViewOnMount();
   // Report photos (decision 3 in DESIGN.md): the reports' photos go too, so the confirm says so while photos are on.
   const what = instrumentDeleteWhat(useReportPhotosEnabled() === true);
   return (
-    <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete instrument">
+    <div ref={scrollIntoView} className="banner banner-crit" role="alertdialog" aria-label="Confirm delete instrument">
       <div>
         Delete {pending.instrument.name} ({pending.instrument.serial_number})?{' '}
         {pending.total === 0

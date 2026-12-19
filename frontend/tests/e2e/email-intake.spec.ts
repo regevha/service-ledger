@@ -46,14 +46,14 @@ async function mockMailbox(page: Page, enabled = true) {
 test('disabled email intake shows its status', async ({ page }) => {
   await mockMailbox(page, false);
 
-  await page.goto('/#/admin/email');
+  await page.goto('/#/admin/email/allowed');
   await expect(page.getByText('Email intake is off.', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add a sender' })).toHaveCount(0);
 });
 
 test('incomplete mailbox setup is distinct from a failed check', async ({ page }) => {
   await emailRoute(page, /\/email-intake\/status$/, (route) => json(route, { ...mailbox, enabled: false, mailbox_setup: 'required' }));
-  await page.goto('/#/admin/email');
+  await page.goto('/#/admin/email/allowed');
   await expect(page.getByRole('alert').filter({ hasText: 'Mailbox setup required' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Check for new mail' })).toHaveCount(0);
 });
@@ -68,7 +68,7 @@ for (const tag of ['', ' @phone']) {
       automatic_check: { checked_at: receivedAt, succeeded_at: null, error_code: 'gmail_reconnect' },
     }));
     await emailRoute(page, /\/email-intake\/(allowed-senders|held)$/, (route) => json(route, []));
-    await page.goto('/#/admin/email');
+    await page.goto('/#/admin/email/allowed');
     const automatic = page.locator('.ei-check').filter({ has: page.getByRole('heading', { name: 'Automatic polling' }) });
     await expect(automatic.getByText('The Gmail mailbox needs to be reconnected.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check for new mail' })).toBeVisible();
@@ -91,7 +91,7 @@ for (const tag of ['', ' @phone']) {
       settings = route.request().postDataJSON();
       return json(route, status());
     });
-    await page.goto('/#/admin/email');
+    await page.goto('/#/admin/email/allowed');
     await expect(page.getByText('No recent check', { exact: true })).toBeVisible();
     const edit = page.getByRole('button', { name: 'Edit schedule' });
     const form = page.getByRole('form', { name: 'Polling schedule' });
@@ -165,7 +165,7 @@ test('manual check refreshes status without masking an automatic failure', async
     return json(route, { handled: 0 });
   });
 
-  await page.goto('/#/admin/email');
+  await page.goto('/#/admin/email/allowed');
   const automatic = page.getByRole('alert').filter({ has: page.getByRole('heading', { name: 'Automatic polling' }) });
   await expect(automatic).toContainText('Failed');
   await page.getByRole('button', { name: 'Check for new mail' }).click();
@@ -213,7 +213,7 @@ async function exerciseAllowedSenderSettings(page: Page) {
     }
   });
 
-  await page.goto('/#/admin/email');
+  await page.goto('/#/admin/email/allowed');
   await expect(page.getByText('reports@example.org', { exact: true })).toBeVisible();
   await expect(page.getByText('Test mailbox', { exact: true })).toBeVisible();
   const loadError = page.getByRole('alert').filter({ hasText: 'Could not load the allowed senders' });
@@ -353,7 +353,7 @@ async function exerciseHeldReview(page: Page, request: APIRequestContext, layout
     }
   });
 
-  await page.goto('/#/admin/email/held');
+  await page.goto('/#/admin/email');
   const first = page.getByRole('button', { name: 'Review PDF: pump-inspection.pdf' });
   const queue = page.getByRole('list', { name: 'Held PDFs' });
   await expect(queue.getByText('Field team · lab@example.org')).toBeVisible();
@@ -411,7 +411,7 @@ async function exerciseHeldReview(page: Page, request: APIRequestContext, layout
   await expect(create).toBeEnabled();
   await create.click();
   await expect(dialog.getByRole('alert')).toHaveText('Could not create a draft. Try again.');
-  await expect(page).toHaveURL(/#\/admin\/email\/held$/);
+  await expect(page).toHaveURL(/#\/admin\/email$/);
   expect(releases).toBe(0);
   releaseWorks = true;
   await create.click();
@@ -420,7 +420,7 @@ async function exerciseHeldReview(page: Page, request: APIRequestContext, layout
   expect(releases).toBe(1);
 
   await page.goBack();
-  await expect(page).toHaveURL(/#\/admin\/email\/held$/);
+  await expect(page).toHaveURL(/#\/admin\/email$/);
   await expect(page.getByRole('link', { name: 'Held PDFs 1' })).toBeVisible();
   await expect(first).toHaveCount(0);
   await page.getByRole('button', { name: 'Review PDF: Attachment 2' }).click();
