@@ -1,0 +1,24 @@
+id: SL-217
+title: "iPad UI fixes A: row menu bottom sheet (#613), Instruments list alignment (#624)"
+owner: lead
+branch: SL-217-menus-and-lists
+wave: R2
+depends_on: []
+migration: false
+mode: direct
+ui: true
+files_touched:
+  - frontend/src/components/RowMenu.tsx
+  - frontend/src/components/RowMenu.test.tsx
+  - frontend/src/styles/03-analytics-tables.css
+  - frontend/src/styles/05-review-and-processing.css
+  - docs/tasks/SL-217.yml
+  - docs/tasks/SL-217.md
+acceptance: [SL-217]
+# Plan: docs in the project "claude/plan-ui-fixes-ipad-2026-12-19.md". Owner decision: bottom sheet on touch (#613).
+#
+# Acceptance (testable):
+#   1. #613 On a touch screen (pointer: coarse) the row "..." menu is a bottom sheet with a backdrop;
+#      a tap on the backdrop closes it. Mouse devices keep the small menu.
+#   2. #624 In the Instruments list the cells line up at the top, also when the Name cell has a second line.
+#   3. tsc, oxlint and vitest green; CI e2e green.
