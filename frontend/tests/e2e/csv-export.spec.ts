@@ -33,15 +33,15 @@ test('the Admin export link follows the chosen filters and downloads the filtere
   expect(content).toContain('preventive_maintenance');
 });
 
-test('Export CSV is no longer on the Reports list, and the top bar has Admin and a New report button', async ({ page }) => {
+test('Export CSV is no longer on the Reports list, and the top bar has Admin and a New report tab', async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 800 });
   await page.goto('/#/reports');
   await expect(page.locator('a.btn:has-text("Export CSV")')).toHaveCount(0);
-  await expect(page.getByTestId('topbar-new-report')).toBeVisible();
+  await expect(page.getByTestId('tab-new')).toBeVisible();
   await page.getByTestId('tab-admin').click();
   await expect(page).toHaveURL(/#\/admin$/);
   await page.click('.admin-nav-item:has-text("Field aliases")');
   await expect(page).toHaveURL(/#\/admin\/aliases$/);
   await page.getByTestId('tab-new').click();
-  await expect(page.getByTestId('topbar-new-report')).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/new/);
 });

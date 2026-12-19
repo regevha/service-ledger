@@ -96,15 +96,9 @@
     padding: 0 9px;
     font-size: 0.82rem;
   }
-  .topbar-new {
-    padding-inline: 12px;
-  }
 }
 .tab-phone-only {
   display: none;
-}
-.topbar-new {
-  flex: none;
 }
 .admin-screen {
   display: grid;
@@ -133,6 +127,17 @@
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-weight: 600;
+}
+/* Tablets in portrait (iPad mini, 744px): the section list becomes a row on top, so the content gets the whole width. */
+@media (max-width: 900px) {
+  .admin-screen {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+  .admin-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
 .admin-card {
   max-width: 560px;
