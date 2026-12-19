@@ -228,11 +228,287 @@ az containerapp job execution list -g rg-<name> -n job-worker-<name> -o table   
 
 ## Email intake
 
-The Gmail API deployment uses a dedicated mailbox, an Azure Key Vault secret,
-and a scheduled Container Apps Job. `deploy.sh` does not create them;
-`setup-email-intake.sh` does, and `update.sh` keeps the job on the API's image.
+Gmail API intake uses a dedicated mailbox and a separate scheduled Container Apps Job.
+`deploy.sh` does not create the email poller. The documented native-secrets route
+below does not use Key Vault. An existing Key Vault deployment can keep using the
+legacy route. `update.sh` keeps the poller on the API's image.
 
-### Set it up with one script
+### Gmail API with native Container Apps secrets (no Key Vault)
+
+Start with a deployed, disposable ServiceLedger Azure environment, a dedicated test
+mailbox and an approved Google Cloud project. Verify that the API revision and database
+migration are healthy. Pause other deployments using the same mailbox, and let any
+in-flight checks finish. This path stages `sl-gmail-oauth` separately on the API and
+email poller; it does not create or access Key Vault.
+
+#### 1. Get the checked files
+
+From the [ServiceLedger repository](https://github.com/regevha/service-ledger), select
+the **reviewed commit that includes SL-215**. Under `deploy/azure/`, use **Download raw
+file** to save `enroll_gmail_container_apps.py` and `enroll_gmail_oauth.py` to the
+same local folder, plus `setup-email-intake.sh` for the Bash stages. If a checked
+ZIP for that version is available from the project, verify its provided SHA-256
+and extract it instead. Do not use an older helper, run the legacy Python entry
+point, or pipe a download into a shell. A Git checkout is not necessary. Never
+include a client JSON, secret-bearing config, or live transcript in the bundle.
+
+#### 2. Run the read-only Windows preflight
+
+From PowerShell in the local helper folder, use Python 3.11+ and a signed-in Azure
+CLI. If `py` is unavailable but `python` is on PATH, replace `py -3` with
+`python`. Use `az login` if signed out.
+
+```powershell
+az account show --query "{subscription:name,id:id,tenant:tenantId}" -o table
+py -3 .\enroll_gmail_container_apps.py
+```
+
+From the repo root, use `py -3 .\deploy\azure\enroll_gmail_container_apps.py`.
+The helper uses the active subscription without changing it; if multiple
+deployments match, pick the numbered target. For example, `Found one standard
+ServiceLedger target: sl-test` means the bare environment is `sl-test`, not
+`api-sl-test` or `rg-sl-test`. Use that value as `SL_ENV` below. Optional
+`--environment NAME` and `--subscription GUID` pin one invocation.
+**No mailbox chosen** is expected on a fresh API. Preflight needs no Gmail
+credentials and does not open consent, read client JSON, or mutate Azure.
+
+**Could not verify the poller / HTTP 404** means the exact `job-email-<environment>`
+in `rg-<environment>` was not found or visible in the selected subscription.
+Check the inventory and the exact name before creating anything. If you used
+`--subscription` in the helper, use the same override in both inventory calls.
+
+```powershell
+$SlEnv = Read-Host "Environment name from the preflight"
+az containerapp job list --query "[?starts_with(name, 'job-email-')].{Name:name,Group:resourceGroup,Trigger:properties.configuration.triggerType}" -o table
+az containerapp job show -g "rg-$SlEnv" -n "job-email-$SlEnv" --query "{Name:name,Trigger:properties.configuration.triggerType}" -o json
+```
+
+A blank list alone is not proof if the account lacks visibility. For **403** or
+missing permissions, ask the Azure operator to confirm read access. For **401**,
+check Azure sign-in. Resolve alternate naming with the operator; don't create a
+second poller. If the expected job exists and preflight passes, skip preparation.
+
+#### 3. Prepare only the missing poller
+
+On Windows without a suitable Bash shell, open [Azure Cloud Shell](https://shell.azure.com)
+in the authorized account, choose **Bash**, and in **Manage files → Upload** upload
+**only** the extracted `setup-email-intake.sh`, from your own computer. Run it from
+Cloud Shell's home folder. Do **not** upload the OAuth JSON, `.env` or credentials.
+[Microsoft's Cloud Shell Bash and upload guide](https://learn.microsoft.com/en-us/azure/cloud-shell/use-the-shell-window)
+covers the UI. If first use would require provisioning new storage and you don't
+want that, choose a no-storage session if offered, or use WSL. In WSL, use the
+**Linux** Azure CLI installed and signed in to the same subscription; Windows
+sign-in isn't automatically shared. Run Bash from the folder holding the script.
+
+```bash
+az account show --query '{subscription:name,id:id,tenant:tenantId}' -o table
+read -r -p 'Bare ServiceLedger environment from Windows preflight: ' SL_ENV
+az containerapp show -g "rg-$SL_ENV" -n "api-$SL_ENV" --query "{Name:name,EmailIntake:properties.template.containers[0].env[?name=='EMAIL_INTAKE_ENABLED'].value | [0]}" -o json
+az containerapp job show -g "rg-$SL_ENV" -n "job-email-$SL_ENV" --query '{Name:name,Trigger:properties.configuration.triggerType}' -o json
+```
+
+Match the Windows subscription and tenant. Verify the intended API is healthy
+and intake is off (an unset flag on a known fresh deployment defaults off).
+Stop for an enabled API, wrong context, or permission error. For a migration,
+turn the existing intake off with the documented `off` stage, let in-flight
+checks finish, then recheck. Once the expected job is confirmed missing:
+
+```bash
+read -r -p 'Dedicated Gmail address: ' EMAIL_INTAKE_ADDRESS
+export EMAIL_INTAKE_ADDRESS
+bash ./setup-email-intake.sh "$SL_ENV" prepare-native
+```
+
+**Never omit `prepare-native`:** the no-action default is the legacy Key Vault
+`apply`. The bootstrap creates a disabled scheduled job using the existing API's
+image, Azure environment, database, registry and Azure Files mount; it needs Azure
+read access to deployment settings/credentials and permission to create the job.
+Do not use `bash -x` or debug tracing: the script uses a protected temporary
+configuration for existing deployment credentials and removes it on exit.
+
+A Container Apps extension warning alone is not a deployment failure. Check for a
+successful exit and that the script reports the expected job created or already
+exists. Rerunning `prepare-native` with that job present leaves the Azure
+resources unchanged; it may still check or update the local CLI extension.
+Use the Windows plan for a strictly read-only recheck. The disabled job can wake
+on cron and exit **without mailbox access**; this is not successful mail polling.
+
+#### 4. Configure Google and download the client JSON
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/), use the project
+   picker to select the approved project. Go to **APIs & Services → Library**,
+   search for **Gmail API**, and click **Enable** if needed.
+2. Open **Google Auth Platform → Branding**. If it is not set up yet, click **Get
+   started**; set the app name and support email, advance to **Audience**, select
+   the user type, enter the developer contact email, and finish. For an existing
+   app, review **Branding** and **Audience** instead. Use **Internal** only for an
+   eligible Google Workspace organization and mailbox; otherwise use the approved
+   **External** setup. For **External → Testing**, use **Audience → Test users →
+   Add users** and add the exact dedicated mailbox. Testing refresh tokens with
+   this Gmail scope generally expire after seven days; don't treat Testing as a
+   production configuration. See [Google's consent instructions](https://developers.google.com/workspace/guides/configure-oauth-consent)
+   and [token expiration rules](https://developers.google.com/identity/protocols/oauth2#expiration).
+3. In **Data Access → Add or remove scopes**, add only
+   `https://www.googleapis.com/auth/gmail.modify` for this integration and save.
+   Intake uses it to read mail, send receipts, and move processed messages to Trash.
+4. In **Clients → Create client**, select **Web application** (not Desktop or
+   service account) and name it for this environment. Leave **Authorized
+   JavaScript origins** empty. Under **Authorized redirect URIs → Add URI** enter
+   exactly `http://localhost:8765/oauth2/callback`. It is the local Python
+   callback: no Azure hostname, alternative host/port, or trailing slash.
+5. Click **Create** and **Download JSON** immediately from the creation dialog.
+   Google may not let you view or download the client secret again. If lost, follow
+   the approved recovery/rotation process. Keep the original file in a private
+   folder **outside the repo, ZIP (and extracted folder), and Cloud Shell**. Never
+   paste the JSON, any secret/token or the callback URL into chat, screenshots,
+   commands or logs. Pass only the local pathname. The authorization browser and
+   Python process must be on the same trusted Windows computer. See [Google's client setup](https://developers.google.com/workspace/guides/create-credentials#web)
+   and [client secret download guidance](https://support.google.com/cloud/answer/15549257).
+
+#### 5. Stage the credential with intake still off
+
+Back in the Windows helper folder, rerun the plan; it should now verify the API
+and disabled job. Then replace the example path with the actual external JSON file.
+Keep the quotes, especially when the path includes spaces.
+
+```powershell
+py -3 .\enroll_gmail_container_apps.py
+py -3 .\enroll_gmail_container_apps.py --apply --client-json "$HOME\Downloads\client_secret_xxx.json"
+```
+
+Repeat any explicit environment/subscription overrides from the plan. Enter or
+verify the same mailbox used in Bash, confirm the printed tenant, subscription,
+API and poller, and type the **bare environment name** to continue. Authorize the
+same mailbox in the browser. The helper verifies that profile before writing
+the native secret to both resources. Check for **Mailbox verified** and **Intake
+remains off**. On consent or verification failure, or an uncertain Azure result,
+leave intake off and check both targets. Do not make concurrent changes to either
+secret list or print secrets to troubleshoot.
+
+After verifying successful staging, you can delete the downloaded client JSON
+from this computer if no longer needed and any approved secure backup is in
+place. Deleting the local download does not revoke the Google OAuth client or
+client secret, or remove Azure's native `sl-gmail-oauth` secrets. **Do not**
+delete or revoke those Google or Azure credentials as part of local cleanup;
+the deployed intake needs them. Use the approved rotation process if they need
+to be replaced. Do not upload the JSON to Azure Cloud Shell.
+
+
+#### 6. Enable only the API and complete the manual check
+
+Return to the verified Bash session. If Cloud Shell reset or a variable is blank,
+check the account and re-enter the same values. These checks do not print the
+mailbox address:
+
+```bash
+printf 'SL_ENV=%s\n' "${SL_ENV:-<unset>}"
+if [[ -n "${EMAIL_INTAKE_ADDRESS:-}" ]]; then
+  printf 'EMAIL_INTAKE_ADDRESS=set\n'
+else
+  printf 'EMAIL_INTAKE_ADDRESS=unset\n'
+fi
+az account show --query '{subscription:name,id:id,tenant:tenantId}' -o table
+```
+
+```bash
+read -r -p 'Bare ServiceLedger environment from Windows preflight: ' SL_ENV
+read -r -p 'Dedicated Gmail address: ' EMAIL_INTAKE_ADDRESS
+export EMAIL_INTAKE_ADDRESS
+```
+
+If the deployment needs new report/unsubscribe links, configure approved
+recipient-reachable HTTPS URLs via the supported variables or local config;
+leaving either blank preserves its existing setting. Then:
+
+```bash
+bash ./setup-email-intake.sh "$SL_ENV" enable-native-api
+az containerapp show -g "rg-$SL_ENV" -n "api-$SL_ENV" --query '{Latest:properties.latestRevisionName,Ready:properties.latestReadyRevisionName}' -o table
+```
+
+This checks both native secrets and that the job is disabled, then updates only
+the API, setting Gmail transport and the native secret reference. Wait for the
+new revision to be **healthy and serving traffic** before testing Admin.
+In **Admin → Email intake**, verify the mailbox and allowlist the approved
+synthetic sender. With automatic polling stopped, send a synthetic test and
+choose **Check for new mail**. Verify the expected report, receipt in the
+original Gmail thread and protected link from the recipient side. Verify the
+unlisted-sender case from the acceptance checklist; mail handling can move
+messages to Trash. If any check fails, keep the poller disabled.
+
+#### 7. Inspect or change the Azure cron without enabling intake
+
+In Bash with the same verified subscription and `SL_ENV`, find the job and
+show its UTC cron and most recent executions without reading credentials:
+
+```bash
+az containerapp job list --query "[?starts_with(name, 'job-email-')].{Name:name,Group:resourceGroup,Trigger:properties.configuration.triggerType}" -o table
+az containerapp job show -g "rg-$SL_ENV" -n "job-email-$SL_ENV" --query '{Name:name,Cron:properties.configuration.scheduleTriggerConfig.cronExpression}' -o table
+az containerapp job execution list -g "rg-$SL_ENV" -n "job-email-$SL_ENV" --query '[:5].{Name:name,Status:properties.status,Started:properties.startTime}' -o table
+```
+
+If you intend to wake the job once an hour, leave Gmail intake disabled and
+change only its Azure cron. `0 * * * *` wakes at the top of each hour **UTC**.
+Verify Azure stored the new schedule:
+
+```bash
+export POLLER_CRON='0 * * * *'
+az containerapp job update -g "rg-$SL_ENV" -n "job-email-$SL_ENV" --cron-expression "$POLLER_CRON" -o none
+az containerapp job show -g "rg-$SL_ENV" -n "job-email-$SL_ENV" --query 'properties.configuration.scheduleTriggerConfig.cronExpression' -o tsv
+```
+
+This command does not enable Gmail intake. A job execution can be a disabled
+job waking and exiting without checking any mailbox. **Admin → Email intake →
+Edit schedule** controls whether the running poller is allowed to read and
+the interval between eligible checks. It does **not** edit the Azure cron or
+wake a job sooner. Syncing the Admin interval with Azure's actual cron is a
+separate follow-up, not part of SL-215.
+
+#### 8. Enable and verify scheduled intake separately
+
+Keep automatic intake off until the intended scheduled acceptance test. Once
+the manual case passes and you are ready to run that test, use the same
+verified Bash context and `EMAIL_INTAKE_ADDRESS`. Set `POLLER_CRON` again
+after a new shell session: the enable helper passes this value to Azure and
+defaults to every minute if it is unset. For the hourly deployment:
+
+```bash
+export POLLER_CRON='0 * * * *'
+bash ./setup-email-intake.sh "$SL_ENV" enable-native-poller
+az containerapp job show -g "rg-$SL_ENV" -n "job-email-$SL_ENV" --query 'properties.configuration.scheduleTriggerConfig.cronExpression' -o tsv
+az containerapp job execution list -g "rg-$SL_ENV" -n "job-email-$SL_ENV" --query '[:5].{Name:name,Status:properties.status,Started:properties.startTime}' -o table
+```
+
+
+This checks the API's native secret reference and mailbox before updating the
+job with the API's current image, schedule and separate worker access if needed.
+In **Admin → Email intake → Edit schedule**, check the **Automatic polling**
+switch and interval. Turn the switch on only when ready if it is off; a fresh
+database may already have it on, so the job can begin ingesting immediately
+after this command. Send a **different** approved synthetic message; do not
+press **Check for new mail** for it. Confirm an Azure job execution, the
+separate automatic status in Admin, report, receipt, protected link and opt-out.
+Use the Azure scheduled job instead of the local watch process in the
+[live Gmail acceptance checklist](../../docs/features/email-intake/DEMO.md#live-gmail-acceptance-check).
+Record non-sensitive evidence only.
+
+**Validation boundary:** An operator reported that the missing job was created
+with intake disabled, the Google mailbox was verified and its credential staged,
+and the API was enabled. The first corrected synthetic PDF was reported loaded
+during a manual check. Automated receipt messages were also reported for an
+earlier refused fixture; a receipt does not prove the fixture was accepted or
+that the scheduler ingested mail. Scheduled ingestion, live Hebrew or image
+cases, and full production acceptance remain unverified. Record them separately;
+older Key Vault evidence does not cover this native path.
+
+
+For rollback, run `bash ./setup-email-intake.sh "$SL_ENV" off` on the verified
+target, let any in-flight check finish, and restore the previous settings or
+secret references if needed. For rotation, stop polling, stage on both
+resources, and repeat the API-first checks. See [Microsoft's Container Apps
+secret guide](https://learn.microsoft.com/en-us/azure/container-apps/manage-secrets).
+
+
+### Legacy Key Vault setup
 
 ```
 cp deploy/azure/email-intake.env.example deploy/azure/email-intake.env   # fill in EMAIL_INTAKE_ADDRESS (git ignores this file)
@@ -253,7 +529,7 @@ Settings come from `deploy/azure/email-intake.env` (another file with `EMAIL_INT
 
 Then follow *Verify and roll back*: pause polling in any other environment that uses the mailbox (`setup-email-intake.sh <old-name> off`), press **Check for new mail** in Admin, then turn on automatic polling. The manual steps below stay as the reference for what the script does.
 
-### Authorize the mailbox for Azure
+### Legacy: authorize the mailbox for Key Vault
 
 1. In the approved Google Cloud project, enable Gmail API and create a **Web
    application** OAuth client with the authorized redirect URI
@@ -281,7 +557,7 @@ Then follow *Verify and roll back*: pause polling in any other environment that 
    `client_id`, `client_secret`, `refresh_token`, and `mailbox`. Use fresh
    enrollment for a cutover or credential renewal.
 
-### Configure the API and polling job
+### Legacy: configure the API and polling job
 
 1. Pause polling in any other environment that uses this mailbox. For an
    existing Azure intake environment, turn off automatic polling in **Admin →
@@ -320,7 +596,7 @@ Then follow *Verify and roll back*: pause polling in any other environment that 
    Each execution consults the interval and on/off setting in Admin.
    [Azure Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
 
-### Verify and roll back
+### Legacy: verify and roll back
 
 Run the [live Gmail acceptance](../../docs/features/email-intake/DEMO.md#live-gmail-acceptance-check)
 with a dedicated test inbox. First verify **Check for new mail** in Admin, then
