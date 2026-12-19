@@ -124,15 +124,9 @@ def azure_token():
     return token
 
 
-def enroll(args):
-    if not re.fullmatch(r"[a-z][a-z0-9-]{1,22}[a-z0-9]", args.vault) or "--" in args.vault:
-        raise EnrollmentError("Enter the Azure Key Vault name without a URL.")
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", args.mailbox):
-        raise EnrollmentError("Enter the full address of the dedicated mailbox.")
-    client_id, client_secret = load_client(args.client_json)
-    vault_token = azure_token()
+def authorize_mailbox(client_id, client_secret, mailbox):
     verifier = secrets.token_urlsafe(48)
-    code = consent(client_id, args.mailbox, verifier)
+    code = consent(client_id, mailbox, verifier)
     google_token = request_json(Request("https://oauth2.googleapis.com/token", data=urlencode({
         "code": code, "client_id": client_id, "client_secret": client_secret,
         "redirect_uri": REDIRECT_URI, "grant_type": "authorization_code", "code_verifier": verifier,
@@ -145,12 +139,22 @@ def enroll(args):
         "https://gmail.googleapis.com/gmail/v1/users/me/profile",
         headers={"Authorization": f"Bearer {google_token['access_token']}"},
     ), "Gmail profile check")
-    if profile.get("emailAddress", "").casefold() != args.mailbox.casefold():
+    if profile.get("emailAddress", "").casefold() != mailbox.casefold():
         raise EnrollmentError("Google authorized a different mailbox. No credential was stored.")
-    credential = json.dumps({
+    return json.dumps({
         "client_id": client_id, "client_secret": client_secret,
         "refresh_token": google_token["refresh_token"], "mailbox": profile["emailAddress"],
     })
+
+
+def enroll(args):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,22}[a-z0-9]", args.vault) or "--" in args.vault:
+        raise EnrollmentError("Enter the Azure Key Vault name without a URL.")
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", args.mailbox):
+        raise EnrollmentError("Enter the full address of the dedicated mailbox.")
+    client_id, client_secret = load_client(args.client_json)
+    vault_token = azure_token()
+    credential = authorize_mailbox(client_id, client_secret, args.mailbox)
     request_json(Request(
         f"https://{args.vault}.vault.azure.net/secrets/{SECRET_NAME}?api-version=7.4",
         data=json.dumps({"value": credential, "contentType": "application/json"}).encode(),

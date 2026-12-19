@@ -3,8 +3,11 @@
 # instead of the manual steps in deploy/azure/README.md ("Email intake"). Safe to run
 # again: it creates what is missing and updates what exists.
 #
-# Usage:   ./deploy/azure/setup-email-intake.sh <name> [apply|status|off]
-#   apply   (default) Key Vault, identities, the poller job and the email settings
+# Usage:   ./deploy/azure/setup-email-intake.sh <name> [prepare-native|enable-native-api|enable-native-poller|apply|status|off]
+#   prepare-native        Create a separate disabled poller if missing; no vault.
+#   enable-native-api     Set native Gmail config for manual checks; keep job off.
+#   enable-native-poller  Enable the job only after the manual acceptance check.
+#   apply   (legacy default) Key Vault, identities, the poller job and the email settings
 #           on the API and the poller. Turns intake on.
 #   status  shows what is set up; changes nothing
 #   off     sets EMAIL_INTAKE_ENABLED=false on the API and the poller; keeps the rest,
@@ -39,11 +42,11 @@
 # Polling itself is switched on in the app: Admin, Email intake, Edit schedule.
 set -euo pipefail
 
-usage="usage: setup-email-intake.sh <name> [apply|status|off]"
+usage="usage: setup-email-intake.sh <name> [prepare-native|enable-native-api|enable-native-poller|apply|status|off]"
 NAME="${1:?$usage}"
 ACTION="${2:-apply}"
 [[ "$NAME" =~ ^[a-z][a-z0-9-]{2,13}$ ]] || { echo "name must be 3-14 chars: lowercase letters, digits, hyphens, starting with a letter" >&2; exit 1; }
-case "$ACTION" in apply|status|off) ;; *) echo "$usage" >&2; exit 1;; esac
+case "$ACTION" in prepare-native|enable-native-api|enable-native-poller|apply|status|off) ;; *) echo "$usage" >&2; exit 1;; esac
 command -v az >/dev/null || { echo "the Azure CLI (az) is needed on this machine but was not found" >&2; exit 1; }
 
 # ---- Settings: environment variables win over the file -------------------------------
@@ -55,7 +58,7 @@ if [[ -f "$CONFIG" ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
-    [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*(.*)$ ]] || { echo "$CONFIG: cannot read the line '$line' (expected NAME=value)" >&2; exit 1; }
+    [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*(.*)$ ]] || { echo "$CONFIG: cannot read a configuration line (expected NAME=value)" >&2; exit 1; }
     key="${BASH_REMATCH[1]}"; value="${BASH_REMATCH[2]}"
     value="${value%"${value##*[![:space:]]}"}"                       # trailing spaces
     if [[ "$value" =~ ^\"(.*)\"$ || "$value" =~ ^\'(.*)\'$ ]]; then value="${BASH_REMATCH[1]}"; fi
@@ -100,7 +103,7 @@ poller_exists() { az containerapp job show -g "$RG" -n "$POLLER" -o none 2>/dev/
 if [[ "$ACTION" == "status" ]]; then
   show_env() {  # $1 "app"|"job"  $2 name
     local cmd=(az containerapp show); [[ "$1" == "job" ]] && cmd=(az containerapp job show)
-    "${cmd[@]}" -g "$RG" -n "$2" -o tsv --query "properties.template.containers[0].env[?starts_with(name, 'EMAIL_') || name=='WORKER_TRIGGER'].[name, value, secretRef]" \
+    "${cmd[@]}" -g "$RG" -n "$2" -o tsv --query "properties.template.containers[0].env[?((starts_with(name, 'EMAIL_') && name!='EMAIL_GMAIL_OAUTH' && name!='EMAIL_APP_PASSWORD') || name=='WORKER_TRIGGER')].[name, value, secretRef]" \
       | sed 's/^/     /'
   }
   echo "== $NAME (resource group $RG)"
@@ -134,7 +137,7 @@ if [[ "$ACTION" == "off" ]]; then
     echo "== Turning email intake off on $POLLER (it keeps its schedule and exits at once on each run)"
     az containerapp job update -g "$RG" -n "$POLLER" --set-env-vars EMAIL_INTAKE_ENABLED=false -o none
   fi
-  echo "Email intake is off on $NAME. The Key Vault secret, identities and the job are kept; apply turns it back on."
+  echo "Email intake is off on $NAME. The secrets, identities and job are kept."
   exit 0
 fi
 
@@ -146,7 +149,6 @@ for url in "$REPORT_URL" "$UNSUB_URL"; do
   [[ -z "$url" || "$url" =~ ^https://[^[:space:]]+$ ]] || { echo "EMAIL_REPORT_BASE_URL and EMAIL_UNSUBSCRIBE_BASE_URL must be https:// addresses (or empty)" >&2; exit 1; }
 done
 [[ "$(wc -w <<<"$CRON")" -eq 5 ]] || { echo "POLLER_CRON must be a 5-field cron expression, e.g. '* * * * *'" >&2; exit 1; }
-[[ "$VAULT" =~ ^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$ ]] || { echo "KEY_VAULT '$VAULT' is not a valid vault name (3-24 letters, digits, hyphens)" >&2; exit 1; }
 
 TMP="$(mktemp -d)"; chmod 700 "$TMP"; trap 'rm -rf "$TMP"' EXIT
 DONE_LIST=()
@@ -157,6 +159,154 @@ retry() {  # runs "$@" up to 8 times, 10 s apart (new identities take a while to
   "$@"   # last try shows the error
 }
 
+# Build the poller with intake off, using the same stock image/settings template
+# in both credential modes. This function never needs Gmail credentials.
+provision_poller() {
+  # Keep installed job configuration untouched on native preparations.
+  if [[ "$1" == "create-only" ]] && poller_exists; then
+    echo "   Poller $POLLER already exists; no configuration changed."
+    return
+  fi
+echo "== Poller job $POLLER (schedule '$CRON', UTC)"
+# Everything the poller needs comes from the API as it runs now: image, registry, database, password, environment.
+IMAGE="$(az containerapp show -g "$RG" -n "$API" --query 'properties.template.containers[0].image' -o tsv)"
+ACR_SERVER="$(az containerapp show -g "$RG" -n "$API" --query 'properties.configuration.registries[0].server' -o tsv)"
+ACR_NAME="${ACR_SERVER%%.*}"
+ACR_USER="$(az acr credential show -n "$ACR_NAME" --query username -o tsv)"
+ACR_PASS="$(az acr credential show -n "$ACR_NAME" --query 'passwords[0].value' -o tsv)"
+DB_URL="$(az containerapp secret show -g "$RG" -n "$API" --secret-name database-url --query value -o tsv)"
+SHARED_PASSWORD="$(az containerapp secret show -g "$RG" -n "$API" --secret-name shared-password --query value -o tsv)"
+[[ -n "$DB_URL" && -n "$SHARED_PASSWORD" ]] || { echo "could not read database-url and shared-password from $API" >&2; exit 1; }
+ENV_ID="$(az containerapp show -g "$RG" -n "$API" --query properties.managedEnvironmentId -o tsv)"
+LOCATION="$(az containerapp show -g "$RG" -n "$API" --query location -o tsv)"
+# The poller waits briefly for receipt details only when live Claude is on, so it follows the API.
+LIVE="$(az containerapp show -g "$RG" -n "$API" --query "properties.template.containers[0].env[?name=='USE_LIVE_CLAUDE'].value | [0]" -o tsv)"
+POLLER_ENV=("USE_LIVE_CLAUDE=${LIVE:-false}")
+[[ -n "$WORKER_JOB_ID" ]] && POLLER_ENV+=(WORKER_TRIGGER=azure_job "AZURE_WORKER_JOB_ID=$WORKER_JOB_ID")
+
+if poller_exists; then
+  az containerapp job update -g "$RG" -n "$POLLER" --image "$IMAGE" --cron-expression "$CRON" -o none
+  az containerapp job secret set -g "$RG" -n "$POLLER" \
+    --secrets "database-url=$DB_URL" "shared-password=$SHARED_PASSWORD" "acr-password=$ACR_PASS" -o none
+  did "$POLLER exists: moved to the API's image ($IMAGE) and schedule, database and password copied again"
+else
+  # Fresh job stays disabled until an operator configures and enables Gmail.
+  cat > "$TMP/poller.yaml" <<YAML
+location: $LOCATION
+identity:
+  type: SystemAssigned
+properties:
+  environmentId: $ENV_ID
+  configuration:
+    triggerType: Schedule
+    scheduleTriggerConfig: { cronExpression: "$CRON", parallelism: 1, replicaCompletionCount: 1 }
+    replicaTimeout: 600
+    replicaRetryLimit: 0
+    registries:
+      - server: $ACR_SERVER
+        username: $ACR_USER
+        passwordSecretRef: acr-password
+    secrets:
+      - name: acr-password
+        value: "$ACR_PASS"
+      - name: database-url
+        value: "$DB_URL"
+      - name: shared-password
+        value: "$SHARED_PASSWORD"
+  template:
+    containers:
+      - name: poller
+        image: $IMAGE
+        command: ["python","-m","app.email_poller","--scheduled"]
+        resources: { cpu: 0.5, memory: 1Gi }
+        env:
+          - { name: DATABASE_URL, secretRef: database-url }
+          - { name: SHARED_PASSWORD, secretRef: shared-password }
+          - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
+          - { name: EMAIL_INTAKE_ENABLED, value: "false" }
+        volumeMounts:
+          - { volumeName: attachments, mountPath: /data }
+    volumes:
+      - name: attachments
+        storageType: AzureFile
+        storageName: attachments
+YAML
+  az containerapp job create -g "$RG" -n "$POLLER" --yaml "$TMP/poller.yaml" -o none
+  rm -f "$TMP/poller.yaml"
+  did "created $POLLER on the API's image ($IMAGE)"
+fi
+unset DB_URL SHARED_PASSWORD ACR_PASS
+}
+
+
+NATIVE_SECRET=sl-gmail-oauth
+check_native_target() {
+  local kind="$1" name="$2" ref_id
+  local cmd=(az containerapp); [[ "$kind" == "job" ]] && cmd+=(job)
+  ref_id="$("${cmd[@]}" secret list -g "$RG" -n "$name" --query "[?name=='$NATIVE_SECRET' && !keyVaultUrl].name | [0]" -o tsv)"
+  [[ "$ref_id" == "$NATIVE_SECRET" ]] || {
+    echo "$name has no native Gmail secret; use enroll_gmail_container_apps.py first." >&2
+    return 1
+  }
+}
+email_flag() {
+  local kind="$1" name="$2"
+  local cmd=(az containerapp); [[ "$kind" == "job" ]] && cmd+=(job)
+  "${cmd[@]}" show -g "$RG" -n "$name" --query "properties.template.containers[0].env[?name=='EMAIL_INTAKE_ENABLED'].value | [0]" -o tsv
+}
+ensure_poller_worker_role() {
+  if [[ -n "$WORKER_JOB_ID" ]]; then
+    az containerapp job identity assign -g "$RG" -n "$POLLER" --system-assigned -o none
+    local principal_id
+    principal_id="$(az containerapp job show -g "$RG" -n "$POLLER" --query identity.principalId -o tsv)"
+    retry az role assignment create --assignee-object-id "$principal_id" --assignee-principal-type ServicePrincipal \
+      --role Contributor --scope "$WORKER_JOB_ID" -o none
+  fi
+}
+
+if [[ "$ACTION" == prepare-native ]]; then
+  provision_poller create-only
+  echo "Ready for native Gmail enrollment. Existing poller settings were not altered."
+  exit 0
+fi
+if [[ "$ACTION" == enable-native-api || "$ACTION" == enable-native-poller ]]; then
+  poller_exists || { echo "Run $0 $NAME prepare-native first." >&2; exit 1; }
+  check_native_target app "$API"
+  check_native_target job "$POLLER"
+  EMAIL_ENV=(EMAIL_INTAKE_ENABLED=true EMAIL_MAILBOX=gmail EMAIL_SENDER=gmail
+             "EMAIL_INTAKE_ADDRESS=$ADDRESS" "EMAIL_TRUSTED_AUTHSERV_ID=$AUTHSERV"
+             "EMAIL_GMAIL_OAUTH=secretref:$NATIVE_SECRET")
+  # An explicit URL updates that value; empty values keep an existing native setup unchanged.
+  if [[ -n "$REPORT_URL" ]]; then EMAIL_ENV+=("EMAIL_REPORT_BASE_URL=$REPORT_URL"); fi
+  if [[ -n "$UNSUB_URL" ]]; then EMAIL_ENV+=("EMAIL_UNSUBSCRIBE_BASE_URL=$UNSUB_URL"); fi
+  if [[ "$ACTION" == enable-native-api ]]; then
+    [[ "$(email_flag job "$POLLER")" == "false" ]] || {
+      echo "The poller must be explicitly disabled before enabling the API for manual checks." >&2; exit 1;
+    }
+    az containerapp update -g "$RG" -n "$API" --set-env-vars "${EMAIL_ENV[@]}" SECRETS_CHANGED_AT="$STAMP" -o none
+    echo "API Gmail enabled. The poller remains off. Run the Admin manual acceptance check next."
+  else
+    [[ "$(email_flag app "$API")" == "true" ]] || {
+      echo "Enable the API and complete the manual acceptance check first." >&2; exit 1;
+    }
+    api_ref="$(az containerapp show -g "$RG" -n "$API" --query "properties.template.containers[0].env[?name=='EMAIL_GMAIL_OAUTH'].secretRef | [0]" -o tsv)"
+    api_address="$(az containerapp show -g "$RG" -n "$API" --query "properties.template.containers[0].env[?name=='EMAIL_INTAKE_ADDRESS'].value | [0]" -o tsv)"
+    [[ "$api_ref" == "$NATIVE_SECRET" && "$api_address" == "$ADDRESS" ]] || {
+      echo "The API is not using the native Gmail secret for the configured mailbox." >&2; exit 1;
+    }
+    ensure_poller_worker_role
+    live="$(az containerapp show -g "$RG" -n "$API" --query "properties.template.containers[0].env[?name=='USE_LIVE_CLAUDE'].value | [0]" -o tsv)"
+    image="$(az containerapp show -g "$RG" -n "$API" --query 'properties.template.containers[0].image' -o tsv)"
+    poller_env=("USE_LIVE_CLAUDE=${live:-false}")
+    [[ -n "$WORKER_JOB_ID" ]] && poller_env+=(WORKER_TRIGGER=azure_job "AZURE_WORKER_JOB_ID=$WORKER_JOB_ID")
+    az containerapp job update -g "$RG" -n "$POLLER" --image "$image" --cron-expression "$CRON" \
+      --set-env-vars "${EMAIL_ENV[@]}" "${poller_env[@]}" -o none
+    echo "Scheduled Gmail poller configured. Verify a separate scheduled run in Admin."
+  fi
+  exit 0
+fi
+
+[[ "$VAULT" =~ ^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$ ]] || { echo "KEY_VAULT '$VAULT' is not a valid vault name (3-24 letters, digits, hyphens)" >&2; exit 1; }
 echo "== Key Vault $VAULT"
 if az keyvault show -n "$VAULT" -o none 2>/dev/null; then
   did "Key Vault $VAULT exists; kept it"
@@ -229,76 +379,7 @@ fi
 az containerapp update -g "$RG" -n "$API" --set-env-vars "${EMAIL_ENV[@]}" SECRETS_CHANGED_AT="$STAMP" -o none
 did "$API email settings set (new revision)"
 
-echo "== Poller job $POLLER (schedule '$CRON', UTC)"
-# Everything the poller needs comes from the API as it runs now: image, registry, database, password, environment.
-IMAGE="$(az containerapp show -g "$RG" -n "$API" --query 'properties.template.containers[0].image' -o tsv)"
-ACR_SERVER="$(az containerapp show -g "$RG" -n "$API" --query 'properties.configuration.registries[0].server' -o tsv)"
-ACR_NAME="${ACR_SERVER%%.*}"
-ACR_USER="$(az acr credential show -n "$ACR_NAME" --query username -o tsv)"
-ACR_PASS="$(az acr credential show -n "$ACR_NAME" --query 'passwords[0].value' -o tsv)"
-DB_URL="$(az containerapp secret show -g "$RG" -n "$API" --secret-name database-url --query value -o tsv)"
-SHARED_PASSWORD="$(az containerapp secret show -g "$RG" -n "$API" --secret-name shared-password --query value -o tsv)"
-[[ -n "$DB_URL" && -n "$SHARED_PASSWORD" ]] || { echo "could not read database-url and shared-password from $API" >&2; exit 1; }
-ENV_ID="$(az containerapp show -g "$RG" -n "$API" --query properties.managedEnvironmentId -o tsv)"
-LOCATION="$(az containerapp show -g "$RG" -n "$API" --query location -o tsv)"
-# The poller waits briefly for receipt details only when live Claude is on, so it follows the API.
-LIVE="$(az containerapp show -g "$RG" -n "$API" --query "properties.template.containers[0].env[?name=='USE_LIVE_CLAUDE'].value | [0]" -o tsv)"
-POLLER_ENV=("USE_LIVE_CLAUDE=${LIVE:-false}")
-[[ -n "$WORKER_JOB_ID" ]] && POLLER_ENV+=(WORKER_TRIGGER=azure_job "AZURE_WORKER_JOB_ID=$WORKER_JOB_ID")
-
-if poller_exists; then
-  az containerapp job update -g "$RG" -n "$POLLER" --image "$IMAGE" --cron-expression "$CRON" -o none
-  az containerapp job secret set -g "$RG" -n "$POLLER" \
-    --secrets "database-url=$DB_URL" "shared-password=$SHARED_PASSWORD" "acr-password=$ACR_PASS" -o none
-  did "$POLLER exists: moved to the API's image ($IMAGE) and schedule, database and password copied again"
-else
-  # Created with intake off and without the Key Vault secret: the identity must exist and be
-  # allowed to read the vault before the reference can be added.
-  cat > "$TMP/poller.yaml" <<YAML
-location: $LOCATION
-identity:
-  type: SystemAssigned
-properties:
-  environmentId: $ENV_ID
-  configuration:
-    triggerType: Schedule
-    scheduleTriggerConfig: { cronExpression: "$CRON", parallelism: 1, replicaCompletionCount: 1 }
-    replicaTimeout: 600
-    replicaRetryLimit: 0
-    registries:
-      - server: $ACR_SERVER
-        username: $ACR_USER
-        passwordSecretRef: acr-password
-    secrets:
-      - name: acr-password
-        value: "$ACR_PASS"
-      - name: database-url
-        value: "$DB_URL"
-      - name: shared-password
-        value: "$SHARED_PASSWORD"
-  template:
-    containers:
-      - name: poller
-        image: $IMAGE
-        command: ["python","-m","app.email_poller","--scheduled"]
-        resources: { cpu: 0.5, memory: 1Gi }
-        env:
-          - { name: DATABASE_URL, secretRef: database-url }
-          - { name: SHARED_PASSWORD, secretRef: shared-password }
-          - { name: ATTACHMENT_STORAGE_DIR, value: /data/attachments }
-          - { name: EMAIL_INTAKE_ENABLED, value: "false" }
-        volumeMounts:
-          - { volumeName: attachments, mountPath: /data }
-    volumes:
-      - name: attachments
-        storageType: AzureFile
-        storageName: attachments
-YAML
-  az containerapp job create -g "$RG" -n "$POLLER" --yaml "$TMP/poller.yaml" -o none
-  rm -f "$TMP/poller.yaml"
-  did "created $POLLER on the API's image ($IMAGE)"
-fi
-unset DB_URL SHARED_PASSWORD ACR_PASS
+provision_poller legacy-update
 
 az containerapp job identity assign -g "$RG" -n "$POLLER" --system-assigned -o none
 POLLER_PRINCIPAL="$(az containerapp job show -g "$RG" -n "$POLLER" --query identity.principalId -o tsv)"
