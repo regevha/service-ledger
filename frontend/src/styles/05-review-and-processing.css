@@ -258,7 +258,8 @@
     z-index: 59;
     background: rgba(0, 0, 0, 0.35);
   }
-  .row-menu-list {
+  /* Two classes: styles/06 sets .row-menu-list z-index later in the cascade and would otherwise win. */
+  .row-menu .row-menu-list {
     position: fixed;
     top: auto;
     left: 0;
@@ -270,7 +271,7 @@
     border-radius: 14px 14px 0 0;
     border-width: 1px 0 0;
   }
-  .row-menu-item {
+  .row-menu .row-menu-item {
     font-size: 1rem;
     padding: 14px 16px;
   }
