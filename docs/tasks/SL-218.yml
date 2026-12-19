@@ -13,6 +13,7 @@ files_touched:
   - frontend/src/styles/06-filters-lists-responsive.css
   - frontend/src/components/email/emailIntake.css
   - frontend/tests/e2e/csv-export.spec.ts
+  - frontend/tests/e2e/topbar-more-menu.spec.ts
   - docs/tasks/SL-218.yml
   - docs/tasks/SL-218.md
 acceptance: [SL-218]
