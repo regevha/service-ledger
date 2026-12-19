@@ -9,7 +9,7 @@ test('tabs fold into More when narrow and come back when wide', async ({ page })
   await expect(page.getByTestId('tab-admin')).toBeVisible();
   await expect(page.getByTestId('topbar-more')).toBeHidden();
 
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 760, height: 900 });
   await expect(page.getByTestId('topbar-more')).toBeVisible();
   await expect(page.getByTestId('tab-admin')).toBeHidden();
   // The first tabs stay; the row never scrolls sideways or wraps.
@@ -39,7 +39,7 @@ test("the current view's tab never folds into More", async ({ page }) => {
   await expect(page.getByTestId('tab-admin')).toBeVisible();
 
   // Narrow enough that Admin, the last tab, would be the first to fold.
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 760, height: 900 });
   await expect(page.getByTestId('topbar-more')).toBeVisible();
   await expect(page.getByTestId('tab-admin')).toBeVisible();
   await expect(page.getByTestId('tab-admin')).toHaveAttribute('aria-current', 'page');
@@ -163,7 +163,7 @@ test('Tab and Shift+Tab leave the menu closed, with focus next to More', async (
 });
 
 test('a folded tab cannot be reached with Tab', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 760, height: 900 });
   await page.goto('/#/home');
   await expect(page.getByTestId('tab-admin')).toBeHidden();
   await expect(page.getByTestId('tab-admin')).toHaveAttribute('tabindex', '-1');
@@ -175,7 +175,7 @@ test('a folded tab cannot be reached with Tab', async ({ page }) => {
 });
 
 test('a resize that unfolds everything while the menu is open does not lose focus', async ({ page }) => {
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 760, height: 900 });
   await page.goto('/#/home');
   const more = page.getByTestId('topbar-more');
   await more.focus();

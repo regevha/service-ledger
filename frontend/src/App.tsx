@@ -279,11 +279,6 @@ export default function App() {
           <span className="mark" /> ServiceLedger
         </button>
         <TopbarTabs view={view} onSelect={selectView} />
-        {view !== 'new' && (
-          <button className="btn primary topbar-new" data-testid="topbar-new-report" onClick={() => selectView('new')}>
-            + New report
-          </button>
-        )}
         {askAvailable && <AskSheetButton onOpen={() => setAskOpen(true)} />}
         <ThemeToggle />
       </header>
