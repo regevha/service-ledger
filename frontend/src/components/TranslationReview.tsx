@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Translation } from '../api';
 import { findDurations } from '../durations';
+import { TranslationTablePreview } from './TranslationTablePreview';
 
 /**
  * The corrected English that "Translate again" or "Include page N" replaced, per attachment, so the next
@@ -151,6 +152,7 @@ export function TranslationReview({
             onChange={(e) => setText(e.target.value)}
             aria-label="English translation"
           />
+          <TranslationTablePreview text={text} />
         </div>
       </div>
 
