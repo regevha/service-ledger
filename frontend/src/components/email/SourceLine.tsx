@@ -11,8 +11,9 @@ export function ReceivedTime({ value }: { value: string }) {
  * the front when the name starts in Hebrew.
  */
 export function FileName({ name }: { name: string }) {
-  const dot = name.lastIndexOf('.');
-  const hasExt = dot > 0 && dot < name.length - 1;
+  const ext = /\.[A-Za-z0-9]{1,8}$/.exec(name);
+  const dot = ext ? ext.index : -1;
+  const hasExt = dot > 0;
   return <span dir="ltr" className="file-name">
     <bdi>{hasExt ? name.slice(0, dot) : name}</bdi>{hasExt && <span dir="ltr">{name.slice(dot)}</span>}
   </span>;

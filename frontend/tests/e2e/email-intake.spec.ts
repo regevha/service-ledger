@@ -411,7 +411,7 @@ async function exerciseHeldReview(page: Page, request: APIRequestContext, layout
   await expect(create).toBeEnabled();
   await create.click();
   await expect(dialog.getByRole('alert')).toHaveText('Could not create a draft. Try again.');
-  await expect(page).toHaveURL(/#\/admin\/email\/held$/);
+  await expect(page).toHaveURL(/#\/admin\/email$/);
   expect(releases).toBe(0);
   releaseWorks = true;
   await create.click();
@@ -420,7 +420,7 @@ async function exerciseHeldReview(page: Page, request: APIRequestContext, layout
   expect(releases).toBe(1);
 
   await page.goBack();
-  await expect(page).toHaveURL(/#\/admin\/email\/held$/);
+  await expect(page).toHaveURL(/#\/admin\/email$/);
   await expect(page.getByRole('link', { name: 'Held PDFs 1' })).toBeVisible();
   await expect(first).toHaveCount(0);
   await page.getByRole('button', { name: 'Review PDF: Attachment 2' }).click();

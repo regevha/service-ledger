@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 
 /**
  * A ref callback for a confirmation banner: when the banner appears it scrolls into view, so a
- * long list scrolled down does not hide it (it looks like nothing happened). Use as `ref={scrollIntoViewOnMount}`.
+ * long list scrolled down does not hide it (it looks like nothing happened). Use as `ref={scrollIntoView}`.
  */
 export function useScrollIntoViewOnMount() {
   return useCallback((node: HTMLElement | null) => {

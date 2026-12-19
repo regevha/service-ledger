@@ -39,7 +39,7 @@ Below the Mailbox panel, three links switch the view. The current link is underl
 | Email log | `#/admin/email/log` | 6 |
 
 - These are links between pages (they change the address, the Back button works, each can be bookmarked), not tabs. Do not use `role="tab"`.
-- `AdminScreen` today matches the section by exact name (`SECTIONS.find(s => s === section)`). It must treat `email`, `email/held` and `email/log` as the Email intake section. An unknown `email/...` route shows Held PDFs.
+- `AdminScreen` today matches the section by exact name (`SECTIONS.find(s => s === section)`). It must treat `email`, `email/held`, `email/allowed` and `email/log` as the Email intake section. An unknown `email/...` route shows Held PDFs.
 - The page title is **Email intake**. Each view has its own heading: **Allowed senders**, **PDFs to review**, and **Email log**.
 
 ### 1.3 Mailbox (all three views)
