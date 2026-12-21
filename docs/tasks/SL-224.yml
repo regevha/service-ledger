@@ -15,6 +15,8 @@ files_touched:
   - backend/app/services/reread.py
   - backend/app/services/read_accuracy.py
   - backend/app/worker.py
+  - backend/app/job_queue.py
+  - backend/tests/test_job_queue_prune.py
   - backend/app/schemas/extraction.py
   - backend/tests/test_reread_preview.py
   - backend/tests/test_reread_translation.py
