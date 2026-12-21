@@ -110,9 +110,11 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.pdf-picker-overlay .pdf-word:hover {
-  outline: 1px dashed var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+@media (hover: hover) {
+  .pdf-picker-overlay .pdf-word:hover {
+    outline: 1px dashed var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
 }
 .pdf-picker-overlay.show-all .pdf-word {
   outline: 1px dashed var(--accent);
@@ -302,8 +304,10 @@
   border: 0;
   cursor: pointer;
 }
-.home-row-button:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .home-row-button:hover {
+    background: var(--surface-2);
+  }
 }
 .home-row-main {
   flex: 1 1 auto;
@@ -576,7 +580,11 @@ button.ask-chip {
   content: ' \00d7';
   opacity: 0.6;
 }
-.ask-chip.removable:hover::after,
+@media (hover: hover) {
+  .ask-chip.removable:hover::after {
+    opacity: 1;
+  }
+}
 .ask-chip.removable:focus-visible::after {
   opacity: 1;
 }
@@ -817,13 +825,21 @@ button.ask-chip {
   border-radius: 3px;
   pointer-events: none;
 }
+@media (hover: hover) {
+  .fop-box:hover .fop-name {
+    display: block;
+  }
+}
 .fop-box.active .fop-name,
-.fop-box:hover .fop-name,
 .fop-box:focus-visible .fop-name {
   display: block;
 }
 /* A field being pointed at in the list is lit in the list too. */
-.field-list .field:hover,
+@media (hover: hover) {
+  .field-list .field:hover {
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+}
 .field-list .field:focus-within {
   box-shadow: 0 0 0 2px var(--accent-soft);
 }

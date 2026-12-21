@@ -96,8 +96,10 @@
   cursor: pointer;
   width: 100%;
 }
-.instrument-report-row-body:hover {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .instrument-report-row-body:hover {
+    background: var(--accent-soft);
+  }
 }
 
 /* The Status cell holds the status pill and, with photos, a photo count pill (issue #535). The column fits both

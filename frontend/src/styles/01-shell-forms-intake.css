@@ -1,5 +1,6 @@
 .wrap {
-  max-width: min(1680px, 96vw);
+  /* A percentage, not vw: iOS Safari can keep the portrait vw after a rotation, which leaves the page narrow (#644). */
+  max-width: min(1680px, 96%);
   margin: 0 auto;
   padding: 20px 16px 64px;
   text-align: left;
@@ -77,8 +78,10 @@
   color: var(--text-muted);
   cursor: pointer;
 }
-.view-tab:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .view-tab:hover {
+    color: var(--text);
+  }
 }
 .view-tab.active {
   color: var(--accent-strong);
@@ -338,7 +341,12 @@ textarea {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.dropzone:hover,
+@media (hover: hover) {
+  .dropzone:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
 .dropzone.dragging {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -412,8 +420,10 @@ textarea {
   gap: 6px;
   text-decoration: none;
 }
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 .btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -428,8 +438,10 @@ textarea {
   border-color: var(--accent-fill);
   color: var(--on-fill);
 }
-.btn.primary:hover:not(:disabled) {
-  background: var(--accent-fill-hover);
+@media (hover: hover) {
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent-fill-hover);
+  }
 }
 .btn.primary:disabled {
   background: var(--border-strong);
@@ -611,8 +623,10 @@ textarea {
   line-height: 1;
   cursor: pointer;
 }
-.theme-toggle:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .theme-toggle:hover {
+    background: var(--surface-2);
+  }
 }
 .theme-choice {
   display: flex;

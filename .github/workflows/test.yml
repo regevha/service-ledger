@@ -646,7 +646,7 @@ jobs:
         working-directory: frontend
         env:
           E2E_WEBKIT: "1"
-        run: npx playwright test --project=phone-webkit
+        run: npx playwright test --project=phone-webkit --project=ipad-webkit
 
       - name: Upload report and traces on failure
         if: failure()

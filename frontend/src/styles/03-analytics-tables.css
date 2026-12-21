@@ -41,6 +41,7 @@
   top: 12px;
   margin: 0;
   max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
   overflow-y: auto;
 }
 .fleet-list-head {
@@ -85,8 +86,10 @@
 button.fleet-row {
   cursor: pointer;
 }
-button.fleet-row:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  button.fleet-row:hover {
+    background: var(--surface-2);
+  }
 }
 .fleet-row.selected {
   border-left-color: var(--accent);
@@ -329,6 +332,7 @@ button.fleet-row:hover {
 }
 .template-import-dialog {
   width: min(640px, calc(100% - 32px));
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   padding: 20px;
   color: var(--text);
