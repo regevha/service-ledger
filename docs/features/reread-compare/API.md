@@ -22,7 +22,7 @@ With `reread: true`, errors in this order:
 
 202 with `ExtractionJobOut`; the job's `params` hold `reread: true`.
 
-**Worker, re-read mode:** the new translation is stored as today (`pending_review`, or `accepted` when the review setting is off), but the earlier translations are **not** superseded when it is stored. A result that is not Hebrew (`not_needed`) is stored with status `superseded` (history only), so the translation in force stays current.
+**Worker, re-read mode:** the new translation is stored as today (`pending_review`, or `accepted` when the review setting is off), but the earlier translations are **not** superseded when it is stored. A result that is not Hebrew (`not_needed`) is stored with status `superseded` (history only), so the translation in force stays current. Storing a re-read translation supersedes any earlier re-read translation still waiting for review (`pending_review`); the accepted one in force is never touched (lead's call on the review of PR #654; not yet seen by the owner).
 
 ## Translation rules that keep the current translation in force (AC-643-4)
 
@@ -44,7 +44,7 @@ With `preview: true`, errors in this order:
 | 409 | report finalized | `Cannot extract an attachment on a finalized report.` (as today; AC-643-7) |
 | 409 | report not in review | `A re-read works only on a report in review.` |
 | 409 | translation gate | as today |
-| 409 | an unfinished extract or translate job on this attachment | `This document is already being read. Wait for it to finish.` (a preview never returns the running job, unlike a normal extract; AC-643-7, AC-643-8) |
+| 409 | an unfinished extract or translate job on this attachment | `This document is already being read. Wait for it to finish.` (a preview never returns the running job, unlike a normal extract; AC-643-7, AC-643-8) A normal (non-preview) extract also answers 409 with the same message while a preview job is running (lead's call on the review of PR #654). |
 | 429 | job limits (unchanged) | as today |
 
 202 with `ExtractionJobOut`; `params` hold `preview: true` and `template_id` (the report's template id when the job was queued).
@@ -81,6 +81,7 @@ Errors in this order:
 | 409 | report finalized | `This report is finalized. Press Edit to reopen it before changing it.` (the existing wording) |
 | 409 | report not in review | `A re-read works only on a report in review.` |
 | 409 | report's template changed since the re-read (`report.template_id != params.template_id`) | `The report's template changed since this re-read. Start the re-read again.` |
+| 422 | `report_date` chosen on a repair report and it would fall before the stored fault date (the same rule as `PATCH /reports/{id}/fields`, `downtime.order_problem`); nothing is written | the downtime rule's message |
 | 422 | empty list, a duplicate, or a name that is not in the preview's fields (and is not `report_date` with a preview date) | Pydantic or `InvalidError` detail naming the field |
 
 200 with `ReportOut` (built like the other report endpoints). Effect, under a row lock on the report:
