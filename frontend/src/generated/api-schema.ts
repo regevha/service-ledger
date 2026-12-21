@@ -4683,6 +4683,13 @@ export interface components {
              * @default false
              */
             optional: boolean;
+            /**
+             * Inferred By Model
+             * @default false
+             */
+            inferred_by_model: boolean;
+            /** Accept Level */
+            accept_level?: number | null;
             source?: components["schemas"]["FieldSource"] | null;
         };
         /**

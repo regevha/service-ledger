@@ -14,15 +14,22 @@ export function ConfidenceBadge({
   threshold,
   label,
   checked = false,
+  unsure = false,
+  needsReview = false,
 }: {
   confidence: number;
   threshold: number;
   label?: string;
   // The person marked a low-confidence read as checked: the badge keeps the number but stops asking for review.
   checked?: boolean;
+  // Accepted, though the model is not sure (an inferred field between its accept level and the threshold).
+  unsure?: boolean;
+  // Flagged whatever the number says (an inferred field the model returned no value for).
+  needsReview?: boolean;
 }) {
   const pct = Math.round(confidence * 100);
-  const ok = confidence >= threshold;
+  if (unsure) return <span className="badge badge-warn">{label ?? `${pct}% confident · not sure`}</span>;
+  const ok = confidence >= threshold && !needsReview;
   // One pattern everywhere: the percentage is always the model's confidence; a low one adds what to do.
   const text = ok ? `${pct}% confident` : checked ? `${pct}% confident · checked` : `${pct}% confident · review`;
   return (
