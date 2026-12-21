@@ -1,0 +1,44 @@
+id: SL-224
+title: "Re-read API: translate reread, extract preview, apply endpoint, tests (#643)"
+owner: backend-dev
+branch: SL-224-reread-preview-api
+wave: 2
+depends_on: [SL-222]
+migration: false
+mode: team
+ui: false
+issue: 643
+files_touched:
+  - backend/app/routers/attachments.py
+  - backend/app/routers/translations.py
+  - backend/app/services/translation.py
+  - backend/app/services/reread.py
+  - backend/app/services/read_accuracy.py
+  - backend/app/worker.py
+  - backend/app/schemas/extraction.py
+  - backend/tests/test_reread_preview.py
+  - backend/tests/test_reread_translation.py
+  - frontend/src/generated/api-schema.ts
+  - docs/tasks/SL-224.yml
+  - docs/tasks/SL-224.md
+read_first:
+  - /home/claude/issue-643.md (the lead pastes it)
+  - docs/features/reread-compare/API.md
+  - docs/features/reread-compare/DATA_MODEL.md
+  - docs/PLAN.md#ios-review-fault-category-accept-level-re-read-compare-issues-644-645-643 (task rows, PRs and merge order, D-5 to D-7)
+  - backend/app/routers/attachments.py (extract_attachment, lines 431-530)
+  - backend/app/routers/translations.py
+  - backend/app/services/translation.py (lines 400-463)
+  - backend/app/worker.py (_run_translate_job and _run_extract_job, lines 165-330)
+  - backend/app/services/read_accuracy.py (_latest_reads)
+  - backend/app/services/job_limits.py (find_unfinished_job)
+  - backend/app/schemas/extraction.py (TranslateRequest, ExtractionJobOut)
+acceptance: [AC-643-2, AC-643-4, AC-643-5, AC-643-7, AC-643-8]
+# Worktree starts from SL-222's commit; the PR is stacked on PR B and retargeted to main after B merges.
+# Apply logic in services/reread.py; routers thin; domain errors via services/domain_errors.py.
+# Do not rename names tests patch on worker.py.
+# Tests (invented data, stub mode): preview leaves extracted_fields, original_fields, report_date, status,
+# finalized_at and the translation in force untouched; per-field apply incl. report_date; apply error order;
+# 409 on finalized (translate, extract, apply); re-read after reopen; duplicate re-read 409 while in flight;
+# job limits still apply; re-read translation accept/discard rules; normal translate and extract unchanged;
+# Accuracy ignores preview jobs.

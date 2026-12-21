@@ -1,0 +1,62 @@
+id: SL-223
+title: "Review uses the accept level; template editor setting; e2e updated (#645)"
+owner: frontend-dev
+branch: SL-223-inferred-field-review
+wave: 3
+depends_on: [SL-221, SL-222]
+migration: false
+mode: team
+ui: true
+issue: 645
+files_touched:
+  # SL-223's own files
+  - frontend/src/components/ReviewScreen.tsx
+  - frontend/src/components/review/ReviewField.tsx
+  - frontend/src/components/ConfidenceBadge.tsx
+  - frontend/src/components/ConfidenceBadge.test.tsx
+  - frontend/src/components/ReviewScreen.inferred.test.tsx
+  - frontend/src/components/template/FieldSchemaEditor.tsx
+  - frontend/src/components/template/FieldSchemaEditor.test.tsx
+  - frontend/src/components/template/fieldSchema.ts
+  - frontend/src/api/templates.ts
+  - frontend/src/api/types.ts
+  - frontend/src/styles/05-review-and-processing.css
+  - frontend/tests/e2e/person-fields.spec.ts
+  - frontend/tests/e2e/review-screen-ux.spec.ts
+  - frontend/tests/e2e/flagged-field-aria.spec.ts
+  - frontend/tests/e2e/template-management.spec.ts
+  - frontend/tests/e2e/visual.spec.ts-snapshots/**   # by the "Update visual baselines" workflow only
+  - docs/tasks/SL-223.yml
+  - docs/tasks/SL-223.md
+  # SL-222's files (PR B is on this branch)
+  - backend/app/schemas/templates.py
+  - backend/app/services/template_records.py
+  - backend/app/seed_templates.py
+  - backend/alembic/versions/0033_inferred_by_model.py
+  - backend/tests/test_inferred_by_model.py
+  - backend/tests/test_migration_inferred_by_model.py
+  - backend/tests/test_filled_by_person.py
+  - backend/tests/test_report_templates.py
+  - frontend/src/generated/api-schema.ts
+  - docs/tasks/SL-222.yml
+  - docs/tasks/SL-222.md
+read_first:
+  - /home/claude/issue-645.md (the lead pastes it)
+  - docs/PLAN.md#ios-review-fault-category-accept-level-re-read-compare-issues-644-645-643 (task rows, Conventions Template field, AC-645 numbering, D-4)
+  - docs/tasks/SL-222.md
+  - frontend/src/components/ReviewScreen.tsx (lines 140-230, isFlagged and finalize confirm)
+  - frontend/src/components/review/ReviewField.tsx
+  - frontend/src/components/ConfidenceBadge.tsx
+  - frontend/src/components/template/FieldSchemaEditor.tsx (lines 55-65 and 175-200)
+  - frontend/src/components/template/fieldSchema.ts
+  - frontend/tests/e2e/person-fields.spec.ts
+  - frontend/tests/e2e/finalize-helper.ts
+acceptance: [AC-645-1, AC-645-2, AC-645-3, AC-645-4, AC-645-5, AC-645-7]
+# Starts from SL-222's commit after PR A is merged (rebase SL-222's commit onto main first).
+# 1. isFlagged per the PLAN rule; flaggedCount and the finalize confirm follow it (no prompt for an unsure category).
+# 2. "Not sure" badge: warn colour, no "review", no Mark as checked; normal badge from the global threshold.
+# 3. Editor: "Inferred by the model" checkbox (not together with "Filled in by a person"), accept level in percent
+#    when ticked, clearer wording on the person setting; changeType keeps the new keys. Wording goes to ux-reviewer.
+# 4. Vitest: the three bands, no confidence (saved report), finalize without prompt, serial number strict.
+# 5. e2e: fault category is no longer a person field; specs that relied on it being flagged use a field that is.
+# 6. Screenshots of the three bands and the editor, desktop and phone; visual baselines: tell the lead.
