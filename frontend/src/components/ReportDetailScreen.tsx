@@ -28,6 +28,9 @@ import { useConfirmLeave, useNavigationGuard } from '../navigationGuard';
 import { reviewSnapshot } from '../reviewSnapshot';
 import { downtimeOf, downtimePayload, EMPTY_DOWNTIME, sameDowntime, type DowntimeEntry } from '../downtime';
 import { ReviewScreen } from './ReviewScreen';
+import { TranslationReview } from './TranslationReview';
+import { ReReadCompare, ReReadStatus } from './review/ReReadCompare';
+import { useReRead } from './review/useReRead';
 import { RowMenu } from './RowMenu';
 import { PhotoStrip } from './photos/PhotoStrip';
 import { reportDeleteText } from '../photoStrip';
@@ -176,18 +179,30 @@ export function ReportDetailScreen({
 
   // A finalized report is never changed in place (issue #504): Edit moves it back to in review first, and it
   // stays there until it is finalized again. A failure leaves it finalized and says why.
-  async function handleReopen() {
-    if (!report || saving) return;
+  async function handleReopen(): Promise<boolean> {
+    if (!report || saving) return false;
     setSaving('reopen');
     setSaveError(null);
     try {
       setReport(await reopenReport(report.id));
+      return true;
     } catch (e) {
       setSaveError({ message: e instanceof ApiError ? e.message : 'Reopening failed unexpectedly.', retry: 'reopen' });
+      return false;
     } finally {
       setSaving(null);
     }
   }
+
+  // Re-read this document (#643): translate and read the scan again, compare, and take only the fields chosen.
+  const reread = useReRead({
+    attachmentId: report?.attachments[0]?.id,
+    onApplied: (count) => {
+      showToast(count === 1 ? 'Applied 1 new reading' : `Applied ${count} new readings`);
+      setReload((n) => n + 1);
+      setDuplicatesNonce((n) => n + 1);
+    },
+  });
 
   // The app asks before a tab, the Back button or one of this screen's own links would throw unsaved edits away.
   useNavigationGuard('reports', dirty, () => handleSave(false));
@@ -216,6 +231,7 @@ export function ReportDetailScreen({
     !!report && (report.status === 'draft' || report.status === 'classified') && Object.keys(report.extracted_fields ?? {}).length === 0;
   const fromEmail = report?.source?.channel === 'email';
   const hasScan = !!report?.attachments[0];
+  const canReread = hasScan && !unread && !!report && ['extracted', 'in_review', 'finalized'].includes(report.status);
   const continueReport = onContinue && report && hasScan ? () => confirmLeave(() => onContinue(report.id)) : undefined;
 
   // report.instrument_id (raw ReportOut, §9) rather than item's own
@@ -334,6 +350,40 @@ export function ReportDetailScreen({
             {report.attachments[0] && <a className="btn small" href={attachmentFileUrl(report.attachments[0].id)} target="_blank" rel="noopener noreferrer">View original scan</a>}
           </div>
         </div>
+      ) : report && template && reread.phase.step !== 'idle' ? (
+        reread.phase.step === 'translation' ? (
+          <>
+          {reread.phase.error && (
+            <div className="banner banner-crit" role="alert">
+              {reread.phase.error}
+            </div>
+          )}
+          <TranslationReview
+            reread
+            translation={reread.phase.translation}
+            originalUrl={attachmentFileUrl(report.attachments[0].id, { inline: true })}
+            busy={reread.phase.busy}
+            onAccept={(text) => void reread.acceptNewTranslation(text)}
+            onDiscard={() => void reread.discardNewTranslation()}
+            onTranslateAgain={() => undefined}
+            onCancel={reread.cancel}
+          />
+          </>
+        ) : reread.phase.step === 'compare' ? (
+          <ReReadCompare
+            template={template}
+            fields={fields}
+            reportDate={reportDate}
+            job={reread.phase.job}
+            threshold={fieldConfidenceThreshold}
+            applying={reread.phase.applying}
+            error={reread.phase.error}
+            onApply={(names) => void reread.apply(names)}
+            onCancel={reread.cancel}
+          />
+        ) : (
+          <ReReadStatus phase={reread.phase} onCancel={reread.cancel} />
+        )
       ) : report && template ? (
         <>
           {unread && continueReport && (
@@ -395,7 +445,9 @@ export function ReportDetailScreen({
               ? () => void (saveError.retry === 'reopen' ? handleReopen() : handleSave(saveError.retry === 'finalize'))
               : undefined
           }
-          onEdit={() => void handleReopen()}
+          onEdit={handleReopen}
+          onReread={canReread ? () => void reread.start() : undefined}
+          rereadBlocked={dirty ? 'Save your changes first.' : null}
           photos={
             photosEnabled === true ? (
               <PhotoStrip

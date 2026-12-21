@@ -294,7 +294,12 @@ export interface ExtractionJob {
   prompt_preview?: PromptPreview | null;
   started_at: string | null;
   completed_at: string | null;
+  /** A re-read (preview) extract job's finished reading; null on every other job and while it runs. */
+  preview?: ExtractPreview | null;
 }
+
+/** What a re-read read from the document, kept on its job until the person applies some of it. */
+export type ExtractPreview = components['schemas']['ExtractPreviewOut'];
 
 /** The exact request a job is about to send to Claude (backend services/prompt_gate.py). */
 export interface PromptPreview {
