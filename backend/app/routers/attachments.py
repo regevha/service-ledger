@@ -43,7 +43,9 @@ from app.services.page_text import (
     render_pdf_page,
 )
 from app.services.reread import (
+    ALREADY_READING,
     apply_preview,
+    is_preview_job,
     require_in_review,
     require_no_read_in_flight,
 )
@@ -479,6 +481,8 @@ def extract_attachment(
     else:
         running = find_unfinished_job(db, attachment_id, models.ExtractionJobKind.extract)
         if running is not None:
+            if is_preview_job(running):
+                raise HTTPException(409, ALREADY_READING)
             return running
     enforce_job_limits(db, attachment_id, models.ExtractionJobKind.extract)
 

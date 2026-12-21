@@ -160,3 +160,14 @@ def test_a_normal_translate_still_supersedes_the_earlier_one(client, run_worker)
         client.post(f"/attachments/{att}/translate")
         run_worker()
     assert sorted(_statuses(client, att).values()) == ["pending_review", "superseded"]
+
+
+def test_storing_a_reread_translation_supersedes_an_earlier_pending_reread(client, run_worker, db_session):
+    """The guard allows a second re-read translate once the first finished and still waits for review."""
+    report_id, att, first_id = _report_with_accepted_translation(client, run_worker)
+    _reread_translate(client, run_worker, att)
+    pending_id = next(i for i in _statuses(client, att) if i != first_id)
+    _reread_translate(client, run_worker, att)
+    statuses = _statuses(client, att)
+    assert statuses[first_id] == "accepted" and statuses[pending_id] == "superseded"
+    assert sorted(statuses.values()) == ["accepted", "pending_review", "superseded"]

@@ -215,8 +215,8 @@ def test_a_second_preview_is_refused_while_one_is_in_flight(client, run_worker):
     assert first.status_code == 202
     second = client.post(f"/attachments/{att}/extract", json={"preview": True})
     assert second.status_code == 409 and "already being read" in second.json()["detail"]
-    # A normal extract still returns the running job, as before.
-    assert client.post(f"/attachments/{att}/extract").json()["id"] == first.json()["id"]
+    # A normal extract is refused too while a preview runs (it never hands back the preview job).
+    assert client.post(f"/attachments/{att}/extract").status_code == 409
 
 
 def test_job_limits_still_apply_to_a_preview(client, run_worker, monkeypatch):
@@ -267,3 +267,74 @@ def test_a_normal_extract_still_writes_the_report(client, run_worker, monkeypatc
     run_worker()
     stored = _stored(db_session, report_id)
     assert stored["extracted_fields"] == {"remarks": "normal"} and stored["original_fields"] == {"remarks": "normal"}
+
+
+def test_a_normal_extract_is_refused_while_a_preview_runs(client, run_worker):
+    report_id, att = _extracted_report(client, run_worker)
+    assert client.post(f"/attachments/{att}/extract", json={"preview": True}).status_code == 202
+    resp = client.post(f"/attachments/{att}/extract")
+    assert resp.status_code == 409 and "already being read" in resp.json()["detail"]
+
+
+def test_finalizing_while_a_preview_runs_fails_the_job_and_writes_nothing(client, run_worker, monkeypatch, db_session):
+    from app.db import SessionLocal
+
+    report_id, att = _extracted_report(client, run_worker)
+    before = _stored(db_session, report_id)
+    job = client.post(f"/attachments/{att}/extract", json={"preview": True}).json()
+
+    def reading(attachment, template):
+        with SessionLocal() as other:
+            report = other.get(models.Report, report_id)
+            report.status = models.ReportStatus.finalized
+            other.commit()
+        return ExtractionResult({"remarks": "late"}, {}, None)
+
+    monkeypatch.setattr("app.worker.run_extract", reading)
+    run_worker()
+    done = client.get(f"/extraction-jobs/{job['id']}").json()
+    assert done["status"] == "failed" and done["preview"] is None
+    after = _stored(db_session, report_id)
+    assert after["extracted_fields"] == before["extracted_fields"] and after["original_fields"] == before["original_fields"]
+    assert client.post(f"/extraction-jobs/{job['id']}/apply", json={"fields": ["remarks"]}).status_code == 409
+
+
+def test_a_worker_failed_preview_cannot_be_applied(client, run_worker, monkeypatch):
+    from app.services.extraction import ExtractionError
+
+    report_id, att = _extracted_report(client, run_worker)
+
+    def boom(attachment, template):
+        raise ExtractionError("model refused")
+
+    monkeypatch.setattr("app.worker.run_extract", boom)
+    job = client.post(f"/attachments/{att}/extract", json={"preview": True}).json()
+    run_worker()
+    assert client.get(f"/extraction-jobs/{job['id']}").json()["status"] == "failed"
+    resp = client.post(f"/extraction-jobs/{job['id']}/apply", json={"fields": ["remarks"]})
+    assert resp.status_code == 409 and "not a finished re-read" in resp.json()["detail"]
+
+
+def test_applying_a_date_before_the_fault_date_on_a_repair_report_is_refused(client, run_worker, monkeypatch, db_session):
+    from datetime import date
+
+    report_id, att = _extracted_report(client, run_worker)
+    report = db_session.get(models.Report, report_id)
+    repair = db_session.query(models.ReportTemplate).filter(models.ReportTemplate.report_type == models.ReportType.repair).first()
+    report.template_id = repair.id
+    report.fault_noticed_date = date(2025, 5, 10)
+    report.fault_noticed_half = "am"
+    report.service_end_half = "pm"
+    report.report_date = date(2025, 5, 12)
+    db_session.commit()
+    _new_reading(monkeypatch, {"remarks": "new"}, date(2025, 5, 1))
+    job = _preview(client, run_worker, att)
+    assert job["status"] == "succeeded", job
+
+    resp = client.post(f"/extraction-jobs/{job['id']}/apply", json={"fields": ["remarks", "report_date"]})
+
+    assert resp.status_code == 422 and "after the service date" in resp.json()["detail"]
+    stored = _stored(db_session, report_id)
+    assert stored["report_date"] == date(2025, 5, 12) and stored["extracted_fields"].get("remarks") != "new"
+    # Taking only a field, not the date, is still allowed.
+    assert client.post(f"/extraction-jobs/{job['id']}/apply", json={"fields": ["remarks"]}).status_code == 200
