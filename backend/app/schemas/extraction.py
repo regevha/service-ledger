@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from app.models import (
     ExtractionJobKind,
@@ -76,6 +76,8 @@ class TranslateRequest(BaseModel):
     would otherwise skip as instrument QC printouts to be translated too."""
 
     include_pages: list[int] = []
+    # A re-read of a report in review (issue #643): the new translation is stored beside the one in force.
+    reread: bool = False
 
     @field_validator("include_pages")
     @classmethod
@@ -83,6 +85,29 @@ class TranslateRequest(BaseModel):
         if any(p < 1 for p in v):
             raise ValueError("Page numbers start at 1")
         return sorted(set(v))
+
+
+class ExtractRequest(BaseModel):
+    """POST /attachments/{id}/extract, optional body. `preview` reads the document again without
+    writing anything to the report; the person then applies chosen fields (issue #643)."""
+
+    preview: bool = False
+
+
+class ExtractPreviewOut(BaseModel):
+    """The reading a preview extract job kept: field name to value read, and the service date."""
+
+    fields: dict
+    report_date: date | None = None
+    applied_at: datetime | None = None
+
+
+class ApplyPreviewRequest(BaseModel):
+    """POST /extraction-jobs/{id}/apply: the field names to take from the preview (`report_date`
+    stands for the service date). Emptiness, duplicates and unknown names are refused by the
+    service, after the job and report checks, so the error order in the API contract holds."""
+
+    fields: list[str]
 
 
 class TranslationAccept(BaseModel):
@@ -137,3 +162,21 @@ class ExtractionJobOut(BaseModel):
     prompt_preview: dict | None = None
     started_at: datetime | None
     completed_at: datetime | None
+    # Only on a finished preview extract job (issue #643); null on every other job.
+    preview: ExtractPreviewOut | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _preview_from_params(cls, data):
+        if isinstance(data, dict) or not hasattr(data, "params"):
+            return data
+        values = {name: getattr(data, name, None) for name in cls.model_fields if name != "preview"}
+        params = data.params or {}
+        result = params.get("preview_result") if params.get("preview") else None
+        if isinstance(result, dict):
+            values["preview"] = {
+                "fields": result.get("fields") or {},
+                "report_date": result.get("report_date"),
+                "applied_at": params.get("applied_at"),
+            }
+        return values

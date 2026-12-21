@@ -1313,6 +1313,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extraction-jobs/{job_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Extraction Preview
+         * @description Re-read (issue #643): write the chosen fields of a finished preview reading into the report.
+         *     Nothing else about the report changes; it stays in review.
+         */
+        post: operations["apply_extraction_preview_extraction_jobs__job_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/extraction-jobs/{job_id}/approve": {
         parameters: {
             query?: never;
@@ -2074,6 +2095,16 @@ export interface components {
              */
             report_photos_enabled: boolean;
         };
+        /**
+         * ApplyPreviewRequest
+         * @description POST /extraction-jobs/{id}/apply: the field names to take from the preview (`report_date`
+         *     stands for the service date). Emptiness, duplicates and unknown names are refused by the
+         *     service, after the job and report checks, so the error order in the API contract holds.
+         */
+        ApplyPreviewRequest: {
+            /** Fields */
+            fields: string[];
+        };
         /** AttachmentOut */
         AttachmentOut: {
             /**
@@ -2307,6 +2338,32 @@ export interface components {
             ids?: string[] | null;
         };
         /**
+         * ExtractPreviewOut
+         * @description The reading a preview extract job kept: field name to value read, and the service date.
+         */
+        ExtractPreviewOut: {
+            /** Fields */
+            fields: {
+                [key: string]: unknown;
+            };
+            /** Report Date */
+            report_date?: string | null;
+            /** Applied At */
+            applied_at?: string | null;
+        };
+        /**
+         * ExtractRequest
+         * @description POST /attachments/{id}/extract, optional body. `preview` reads the document again without
+         *     writing anything to the report; the person then applies chosen fields (issue #643).
+         */
+        ExtractRequest: {
+            /**
+             * Preview
+             * @default false
+             */
+            preview: boolean;
+        };
+        /**
          * ExtractionJobKind
          * @description Which half of §4's pipeline this job runs. Not a spec-named column —
          *     the spec's job table (§5) describes "one classify-then-extract attempt"
@@ -2350,6 +2407,7 @@ export interface components {
             started_at: string | null;
             /** Completed At */
             completed_at: string | null;
+            preview?: components["schemas"]["ExtractPreviewOut"] | null;
         };
         /**
          * ExtractionJobStatus
@@ -4763,6 +4821,11 @@ export interface components {
              * @default []
              */
             include_pages: number[];
+            /**
+             * Reread
+             * @default false
+             */
+            reread: boolean;
         };
         /**
          * TranslationAccept
@@ -7437,7 +7500,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ExtractRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -7477,6 +7544,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtractionJobOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_extraction_preview_extraction_jobs__job_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
                 };
             };
             /** @description Validation Error */

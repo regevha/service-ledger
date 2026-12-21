@@ -414,10 +414,12 @@ def accepted_text(attachment: Attachment) -> str | None:
     original document."""
     from app.models import TranslationStatus
 
-    current = current_translation(attachment)
-    if current is not None and current.status == TranslationStatus.accepted:
-        return current.accepted_text or current.model_text
-    return None
+    # The newest accepted one that is not superseded: during a re-read this stays the earlier accepted
+    # translation until the new one is accepted (a normal translate supersedes the earlier ones at once).
+    live = [
+        t for t in getattr(attachment, "translations", []) if t.status == TranslationStatus.accepted
+    ]
+    return (live[-1].accepted_text or live[-1].model_text) if live else None
 
 
 def source_block(attachment: Attachment) -> dict:

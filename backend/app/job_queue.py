@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.config import get_settings
 from app.db import SessionLocal, engine
+from app.services.reread import not_a_preview_filter
 
 logger = logging.getLogger("app.worker")
 
@@ -252,7 +253,8 @@ def prune_finished_jobs(db: Session, retention_days: int | None = None) -> int:
             models.ExtractionJob.completed_at.label("completed_at"),
             func.row_number()
             .over(
-                partition_by=(models.ExtractionJob.attachment_id, models.ExtractionJob.kind),
+                # A re-read preview ranks apart, so pruning never keeps it instead of the original reading.
+                partition_by=(models.ExtractionJob.attachment_id, models.ExtractionJob.kind, not_a_preview_filter()),
                 order_by=(models.ExtractionJob.started_at.desc().nulls_last(), models.ExtractionJob.id.desc()),
             )
             .label("rank"),

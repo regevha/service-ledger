@@ -202,7 +202,12 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
         _fail_job(db, job, "Report was finalized while this translation was running — translation discarded.")
         return
 
+    reread = bool((job.params or {}).get("reread"))
     for earlier in attachment.translations:
+        # A re-read keeps the translation in force (accepted) until the new one is accepted, and only
+        # replaces an earlier re-read translation still waiting for review.
+        if reread and earlier.status != models.TranslationStatus.pending_review:
+            continue
         if earlier.status != models.TranslationStatus.superseded:
             earlier.status = models.TranslationStatus.superseded
 
@@ -211,7 +216,8 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
     if result is None:
         row = models.Translation(
             attachment_id=attachment.id,
-            status=models.TranslationStatus.not_needed,
+            # A re-read that finds no Hebrew is history only, so the translation in force stays current.
+            status=models.TranslationStatus.superseded if reread else models.TranslationStatus.not_needed,
             source_language="other",
             ignored_pages=[],
             included_pages=[],
@@ -308,6 +314,22 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
             logger.warning(
                 "Extraction job %s: replaced %r in field %r with the instrument's serial", job.id, fix.found, fix.field
             )
+    if (job.params or {}).get("preview"):
+        # A re-read (issue #643): keep the reading on the job and write nothing to the report.
+        job.field_confidences = result.field_confidences
+        job.params = {
+            **(job.params or {}),
+            **prompt_fingerprint(template),
+            "preview_result": {
+                "fields": result.extracted_fields,
+                "report_date": result.report_date.isoformat() if result.report_date else None,
+                "field_boxes": result.field_boxes or None,
+            },
+        }
+        job.status = models.ExtractionJobStatus.succeeded
+        job.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        return
     report.extracted_fields = result.extracted_fields
     # A separate copy (JSONB gets a new object on assignment, but be explicit): later edits change
     # `extracted_fields` only.
