@@ -1,4 +1,5 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { test, expect } from './coverage';
 import { seedReport, okJson, waitForExtraction, API_BASE } from './helpers/api';
 import { TIMEOUT } from './timeouts';
 

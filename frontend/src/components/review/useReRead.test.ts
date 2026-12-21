@@ -159,10 +159,67 @@ describe('useReRead', () => {
     api.getTranslation.mockRejectedValue(new ApiError(404, 'none'));
     const { result, onApplied } = setup();
     await act(() => result.current.start());
-    api.applyRereadFields.mockRejectedValueOnce(new ApiError(422, 'The service date cannot be before the fault date.'));
+    api.applyRereadFields.mockRejectedValueOnce(new ApiError(422, 'The fault date is after the service date.'));
     await act(() => result.current.apply(['report_date']));
-    expect(result.current.phase).toMatchObject({ step: 'compare', applying: false, error: 'The service date cannot be before the fault date.' });
+    expect(result.current.phase).toMatchObject({ step: 'compare', applying: false, error: 'The fault date is after the service date.' });
     expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it('Cancel pressed while the job request is on its way cancels that job once it exists', async () => {
+    api.getTranslation.mockRejectedValue(new ApiError(404, 'none'));
+    let created: (j: ExtractionJob) => void = () => {};
+    api.extractAttachment.mockReturnValue(new Promise<ExtractionJob>((resolve) => { created = resolve; }));
+    const { result } = setup();
+    let started: Promise<void> = Promise.resolve();
+    act(() => { started = result.current.start(); });
+    await waitFor(() => expect(api.extractAttachment).toHaveBeenCalled());
+    act(() => result.current.cancel());
+    expect(api.cancelExtractionJob).not.toHaveBeenCalled();
+    await act(async () => { created(job('ex-late', { status: 'pending' })); await started; });
+    expect(api.cancelExtractionJob).toHaveBeenCalledWith('ex-late');
+    expect(api.pollExtractionJob).not.toHaveBeenCalled();
+    expect(result.current.phase.step).toBe('idle');
+  });
+
+  it('Cancel pressed while the new translation is being fetched discards it', async () => {
+    let fetched: (t: Translation) => void = () => {};
+    api.getTranslation.mockResolvedValueOnce(translation('accepted')).mockReturnValueOnce(new Promise<Translation>((resolve) => { fetched = resolve; }));
+    api.translateAttachment.mockResolvedValue(job('tj-1', { kind: 'translate' }));
+    const { result } = setup();
+    let started: Promise<void> = Promise.resolve();
+    act(() => { started = result.current.start(); });
+    await waitFor(() => expect(api.getTranslation).toHaveBeenCalledTimes(2));
+    act(() => result.current.cancel());
+    await act(async () => { fetched(translation('pending_review', 'tr-7')); await started; });
+    expect(api.discardTranslation).toHaveBeenCalledWith('tr-7');
+    expect(api.extractAttachment).not.toHaveBeenCalled();
+    expect(result.current.phase.step).toBe('idle');
+  });
+
+  it('a failure that arrives after Cancel says nothing', async () => {
+    api.getTranslation.mockRejectedValue(new ApiError(404, 'none'));
+    let refuse: (e: unknown) => void = () => {};
+    api.extractAttachment.mockReturnValue(new Promise<ExtractionJob>((_, reject) => { refuse = reject; }));
+    const { result } = setup();
+    let started: Promise<void> = Promise.resolve();
+    act(() => { started = result.current.start(); });
+    await waitFor(() => expect(api.extractAttachment).toHaveBeenCalled());
+    act(() => result.current.cancel());
+    await act(async () => { refuse(new ApiError(409, 'This document is already being read. Wait for it to finish.')); await started; });
+    expect(result.current.phase.step).toBe('idle');
+  });
+
+  it('a failed accept stays on the translation with the error; going back still discards it', async () => {
+    api.getTranslation.mockResolvedValue(translation('pending_review', 'tr-9'));
+    const { result } = setup();
+    await act(() => result.current.start());
+    api.acceptTranslation.mockRejectedValueOnce(new ApiError(409, 'Could not accept right now.'));
+    await act(() => result.current.acceptNewTranslation('My edit'));
+    expect(result.current.phase).toMatchObject({ step: 'translation', busy: false, error: 'Could not accept right now.' });
+    expect(api.extractAttachment).not.toHaveBeenCalled();
+    act(() => result.current.cancel());
+    expect(api.discardTranslation).toHaveBeenCalledWith('tr-9');
+    expect(result.current.phase.step).toBe('idle');
   });
 
   it('apply with nothing chosen does nothing', async () => {

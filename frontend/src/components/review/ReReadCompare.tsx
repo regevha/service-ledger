@@ -63,7 +63,7 @@ export function ReReadCompare({
         const group = `reread-${i}`;
         const choice = choices[row.name] ?? 'keep';
         return (
-          <fieldset key={row.name} className="reread-row" data-field={row.name} disabled={applying}>
+          <fieldset key={row.name} className="reread-field" data-field={row.name} disabled={applying}>
             <legend className="reread-label">{row.label}</legend>
             <div className="reread-values">
               <div>

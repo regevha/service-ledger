@@ -352,6 +352,12 @@ export function ReportDetailScreen({
         </div>
       ) : report && template && reread.phase.step !== 'idle' ? (
         reread.phase.step === 'translation' ? (
+          <>
+          {reread.phase.error && (
+            <div className="banner banner-crit" role="alert">
+              {reread.phase.error}
+            </div>
+          )}
           <TranslationReview
             reread
             translation={reread.phase.translation}
@@ -362,6 +368,7 @@ export function ReportDetailScreen({
             onTranslateAgain={() => undefined}
             onCancel={reread.cancel}
           />
+          </>
         ) : reread.phase.step === 'compare' ? (
           <ReReadCompare
             template={template}

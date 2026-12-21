@@ -22,7 +22,7 @@ import {
 export type ReReadPhase =
   | { step: 'idle' }
   | { step: 'working'; what: 'translating' | 'reading' }
-  | { step: 'translation'; translation: Translation; busy: boolean }
+  | { step: 'translation'; translation: Translation; busy: boolean; error: string | null }
   | { step: 'compare'; job: ExtractionJob; applying: boolean; error: string | null }
   | { step: 'error'; message: string };
 
@@ -57,13 +57,19 @@ export function useReRead({
   // Leaving the screen stops the waiting (the job itself is left to finish; a later re-read picks up where it stands).
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const fail = useCallback((e: unknown, fallback: string) => {
-    if (e instanceof PollAborted) return;
+  const fail = useCallback((e: unknown, fallback: string, signal: AbortSignal) => {
+    // Cancelled meanwhile: the person is back on the report, so a late failure says nothing.
+    if (e instanceof PollAborted || signal.aborted) return;
     show({ step: 'error', message: messageOf(e, fallback) });
   }, [show]);
 
   const runJob = useCallback(async (start: () => Promise<ExtractionJob>, signal: AbortSignal): Promise<ExtractionJob | null> => {
     const job = await start();
+    // Cancel was pressed while the request was on its way: no one is waiting for this job, so stop it.
+    if (signal.aborted) {
+      void cancelExtractionJob(job.id).catch(() => undefined);
+      throw new PollAborted();
+    }
     jobIdRef.current = job.id;
     const done = await pollExtractionJob(job.id, { timeoutMs: Infinity, signal });
     jobIdRef.current = null;
@@ -100,42 +106,46 @@ export function useReRead({
       if (ac.signal.aborted) return;
       // A new translation left waiting by an earlier re-read: review it first.
       if (current?.status === 'pending_review') {
-        show({ step: 'translation', translation: current, busy: false });
+        show({ step: 'translation', translation: current, busy: false, error: null });
         return;
       }
       if (current?.status === 'accepted') {
         const done = await runJob(() => translateAttachment(attachmentId, [], { reread: true }), ac.signal);
         if (!done) return;
         const next = await getTranslation(attachmentId);
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted) {
+          // Cancelled while the new translation was being fetched: it is waiting for a review no one will do.
+          if (next.status === 'pending_review') void discardTranslation(next.id).catch(() => undefined);
+          return;
+        }
         if (next.status === 'pending_review') {
-          show({ step: 'translation', translation: next, busy: false });
+          show({ step: 'translation', translation: next, busy: false, error: null });
           return;
         }
       }
       await readFields(ac.signal);
     } catch (e) {
-      fail(e, 'Could not start the re-read.');
+      fail(e, 'Could not start the re-read.', ac.signal);
     }
   }, [attachmentId, fail, readFields, runJob, show]);
 
   const settleTranslation = useCallback(async (act: (t: Translation) => Promise<unknown>, fallback: string) => {
     const p = phaseRef.current;
     if (p.step !== 'translation' || p.busy) return;
-    show({ ...p, busy: true });
+    show({ ...p, busy: true, error: null });
     const ac = new AbortController();
     abortRef.current = ac;
     try {
       await act(p.translation);
     } catch (e) {
-      // Stay on the translation: nothing typed is lost, and the person can try again or cancel.
-      show({ step: 'error', message: messageOf(e, fallback) });
+      // Stay on the translation: nothing typed is lost, and the person can try again or go back (which drops it).
+      show({ ...p, busy: false, error: messageOf(e, fallback) });
       return;
     }
     try {
       await readFields(ac.signal);
     } catch (e) {
-      fail(e, 'Could not read the document.');
+      fail(e, 'Could not read the document.', ac.signal);
     }
   }, [fail, readFields, show]);
 

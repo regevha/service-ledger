@@ -27,7 +27,7 @@ export function ReviewActions({
   return (
     <>
     {onReread && (
-      <div className="reread-row">
+      <div className="reread-start-row">
         <button
           type="button"
           className="btn"
