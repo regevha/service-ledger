@@ -83,10 +83,11 @@ Rebuilt by the audit of 2026-11-14; head re-checked 2026-12-12 on `main` @ 5b6c4
 |---|---|---|---|
 | 0031 | `0031_report_photos` | SL-163 (report photos) | merged (report photos wave 1) |
 | 0032 | `0032_instrument_lab_manager` | SL-177 (lab manager) | lab manager wave 1 (next migration) |
-| 0033 | `0033_drop_report_technician_name` (destructive, owner's yes on the PR) | SL-181 (lab manager) | lab manager wave 4 |
-| 0034 | `0034_users` | SL-38 | C |
-| 0035 | `0035_audit_events` (pending CCR-03) | SL-44 | C |
-| 0036 | `0036_sign_in_failures` (pending CCR-05) | SL-49 | C |
+| 0033 | `0033_inferred_by_model` | SL-222 (#645) | next migration |
+| 0034 | `0034_drop_report_technician_name` (destructive, owner's yes on the PR) | SL-181 (lab manager) | lab manager wave 4 |
+| 0035 | `0035_users` | SL-38 | C |
+| 0036 | `0036_audit_events` (pending CCR-03) | SL-44 | C |
+| 0037 | `0037_sign_in_failures` (pending CCR-05) | SL-49 | C |
 
 The task rows of SL-38, SL-44 and SL-49 below still name their old numbers (0018 to 0020); this ledger wins.
 
@@ -398,7 +399,7 @@ Issue #450. The owner settled all six questions on 2026-12-15 ("keep it simple a
 | SL-179 | Lab manager on the instrument editor and page, read-only on review, name boxes removed from intake | frontend-dev | 1 | | AC-01, AC-02, AC-05, AC-06 | todo |
 | SL-178 | Lab manager read from the instrument on the server: API, filters, CSV, PDF, generated types, tests | backend-dev | 2 | SL-177 | AC-01, AC-03 to AC-11 | todo |
 | SL-180 | Browser tests; e2e markers no longer use the per-report name | e2e-tester | 3 | SL-178, SL-179 | AC-01 to AC-08 | todo |
-| SL-181 | Drop `reports.technician_name` (migration 0033), **destructive: merges only after the owner's yes on its PR** | db-engineer | 4 | SL-180 | AC-13 | todo |
+| SL-181 | Drop `reports.technician_name` (migration 0034), **destructive: merges only after the owner's yes on its PR** | db-engineer | 4 | SL-180 | AC-13 | todo |
 
 Order: SL-177 and SL-179 run in parallel (disjoint files; the frontend builds against API.md). SL-177 merges on its own (adds a nullable column; nothing reads it yet). SL-178 starts after SL-177 is merged. SL-178, SL-179 and SL-180 ship in **one PR** on SL-180's branch, because the e2e specs use the per-report name as their marker and neither half passes the e2e suite alone (as SL-172 shipped in SL-173's PR); SL-180.yml therefore also lists SL-178's and SL-179's files, and SL-180 runs only after both are committed, so no two running tasks share a file. The real-app look for SL-179 happens on that branch. SL-181 comes last, after that PR is merged, and its PR waits for the owner's yes. Two migrations instead of one so that the destructive drop is a small PR of its own and never holds up the feature; the migration rules (one per wave, one open migration PR) hold. Specs: `docs/tasks/SL-177.yml` to `SL-181.yml`.
 
