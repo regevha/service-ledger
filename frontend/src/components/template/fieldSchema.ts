@@ -38,6 +38,8 @@ export function fieldToPayload(field: TemplateField): TemplateFieldPayload {
     ...(field.options ? { options: field.options } : {}),
     ...(field.item_schema ? { item_schema: field.item_schema } : {}),
     ...(field.filled_by_person ? { filled_by_person: true } : {}),
+    ...(field.inferred_by_model ? { inferred_by_model: true } : {}),
+    ...(field.inferred_by_model && field.accept_level != null ? { accept_level: field.accept_level } : {}),
     ...(field.optional ? { optional: true } : {}),
     ...(field.source ? { source: field.source } : {}),
   };
@@ -61,6 +63,12 @@ export function templateProblems(fields: TemplateField[]): string[] {
     seen.add(key);
   }
   if (repeated.size > 0) problems.push(`Field names must be unique: ${[...repeated].join(', ')} appears more than once.`);
+  for (const f of fields) {
+    const level = f.accept_level;
+    if (f.inferred_by_model && level != null && !(level > 0 && level <= 1)) {
+      problems.push(`${f.name.trim() || 'An inferred field'}: the accept level must be above 0 and at most 100 percent.`);
+    }
+  }
   for (const f of fields) {
     const label = f.name.trim() || 'A choice field';
     if ((f.type === 'enum' || f.type === 'enum[]') && (f.options ?? []).length === 0) {

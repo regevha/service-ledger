@@ -29,6 +29,9 @@ export function ReviewField({
   onChange: (value: unknown) => void;
   onMarkChecked: () => void;
 }) {
+  // An inferred field's own level may sit below the global threshold (accepted, but "not sure") or above it.
+  const level = field.inferred_by_model ? (field.accept_level ?? fieldConfidenceThreshold) : fieldConfidenceThreshold;
+  const unsure = confidence !== undefined && !flagged && confidence >= level && confidence < fieldConfidenceThreshold;
   return (
     <div
       className={`field ${flagged ? 'pending' : 'ok'}`}
@@ -53,9 +56,11 @@ export function ReviewField({
           confidence !== undefined && (
             <ConfidenceBadge
               confidence={confidence}
-              threshold={fieldConfidenceThreshold}
+              threshold={Math.max(level, fieldConfidenceThreshold)}
               label={placeholderValues ? 'sample value' : undefined}
               checked={!flagged}
+              unsure={unsure}
+              needsReview={Boolean(field.inferred_by_model) && flagged}
             />
           )
         )}

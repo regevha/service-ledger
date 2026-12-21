@@ -20,6 +20,17 @@ describe('ConfidenceBadge', () => {
     expect(container.querySelector('.badge-good')).not.toBeNull();
   });
 
+  it('an unsure accepted read says "not sure" in the warn colour, without "review"', () => {
+    const { container } = render(<ConfidenceBadge confidence={0.65} threshold={0.7} checked unsure />);
+    expect(text(container)).toBe('65% confident · not sure');
+    expect(container.querySelector('.badge-warn')).not.toBeNull();
+  });
+
+  it('a read that needs review says so whatever its number', () => {
+    const { container } = render(<ConfidenceBadge confidence={0.95} threshold={0.7} needsReview />);
+    expect(text(container)).toBe('95% confident · review');
+  });
+
   it('an explicit label wins', () => {
     expect(text(render(<ConfidenceBadge confidence={0.6} threshold={0.85} label="not found" />).container)).toBe('not found');
   });

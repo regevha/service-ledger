@@ -156,12 +156,21 @@ export function ReviewScreen({
   const personFields = new Set(template.field_schema.fields.filter((f) => f.filled_by_person).map((f) => f.name));
   // Fields that may be left empty (root cause): empty is a fine answer, not a doubt.
   const optionalFields = new Set(template.field_schema.fields.filter((f) => f.optional).map((f) => f.name));
+  // Fields the model infers (not printed on the form): each may be accepted from its own level.
+  const inferredLevels = new Map(
+    template.field_schema.fields.filter((f) => f.inferred_by_model).map((f) => [f.name, f.accept_level ?? fieldConfidenceThreshold]),
+  );
   const isFlagged = (name: string) => {
     if (checked.has(name)) return false;
     if (personFields.has(name) && !readOnly) return true;
     if (optionalFields.has(name) && isEmptyValue(fields[name])) return false;
     const confidence = fieldConfidences[name];
-    return confidence !== undefined && confidence < fieldConfidenceThreshold;
+    // No confidence known (a saved report): nothing to judge by.
+    if (confidence === undefined) return false;
+    const level = inferredLevels.get(name);
+    // An inferred field with no value is no reading, however sure the model said it was.
+    if (level !== undefined && isEmptyValue(fields[name])) return true;
+    return confidence < (level ?? fieldConfidenceThreshold);
   };
   const reportDateConfidence = fieldConfidences.report_date;
   const reportDateFlagged = isFlagged('report_date');

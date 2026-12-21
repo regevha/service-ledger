@@ -88,6 +88,8 @@ export interface TemplateFieldPayload {
   options?: string[];
   item_schema?: ItemSchemaColumn[];
   filled_by_person?: boolean;
+  inferred_by_model?: boolean;
+  accept_level?: number | null;
   optional?: boolean;
   source?: FieldSource;
 }

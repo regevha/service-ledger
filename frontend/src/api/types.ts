@@ -131,6 +131,10 @@ export interface TemplateField {
   item_schema?: ItemSchemaColumn[];
   /** Filled in by a person, not printed on the form: the model only suggests it, and Review always asks to check it. */
   filled_by_person?: boolean;
+  /** Not printed on the form: the model proposes a value and Review accepts it from `accept_level` up. */
+  inferred_by_model?: boolean;
+  /** Fraction (0 to 1] for an inferred field; absent or null means the app's global field threshold. */
+  accept_level?: number | null;
   /** May be left empty: when the form does not state it, an empty value is not flagged on Review. */
   optional?: boolean;
   /** Where on a sample PDF the field was picked; absent for a field typed by hand. */
