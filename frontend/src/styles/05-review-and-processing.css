@@ -34,6 +34,7 @@
   position: sticky;
   top: 12px;
   height: calc(100vh - 24px);
+  height: calc(100dvh - 24px);
   min-height: 420px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -199,8 +200,10 @@
   color: var(--crit);
   border-color: var(--crit);
 }
-.btn.danger:hover:not(:disabled) {
-  background: var(--crit-soft);
+@media (hover: hover) {
+  .btn.danger:hover:not(:disabled) {
+    background: var(--crit-soft);
+  }
 }
 /* Pressed: fills solid red, like the confirming button it leads to. */
 .btn.danger:active:not(:disabled) {
@@ -213,9 +216,11 @@
   border-color: var(--crit);
   color: var(--on-crit);
 }
-.btn.danger.solid:hover:not(:disabled) {
-  background: var(--crit);
-  filter: brightness(1.08);
+@media (hover: hover) {
+  .btn.danger.solid:hover:not(:disabled) {
+    background: var(--crit);
+    filter: brightness(1.08);
+  }
 }
 .btn.danger:disabled {
   color: var(--text-faint);
@@ -296,7 +301,11 @@
   color: var(--text);
   cursor: pointer;
 }
-.row-menu-item:hover:not(:disabled),
+@media (hover: hover) {
+  .row-menu-item:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
 .row-menu-item:focus-visible {
   background: var(--surface-2);
 }
@@ -382,9 +391,11 @@
   color: var(--text-muted);
   cursor: pointer;
 }
-.date-input-pick:hover {
-  background: var(--surface-2);
-  color: var(--text);
+@media (hover: hover) {
+  .date-input-pick:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
 }
 /* The browser's own picker, opened from the button; the box itself stays hidden. */
 .date-input-native {
@@ -488,8 +499,10 @@
     text-align: left;
     cursor: pointer;
   }
-  .review-rail-item:hover {
-    background: var(--surface-2);
+  @media (hover: hover) {
+    .review-rail-item:hover {
+      background: var(--surface-2);
+    }
   }
   .review-rail-item.flagged {
     background: var(--flag-soft);

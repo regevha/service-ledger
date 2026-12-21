@@ -134,7 +134,8 @@
   text-align:center;
   text-decoration:none;
 }
-.ei-subnav a:hover,.ei-subnav a[aria-current='page'] { color:var(--accent-strong); }
+@media (hover: hover) { .ei-subnav a:hover { color:var(--accent-strong); } }
+.ei-subnav a[aria-current='page'] { color:var(--accent-strong); }
 .ei-subnav a[aria-current='page'] { border-color:var(--accent); }
 .ei-tab-count {
   padding:0 6px;

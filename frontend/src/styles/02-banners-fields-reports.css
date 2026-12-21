@@ -240,7 +240,13 @@
   font-size: 1.1rem;
   line-height: 1;
 }
-.row-remove.icon:hover,
+@media (hover: hover) {
+  .row-remove.icon:hover {
+    color: var(--crit);
+    border-color: var(--crit);
+    background: var(--crit-soft);
+  }
+}
 .row-remove.icon:focus-visible {
   color: var(--crit);
   border-color: var(--crit);
@@ -334,7 +340,11 @@
   color: inherit;
   white-space: nowrap;
 }
-.sort-head:hover,
+@media (hover: hover) {
+  .sort-head:hover {
+    color: var(--text);
+  }
+}
 .sort-head-active {
   color: var(--text);
 }
@@ -360,8 +370,10 @@
   cursor: pointer;
   width: 100%;
 }
-.report-row-body:hover {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .report-row-body:hover {
+    background: var(--accent-soft);
+  }
 }
 /* The Status cell holds the status pill and, with photos or email, a photo count and a By email pill. On a narrow
    column they wrap onto a second line instead of being cut off at the cell's edge (UX review should-fix 1; the
