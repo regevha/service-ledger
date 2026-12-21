@@ -24,6 +24,21 @@ async function repairFields(request: APIRequestContext) {
   return templates[0].field_schema.fields as { name: string; filled_by_person?: boolean; inferred_by_model?: boolean; accept_level?: number }[];
 }
 
+// What each test made (a unit, its model and its template), removed after it; the reports go with the unit.
+const made: { instrumentId: string; templateId: string; model: string }[] = [];
+
+test.afterEach(async ({ request }) => {
+  for (const m of made.splice(0)) {
+    await expect
+      .poll(async () => (await request.delete(`${API}/instruments/${m.instrumentId}`)).status(), { intervals: [200, 500], timeout: TIMEOUT.ui })
+      .not.toBe(409);
+    await request.delete(`${API}/report-templates/${m.templateId}`);
+    const models = await (await request.get(`${API}/instrument-models`)).json();
+    const record = models.find((r: { name: string }) => r.name === m.model);
+    if (record) await request.delete(`${API}/instrument-models/${record.id}`);
+  }
+});
+
 /**
  * A repair report found in the list by `marker` (its lab manager). No seeded template has a field a person fills
  * in, so this makes a model of its own whose repair template has one, `repair_outcome`.
@@ -41,6 +56,7 @@ async function seedPersonReport(request: APIRequestContext, marker: string, fina
     await request.post(`${API}/report-templates`, { data: { instrument_type: 'flow_cytometer', report_type: 'repair', model, fields } }),
     'make template'
   );
+  made.push({ instrumentId: instrument.id, templateId: template.id, model });
   const { reportId } = await seedReport(request, { model, reportType: 'repair', templateId: template.id, instrumentId: instrument.id, finalize });
   return reportId;
 }
