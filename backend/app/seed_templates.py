@@ -62,7 +62,8 @@ REPAIR_FIELDS = [
         "type": "enum[]",
         "unit": None,
         "notes": "lab-manager-assigned, not on the source form; any number of the choices (repair reports only)",
-        "filled_by_person": True,
+        "inferred_by_model": True,
+        "accept_level": 0.6,
         "options": ["fluidics", "optics", "electronics", "software"],
     },
 ]
@@ -232,7 +233,8 @@ CYTOFLEX_S_REPAIR_FIELDS = [
         "type": "enum[]",
         "unit": None,
         "notes": "lab-manager-assigned, not on the source form; any number of the choices (repair reports only)",
-        "filled_by_person": True,
+        "inferred_by_model": True,
+        "accept_level": 0.6,
         "options": ["fluidics", "optics", "electronics", "software"],
     },
 ]

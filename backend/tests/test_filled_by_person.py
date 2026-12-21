@@ -52,11 +52,12 @@ def test_update_can_set_and_clear_filled_by_person(client):
 
 
 def test_seed_marks_every_lab_manager_field_and_nothing_else():
+    """A lab-manager field is either typed by a person or inferred by the model (fault category, #645)."""
     marked, unmarked_manager_fields = [], []
     for _report_type, _model, fields in seed_templates.TEMPLATE_ROWS:
         for field in fields:
             manager = str(field.get("notes") or "").startswith("lab-manager-assigned")
-            if field.get("filled_by_person"):
+            if field.get("filled_by_person") or field.get("inferred_by_model"):
                 assert manager, f"{field['name']} is marked but its notes do not say lab-manager-assigned"
                 marked.append(field["name"])
             elif manager:
