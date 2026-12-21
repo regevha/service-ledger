@@ -24,6 +24,8 @@ export function TranslationReview({
   onAccept,
   onDiscard,
   onTranslateAgain,
+  reread = false,
+  onCancel,
 }: {
   translation: Translation;
   originalUrl: string;
@@ -32,6 +34,10 @@ export function TranslationReview({
   onAccept: (editedText: string | undefined) => void;
   onDiscard: () => void;
   onTranslateAgain: (includePages: number[]) => void;
+  /** A re-read of a saved report: the earlier translation stays in force until this one is accepted, and Translate again is not offered. */
+  reread?: boolean;
+  /** Re-read only: stop the re-read and go back to the report, dropping this translation. */
+  onCancel?: () => void;
 }) {
   const original = translation.model_text ?? '';
   const [text, setText] = useState(original);
@@ -69,11 +75,13 @@ export function TranslationReview({
 
   return (
     <div className="section" id="translation-review">
-      <div className="section-title">Check the English translation</div>
+      <div className="section-title">{reread ? 'Re-read: check the new English translation' : 'Check the English translation'}</div>
       <p className="hint-text">
         This document was in {translation.source_language === 'he' ? 'Hebrew' : 'another language'} (about{' '}
-        {Math.round((translation.hebrew_share ?? 0) * 100)}% Hebrew letters). Read it against the original, fix anything wrong, then accept: the
-        instrument, report type and fields are read from the accepted English. The English is shown here only and is not saved as a file.
+        {Math.round((translation.hebrew_share ?? 0) * 100)}% Hebrew letters). Read it against the original, fix anything wrong, then accept:{' '}
+        {reread
+          ? 'the fields are read again from the accepted English. Until you accept it, the earlier translation stays in use. The English is shown here only and is not saved as a file.'
+          : 'the instrument, report type and fields are read from the accepted English. The English is shown here only and is not saved as a file.'}
       </p>
 
       {other !== null && (
@@ -95,7 +103,7 @@ export function TranslationReview({
             Left out of the translation (instrument QC printouts): page{translation.ignored_pages.length > 1 ? 's' : ''}{' '}
             {translation.ignored_pages.map((p) => p.page).join(', ')}. They stay in the original file.
           </div>
-          <div className="cta-row" style={{ marginTop: 8 }}>
+          {!reread && <div className="cta-row" style={{ marginTop: 8 }}>
             {translation.ignored_pages.map((p) => (
               <button
                 key={p.page}
@@ -107,7 +115,7 @@ export function TranslationReview({
                 Include page {p.page}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       )}
 
@@ -163,12 +171,24 @@ export function TranslationReview({
       )}
 
       <div className="cta-row">
-        <button className="btn" disabled={busy} onClick={onDiscard} title="Go on with the original document, without a translation">
-          Discard and use the original
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={onDiscard}
+          title={reread ? 'Keep the earlier translation and read the document with it' : 'Go on with the original document, without a translation'}
+        >
+          {reread ? 'Discard and keep the earlier one' : 'Discard and use the original'}
         </button>
-        <button className="btn" disabled={busy} onClick={() => translateAgain(translation.included_pages)}>
-          Translate again
-        </button>
+        {!reread && (
+          <button className="btn" disabled={busy} onClick={() => translateAgain(translation.included_pages)}>
+            Translate again
+          </button>
+        )}
+        {reread && onCancel && (
+          <button className="btn" disabled={busy} onClick={onCancel} data-testid="reread-cancel">
+            Cancel re-read
+          </button>
+        )}
         <button className="btn primary" disabled={busy || blank} onClick={() => onAccept(edited ? text : undefined)}>
           {edited ? 'Accept my edits & continue →' : 'Accept & continue →'}
         </button>

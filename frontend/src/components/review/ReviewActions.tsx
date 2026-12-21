@@ -8,6 +8,8 @@ export function ReviewActions({
   onAskEdit,
   onSave,
   onRequestFinalize,
+  onReread,
+  rereadBlocked = null,
 }: {
   readOnly: boolean;
   flaggedCount: number;
@@ -17,8 +19,32 @@ export function ReviewActions({
   onAskEdit?: () => void;
   onSave: () => void;
   onRequestFinalize?: () => void;
+  /** "Re-read this document". Undefined hides it. */
+  onReread?: () => void;
+  /** Why it cannot be pressed now (unsaved edits); shown beside the button. */
+  rereadBlocked?: string | null;
 }) {
   return (
+    <>
+    {onReread && (
+      <div className="reread-row">
+        <button
+          type="button"
+          className="btn"
+          data-testid="reread-start"
+          onClick={onReread}
+          disabled={busy !== null || rereadBlocked !== null}
+          aria-describedby={rereadBlocked ? 'reread-blocked' : undefined}
+        >
+          Re-read this document
+        </button>
+        {rereadBlocked && (
+          <span className="hint-text" id="reread-blocked">
+            {rereadBlocked}
+          </span>
+        )}
+      </div>
+    )}
     <div className="review-actions" aria-busy={busy !== null}>
       <div className="review-actions-status">
         {readOnly ? (
@@ -63,5 +89,6 @@ export function ReviewActions({
         )}
       </div>
     </div>
+    </>
   );
 }
