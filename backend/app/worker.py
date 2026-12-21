@@ -203,10 +203,13 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
         return
 
     reread = bool((job.params or {}).get("reread"))
-    if not reread:  # a re-read keeps the translation in force until the new one is accepted
-        for earlier in attachment.translations:
-            if earlier.status != models.TranslationStatus.superseded:
-                earlier.status = models.TranslationStatus.superseded
+    for earlier in attachment.translations:
+        # A re-read keeps the translation in force (accepted) until the new one is accepted, and only
+        # replaces an earlier re-read translation still waiting for review.
+        if reread and earlier.status != models.TranslationStatus.pending_review:
+            continue
+        if earlier.status != models.TranslationStatus.superseded:
+            earlier.status = models.TranslationStatus.superseded
 
     if result is None and no_model:
         job.params = {**(job.params or {}), "model_called": False}

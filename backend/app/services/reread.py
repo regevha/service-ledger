@@ -14,6 +14,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services import downtime
 from app.services.domain_errors import ConflictError, InvalidError, NotFoundError
 from app.services.job_limits import find_unfinished_job
 
@@ -90,6 +91,18 @@ def apply_preview(db: Session, job_id: uuid.UUID, fields: list[str]) -> models.R
                 raise InvalidError("The re-read found no service date (report_date).")
         elif name not in read:
             raise InvalidError(f"The re-read has no field named {name}.")
+
+    if REPORT_DATE_KEY in fields:
+        template = report.applied_template
+        if template is not None and template.report_type == models.ReportType.repair:
+            problem = downtime.order_problem(
+                report.fault_noticed_date,
+                report.fault_noticed_half or downtime.DEFAULT_START_HALF,
+                date.fromisoformat(result["report_date"]),
+                report.service_end_half or downtime.DEFAULT_END_HALF,
+            )
+            if problem:
+                raise InvalidError(problem)
 
     chosen = [name for name in fields if name != REPORT_DATE_KEY]
     report.extracted_fields = {**(report.extracted_fields or {}), **{name: read[name] for name in chosen}}
