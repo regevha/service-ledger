@@ -42,6 +42,11 @@ from app.services.page_text import (
     page_words,
     render_pdf_page,
 )
+from app.services.reread import (
+    apply_preview,
+    require_in_review,
+    require_no_read_in_flight,
+)
 from app.services.text_reader import extract_text
 from app.services.translation import translation_gate
 
@@ -433,7 +438,11 @@ def classify_attachment(attachment_id: uuid.UUID, db: Session = Depends(get_db))
     response_model=schemas.ExtractionJobOut,
     status_code=202,
 )
-def extract_attachment(attachment_id: uuid.UUID, db: Session = Depends(get_db)):
+def extract_attachment(
+    attachment_id: uuid.UUID,
+    payload: schemas.ExtractRequest | None = None,
+    db: Session = Depends(get_db),
+):
     """§4 step 4-5 / §9 / §3: enqueue an extract job against the report's
     already-resolved template and return immediately — `app.worker` runs the
     actual Claude vision call asynchronously. The 409 here is still checked
@@ -455,19 +464,29 @@ def extract_attachment(attachment_id: uuid.UUID, db: Session = Depends(get_db)):
         # silently overwrite extracted_fields and revert status back to
         # "extracted" while finalized_at stays set.
         raise HTTPException(409, "Cannot extract an attachment on a finalized report.")
+    preview = bool(payload and payload.preview)
+    if preview:
+        # A re-read (issue #643): only on a report in review, and it never returns a running job.
+        require_in_review(report)
     blocked = translation_gate(attachment)
     if blocked:
         raise HTTPException(409, blocked)
 
-    running = find_unfinished_job(db, attachment_id, models.ExtractionJobKind.extract)
-    if running is not None:
-        return running
+    if preview:
+        require_no_read_in_flight(
+            db, attachment_id, (models.ExtractionJobKind.extract, models.ExtractionJobKind.translate)
+        )
+    else:
+        running = find_unfinished_job(db, attachment_id, models.ExtractionJobKind.extract)
+        if running is not None:
+            return running
     enforce_job_limits(db, attachment_id, models.ExtractionJobKind.extract)
 
     job = models.ExtractionJob(
         attachment_id=attachment_id,
         kind=models.ExtractionJobKind.extract,
         status=models.ExtractionJobStatus.pending,
+        params={"preview": True, "template_id": str(report.template_id)} if preview else None,
         started_at=datetime.now(timezone.utc),
     )
     db.add(job)
@@ -485,6 +504,19 @@ def get_extraction_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
     if not job:
         raise HTTPException(404, "Extraction job not found")
     return job
+
+
+@router.post("/extraction-jobs/{job_id}/apply", response_model=schemas.ReportOut)
+def apply_extraction_preview(job_id: uuid.UUID, payload: schemas.ApplyPreviewRequest, db: Session = Depends(get_db)):
+    """Re-read (issue #643): write the chosen fields of a finished preview reading into the report.
+    Nothing else about the report changes; it stays in review."""
+    # Local import: the report builder lives in the reports router.
+    from app.routers.reports import (
+        _report_out,
+    )
+
+    report = apply_preview(db, job_id, payload.fields)
+    return _report_out(db, report)
 
 
 @router.post("/extraction-jobs/{job_id}/approve", response_model=schemas.ExtractionJobOut)
