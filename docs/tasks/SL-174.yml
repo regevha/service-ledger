@@ -1,0 +1,37 @@
+id: SL-174
+title: Review follow-ups on the server (finalized documents, photo lock, temp-file and metadata tests)
+owner: backend-dev
+branch: SL-174-review-follow-ups-server
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- backend/app/routers/attachments.py
+- backend/app/routers/report_photos.py
+- backend/app/services/report_photos.py
+- backend/tests/test_attachment_finalized.py
+- backend/tests/test_report_photos_api.py
+- backend/tests/test_report_photos_service.py
+- backend/tests/test_report_photos_privacy.py
+- backend/tests/test_error_paths.py
+- frontend/src/generated/api-schema.ts
+- backend/mypy-baseline.txt
+- docs/tasks/SL-174.yml
+read_first:
+- docs/features/report-photos/API.md
+- /mnt/project-files/service-ledger/reviews/report-photos-review-waves-1-4.md (M4, L1, L2, L3; outside the repo)
+mode: team
+ui: false
+acceptance:
+- AC-02
+- AC-02a
+- AC-06
+- AC-21
+# From the independent review of waves 1 to 4 (2026-12-14); the owner okayed each item.
+# 1. L2: POST /reports/{id}/attachments refuses a finalized report with 409 (API.md, "POST /reports/{report_id}/attachments").
+#    Test that nothing is stored and no job starts.
+# 2. L1 (#517): photo caption change and delete check "finalized" under the report's row lock, like add.
+# 3. M4: the "no temporary file" test must be able to fail: patch starlette.formparsers.SpooledTemporaryFile (or
+#    assert the route takes no UploadFile/Form) and upload a body over 1 MB. Show it fails with UploadFile once.
+# 4. L3: the metadata test also tries XMP (with GPS), PNG text chunks, an ICC profile and a JPEG comment, and finds
+#    none of them in the stored photo or thumbnail.

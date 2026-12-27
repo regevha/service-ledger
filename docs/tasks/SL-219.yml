@@ -1,0 +1,25 @@
+id: SL-219
+title: "iPad UI fixes C: solid Save bar (#617), translation padding and tables (#618)"
+owner: lead
+branch: SL-219-review-polish
+wave: R2
+depends_on: []
+migration: false
+mode: direct
+ui: true
+files_touched:
+  - frontend/src/components/TranslationReview.tsx
+  - frontend/src/components/TranslationTablePreview.tsx
+  - frontend/src/components/TranslationTablePreview.test.tsx
+  - frontend/src/styles/04-instrument-detail.css
+  - frontend/src/styles/05-review-and-processing.css
+  - docs/tasks/SL-219.yml
+  - docs/tasks/SL-219.md
+acceptance: [SL-219]
+# Plan: project doc "claude/plan-ui-fixes-ipad-2026-12-19.md". Owner decision: real tables, small parser, no new package.
+# #626 (empty gap above the New report header) is NOT in this task: its cause needs a screenshot.
+#
+# Acceptance (testable):
+#   1. #617 The review Save bar has a solid background across the full card width and bottom safe-area padding.
+#   2. #618 The translation text has more padding; when it holds pipe tables, a preview under it draws them as tables.
+#   3. tsc, oxlint and vitest green; CI e2e green.

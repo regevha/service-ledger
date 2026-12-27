@@ -13,8 +13,10 @@ import {
   uploadAttachment,
   type ClassificationResult,
 } from './api';
+import { NOT_A_SERVICE_REPORT } from './labels';
 import { prepareUpload } from './imageUpload';
 import { stateForReportStatus, type BatchItem } from './batchState';
+import { batchConnectionLost, browserOnline, isUnreachable } from './connectionWording';
 
 // Several files at once: each runs the same steps the New report wizard runs for one (create the report, send
 // the file, check the language, identify the instrument and form, read the fields), without the screens in
@@ -27,7 +29,6 @@ import { stateForReportStatus, type BatchItem } from './batchState';
  */
 export async function runItem(
   file: File,
-  technician: string | null,
   update: (patch: Partial<BatchItem>) => void,
   signal: AbortSignal
 ): Promise<void> {
@@ -40,7 +41,7 @@ export async function runItem(
   };
   try {
     update({ state: 'uploading', message: undefined });
-    const report = await createReport({ technician_name: technician });
+    const report = await createReport();
     reportId = report.id;
     update({ reportId });
     let attachment;
@@ -76,6 +77,11 @@ export async function runItem(
     const classified = await pollExtractionJob(classification.id, { signal });
     if (classified.status === 'failed') throw new ApiError(0, classified.error_message || 'Identifying the form failed.');
     const result = classified.classification as unknown as ClassificationResult;
+    if (result.recognized === false) {
+      await dropDraft();
+      update({ state: 'attention', message: NOT_A_SERVICE_REPORT });
+      return;
+    }
     if (!result.resolved_template_id || !result.resolved_instrument_id) {
       const guess = [result.instrument?.value, result.report_type?.value].filter(Boolean).join(' / ');
       await dropDraft();
@@ -102,6 +108,10 @@ export async function runItem(
     }
     // The draft holds nothing worth keeping, and a retry makes a fresh one.
     await dropDraft();
+    if (e instanceof ApiError && isUnreachable(e.message)) {
+      update({ state: 'failed', message: batchConnectionLost(browserOnline()) });
+      return;
+    }
     update({ state: 'failed', message: e instanceof ApiError ? e.message : 'Something went wrong. Try this file again on its own.' });
   }
 }

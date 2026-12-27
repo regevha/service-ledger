@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './coverage';
 import { API_BASE, seedReport } from './helpers/api';
 
 // A condition on a number in the report ("labor hours above 5"): the answer to a plain-words question can carry

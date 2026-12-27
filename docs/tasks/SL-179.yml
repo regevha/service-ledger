@@ -1,0 +1,54 @@
+id: SL-179
+title: Lab manager on the instrument editor and page, read-only on review, name boxes removed from intake
+owner: frontend-dev
+branch: SL-179-lab-manager-screens
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/api/types.ts
+- frontend/src/api/reports.ts
+- frontend/src/batchRun.ts
+- frontend/src/components/InstrumentForm.tsx
+- frontend/src/components/InstrumentDetailScreen.tsx
+- frontend/src/components/ReviewScreen.tsx
+- frontend/src/components/review/ReviewHeader.tsx
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/IntakeFlow.tsx
+- frontend/src/components/intake/IntakeScreen.tsx
+- frontend/src/components/intake/useIntakeSteps.ts
+- frontend/src/components/BatchIntake.tsx
+- frontend/src/styles/01-shell-forms-intake.css
+- frontend/src/styles/10-pdf-picker-and-home.css
+- frontend/src/styles/07-report-page-and-phone.css
+- docs/tasks/SL-179.yml
+read_first:
+- docs/features/lab-manager/DESIGN.md
+- docs/features/lab-manager/API.md
+- docs/features/lab-manager/PRODUCT.md#acceptance-criteria (AC-01, AC-02, AC-05, AC-06)
+- frontend/src/components/InstrumentForm.tsx (the Distributor box and the save payloads)
+- frontend/src/components/review/ReviewHeader.tsx
+mode: team
+ui: true
+acceptance:
+- AC-01
+- AC-02
+- AC-05
+- AC-06
+# Ships in one PR with SL-178 and SL-180 (branch SL-180-...). Build against API.md; it does not need SL-178's
+# generated schema (types.ts is hand-written). Can start at once, in parallel with SL-177.
+# 1. types.ts: Instrument, InstrumentCreate and InstrumentUpdate gain lab_manager; createReport's payload loses
+#    technician_name (reports.ts). Report and ReportListItem keep technician_name (now the instrument's value).
+# 2. InstrumentForm: "Lab manager" box after Distributor, sent trimmed, empty as null, on create and edit.
+# 3. InstrumentDetailScreen header line: " · Lab manager: <name>" when set.
+# 4. Review: ReviewScreen takes an optional labManager and ReviewHeader shows "Lab manager: <name>"
+#    (data-testid review-lab-manager) as plain text, nothing when null; IntakeFlow and ReportDetailScreen pass
+#    report.technician_name.
+# 5. Remove the intake "Your name (optional)" box (IntakeScreen, IntakeFlow state, useIntakeSteps) and the batch
+#    "Technician" box (BatchIntake, batchRun.runItem's technician argument), and their CSS (.intake-name*,
+#    .batch-tech).
+# Nothing else changes: list rows, sort, filters, chips, saved filters, kept search, model page and timeline keep
+# reading technician_name / the technician key.
+# Checks: npm run lint, type check, build, npm run test:coverage (Vitest). The e2e suite and the real-app look
+# (phone and desktop widths) run on the SL-180 branch, where the server half exists; the lead resumes this task
+# there for the look, or records it as unverified.

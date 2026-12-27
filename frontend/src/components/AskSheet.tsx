@@ -36,7 +36,7 @@ export function AskSheet({ onClose, onApply }: { onClose: () => void; onApply: (
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="ask-sheet" role="dialog" aria-modal="true" aria-label="Ask in plain words" data-testid="ask-sheet" ref={sheet}>
+      <div className="ask-sheet" role="dialog" aria-modal="true" aria-label="Search in plain words" data-testid="ask-sheet" ref={sheet}>
         <div className="ask-sheet-head">
           <strong>Search</strong>
           <button type="button" className="link-button ask-sheet-close" data-testid="ask-sheet-close" onClick={onClose}>

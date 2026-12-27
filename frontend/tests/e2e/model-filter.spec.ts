@@ -10,14 +10,17 @@ import { openReports } from './helpers/ui';
 
 type Unit = { id: string; name: string; serial: string; model: string; technician: string };
 
-/** One instrument of its own model, with one report on it (so lists and charts have something to show). */
+/**
+ * One instrument of its own model, with one report on it (so lists and charts have something to show). The unit's
+ * lab manager is a marker its report shows.
+ */
 async function unitWithReport(request: APIRequestContext, stamp: number, tag: string): Promise<Unit> {
   const model = `E2E-MF-${tag}-${stamp}`;
   const serial = `SN-MF-${tag}-${stamp}`;
   const name = `E2E MF ${tag} ${stamp}`;
   const technician = `E2E-MF-Tech-${tag}-${stamp}`;
   const created = await request.post(`${API_BASE}/instruments`, {
-    data: { name, model, manufacturer: 'E2E Maker', serial_number: serial },
+    data: { name, model, manufacturer: 'E2E Maker', serial_number: serial, lab_manager: technician },
   });
   expect(created.status()).toBe(201);
   const instrument = await created.json();
@@ -26,7 +29,7 @@ async function unitWithReport(request: APIRequestContext, stamp: number, tag: st
       data: { instrument_type: 'flow_cytometer', report_type: 'repair', model, fields: [{ name: 'summary', type: 'text' }] },
     })
   ).json();
-  const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: technician } })).json();
+  const report = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
   const confirmed = await request.patch(`${API_BASE}/reports/${report.id}/template`, {
     data: { instrument_id: instrument.id, template_id: template.id },
   });
@@ -97,7 +100,7 @@ test('Analytics: the same Model choice narrows the charts, and a maker change dr
 
   // These reports are not finalized, so count every status.
   await bar.getByLabel('Status').selectOption('all');
-  const perInstrument = page.getByTestId('reports-per-instrument-chart');
+  const perInstrument = page.getByTestId('reports-per-instrument-table');
   await expect(perInstrument).toContainText(a.name, { timeout: TIMEOUT.ui });
   await expect(perInstrument).toContainText(b.name);
 

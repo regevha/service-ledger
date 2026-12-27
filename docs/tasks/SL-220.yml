@@ -1,0 +1,44 @@
+id: SL-220
+title: "iOS Playwright coverage: iPad projects, rotation and iOS layout tests (#644)"
+owner: e2e-tester
+branch: SL-220-ios-webkit-tests
+wave: 1
+depends_on: []
+migration: false
+mode: team
+ui: true
+issue: 644
+files_touched:
+  - frontend/playwright.config.ts
+  - frontend/tests/e2e/ipad-rotation.spec.ts
+  - frontend/tests/e2e/ios-layout.spec.ts
+  - frontend/tests/e2e/phone-input-size.spec.ts
+  - frontend/tests/e2e/helpers/ios.ts
+  - .github/workflows/test.yml   # one line in the webkit job (devops area; see PLAN "How the WebKit tests run")
+  - docs/tasks/SL-220.yml
+  - docs/tasks/SL-220.md
+read_first:
+  - /home/claude/issue-644.md (the lead pastes it)
+  - docs/PLAN.md#ios-review-fault-category-accept-level-re-read-compare-issues-644-645-643 (task rows, PRs and merge order, How the WebKit tests run, Needs a real device, Conventions iOS)
+  - frontend/playwright.config.ts
+  - frontend/index.html
+  - frontend/src/styles/01-shell-forms-intake.css
+  - frontend/src/styles/03-analytics-tables.css (the min-width 640px table, around line 599)
+  - frontend/tests/e2e/phone-layout.spec.ts (tag and seeding pattern)
+  - PR #257 files phone-input-size.spec.ts (gh api repos/{owner}/{repo}/pulls/257/files)
+  - .github/workflows/test.yml (the webkit job, from line 579)
+acceptance: [AC-644-1, AC-644-2, AC-644-3, AC-644-4]
+# Tests only; no CSS or app change (that is SL-221, on a branch made from this commit; PR A carries both).
+# 1. Projects: `ipad` (Chromium, iPad Pro 11 sized touch viewport, grep @ipad, runs on every PR) and
+#    `ipad-webkit` (devices['iPad Pro 11'], grep @ipad, only with E2E_WEBKIT=1). `chromium` ignores @ipad.
+#    The webkit job runs --project=phone-webkit --project=ipad-webkit.
+# 2. @ipad: portrait and landscape on Home, Reports, Analytics (tables), a report's Review; rotation test
+#    (portrait, then setViewportSize to landscape, without reload): .wrap and the page use the landscape width,
+#    nothing scrolls sideways; the same after a reload.
+# 3. @phone and @ipad: every visible input/select/textarea computes to >= 16px (port of #257's spec);
+#    no :hover rule outside @media (hover: hover) (walk document.styleSheets); no rule uses 100vh without a
+#    dvh/svh declaration after it; a full-height panel fits the window.
+# 4. Expected before SL-221: the 16px, hover and 100vh checks fail; the rotation test may or may not fail in
+#    emulation. Report which failed in Chromium (run locally) and leave WebKit to the lead's Run workflow.
+#    Check each test by breaking the code once. Unique names, clean up, no absolute counts.
+# 5. List under Requests the findings the tests show that are outside SL-221's list (lead files issues).

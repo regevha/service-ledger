@@ -130,17 +130,15 @@ def test_labor_hours_rolled_up_by_instrument_and_fault_category(client, seeded):
         report_type=ReportType.preventive_maintenance,
         extracted_fields={"labor_hours": 4},  # PM has no fault_category at all
     )
-    # Installation/upgrade reports are not labor-tracked — even if a stray
-    # labor_hours value showed up here, it must not be counted.
     _make_report(
         seeded,
         model="FACSDiscover S8",
         report_type=ReportType.installation_upgrade,
-        extracted_fields={"labor_hours": 999},
+        extracted_fields={"labor_hours": 20},
     )
 
     body = client.get("/analytics/fleet").json()
-    assert body["total_labor_hours"] == 8.5
+    assert body["total_labor_hours"] == 28.5
     assert body["labor_hours_by_fault_category"] == {"fluidics": 3.0, "optics": 1.5}
 
     by_model = {row["model"]: row for row in body["labor_hours_by_instrument"]}
@@ -148,8 +146,8 @@ def test_labor_hours_rolled_up_by_instrument_and_fault_category(client, seeded):
     assert by_model["FACSAria III"]["report_count"] == 2
     assert by_model["LSRFortessa"]["total_labor_hours"] == 4.0
     assert by_model["LSRFortessa"]["report_count"] == 1
-    assert by_model["FACSDiscover S8"]["total_labor_hours"] == 0.0
-    assert by_model["FACSDiscover S8"]["report_count"] == 0
+    assert by_model["FACSDiscover S8"]["total_labor_hours"] == 20.0
+    assert by_model["FACSDiscover S8"]["report_count"] == 1
 
 
 def test_non_finalized_reports_never_contribute(client, seeded):
@@ -225,36 +223,37 @@ def test_reports_that_add_no_hours_are_counted_so_the_page_can_say_so(client, se
     _make_report(seeded, model="FACSAria III", report_type=ReportType.repair, extracted_fields={"labor_hours": 2})
     _make_report(seeded, model="FACSAria III", report_type=ReportType.repair, extracted_fields={"labor_hours": "n/a"})
     _make_report(seeded, model="LSRFortessa", report_type=ReportType.preventive_maintenance, extracted_fields={})
-    # Installation/upgrade never counts for hours and is not "missing" them either.
     _make_report(seeded, model="CytoFLEX S", report_type=ReportType.installation_upgrade, extracted_fields={})
     body = client.get("/analytics/fleet").json()
     assert body["total_labor_hours"] == 2.0
-    assert body["reports_without_labor_hours"] == 2
+    assert body["reports_without_labor_hours"] == 3
 
 
 def test_the_instrument_rollup_carries_the_institution(client, seeded):
     inst = seeded.query(Instrument).filter(Instrument.model == "FACSAria III").one()
-    inst.institution = "Bar-Ilan University"
+    inst.institution = "Alpha University"
     seeded.commit()
     body = client.get("/analytics/fleet").json()
     by_model = {row["model"]: row for row in body["labor_hours_by_instrument"]}
-    assert by_model["FACSAria III"]["institution"] == "Bar-Ilan University"
+    assert by_model["FACSAria III"]["institution"] == "Alpha University"
     assert by_model["LSRFortessa"]["institution"] == "Demo Institution"  # as seeded
 
 
 # ---------- the Reports-tab filters on analytics: status, lab manager, search ----------
 
 
-def _tech_report(db, tech, status, fields=None):
-    r = _make_report(db, model="FACSAria III", report_type=ReportType.repair, status=status, extracted_fields=fields or {"labor_hours": 2})
-    r.technician_name = tech
+def _tech_report(db, tech, status, fields=None, model="FACSAria III"):
+    """A report on the instrument of `model`, whose lab manager (the instrument's, as every report shows it) is
+    set to `tech`."""
+    r = _make_report(db, model=model, report_type=ReportType.repair, status=status, extracted_fields=fields or {"labor_hours": 2})
+    r.instrument.lab_manager = tech
     db.commit()
     return r
 
 
 def test_status_filter_defaults_to_finalized_and_can_include_drafts(client, seeded):
-    _tech_report(seeded, "Dana", ReportStatus.finalized, {"labor_hours": 2})
-    _tech_report(seeded, "Dana", ReportStatus.in_review, {"labor_hours": 5})
+    _tech_report(seeded, "Dana Example", ReportStatus.finalized, {"labor_hours": 2})
+    _tech_report(seeded, "Dana Example", ReportStatus.in_review, {"labor_hours": 5})
     assert client.get("/analytics/fleet").json()["total_labor_hours"] == 2.0
     assert client.get("/analytics/fleet", params={"status": "all"}).json()["total_labor_hours"] == 7.0
     assert client.get("/analytics/fleet", params={"status": "in_review"}).json()["total_labor_hours"] == 5.0
@@ -262,9 +261,10 @@ def test_status_filter_defaults_to_finalized_and_can_include_drafts(client, seed
 
 
 def test_lab_manager_filter_is_a_case_insensitive_partial_match(client, seeded):
-    _tech_report(seeded, "Dana Levi", ReportStatus.finalized, {"labor_hours": 2})
-    _tech_report(seeded, "Avi Cohen", ReportStatus.finalized, {"labor_hours": 3})
-    assert client.get("/analytics/fleet", params={"technician": "levi"}).json()["total_labor_hours"] == 2.0
+    _tech_report(seeded, "Dana Example", ReportStatus.finalized, {"labor_hours": 2})
+    _tech_report(seeded, "Sam Sample", ReportStatus.finalized, {"labor_hours": 3}, model="LSRFortessa")
+    assert client.get("/analytics/fleet", params={"technician": "EXAMPLE"}).json()["total_labor_hours"] == 2.0
+    assert client.get("/analytics/fleet", params={"technician": " sample "}).json()["total_labor_hours"] == 3.0
     assert client.get("/analytics/fleet", params={"technician": " "}).json()["total_labor_hours"] == 5.0
 
 

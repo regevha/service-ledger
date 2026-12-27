@@ -67,7 +67,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await page.goto('/#/new');
     await page.getByTestId('tab-new').click();
     await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     await page.waitForSelector('[data-testid="field-list"]', { timeout: TIMEOUT.flow });
     await page.click('button:has-text("Save corrections")');
     const toast = page.locator('.toast');

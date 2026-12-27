@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { plainMessage } from '../plainMessages';
 import {
   createSavedFilter,
   deleteSavedFilter,
@@ -54,10 +55,16 @@ function sameCriteria(a: ReportFilters, b: ReportFilters): boolean {
 export function SavedFilters({
   filters,
   onApply,
+  retryKey = 0,
+  pageFailed = false,
 }: {
   filters: ReportFilters;
   /** Replace the list's filters with these. */
   onApply: (filters: ReportFilters) => void;
+  /** Bumped by the page's own Try again, so that one button loads the saved filters again too. */
+  retryKey?: number;
+  /** The page's own load failed and says so: this row adds no second notice and no second Try again. */
+  pageFailed?: boolean;
 }) {
   const [items, setItems] = useState<SavedFilter[]>([]);
   const [cap, setCap] = useState(5);
@@ -72,14 +79,14 @@ export function SavedFilters({
   const [reloadNonce, setReloadNonce] = useState(0);
   const reload = () => setReloadNonce((n) => n + 1);
 
-  useAsyncEffect(
+  const { error: loadError, retry: retryLoad } = useAsyncEffect(
     async (isCancelled) => {
       const res = await listSavedFilters();
       if (isCancelled()) return;
       setItems(res.items);
       setCap(res.cap);
     },
-    [reloadNonce],
+    [reloadNonce, retryKey],
     'Could not load saved filters.'
   );
 
@@ -132,9 +139,7 @@ export function SavedFilters({
   return (
     <div className="saved-filters" data-testid="saved-filters">
       <select aria-label="Saved filters" value={activeId} onChange={(e) => apply(e.target.value)}>
-        <option value="">
-          Saved filters ({items.length} of {cap})
-        </option>
+        <option value="">{loadError ? 'Saved filters' : `Saved filters (${items.length} of ${cap})`}</option>
         {items.map((i) => (
           <option key={i.id} value={i.id}>
             {i.stale ? '⚠ ' : ''}
@@ -143,6 +148,15 @@ export function SavedFilters({
           </option>
         ))}
       </select>
+      {/* The banner-style LoadError does not fit in this row; the same plain wording and button, inline. */}
+      {loadError && !pageFailed && (
+        <span className="saved-filter-error" role="alert">
+          {plainMessage(loadError)}{' '}
+          <button type="button" className="btn small" onClick={retryLoad}>
+            Try again
+          </button>
+        </span>
+      )}
 
       {!naming && (
         <button

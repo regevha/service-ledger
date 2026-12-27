@@ -35,7 +35,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   await page.getByTestId('form-label').filter({ hasText: 'Manufacturer' }).locator('input').fill('E2E Maker');
   await page.getByTestId('form-label').filter({ hasText: 'Serial number' }).locator('input').fill(serial);
   await page.getByTestId('form-label').filter({ hasText: 'Room name' }).locator('input').fill('E2E Room');
-  await page.getByTestId('form-label').filter({ hasText: 'Institute' }).locator('input').fill('E2E University');
+  await page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input').fill('E2E University');
   await page.click('button:has-text("Create instrument")');
 
   // ---- Verify it landed in the list, active by default ----
@@ -63,7 +63,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   const nameInput = page.getByTestId('form-label').filter({ hasText: /^\s*Name/ }).locator('input');
   await nameInput.fill(`${uniqueName}-Renamed`);
   await page.getByTestId('form-label').filter({ hasText: 'Room name' }).locator('input').fill('New Room');
-  await page.getByTestId('form-label').filter({ hasText: 'Institute' }).locator('input').fill('E2E University');
+  await page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input').fill('E2E University');
   await page.getByTestId('form-label').filter({ hasText: 'Status' }).locator('select').selectOption('maintenance');
   await page.click('button:has-text("Save changes")');
 
@@ -111,6 +111,8 @@ test('editing an instrument to reuse another one\'s serial number shows an error
   await expect(page.locator('.section-title').first()).toContainText('Edit instrument');
 
   await page.click('button:has-text("Cancel")');
+  // The form still holds the edited serial number, so leaving it asks first (SL-194).
+  await page.locator('#leave-dialog').getByRole('button', { name: 'Discard changes' }).click();
   const rowB = page.getByTestId('instrument-row').filter({ hasText: nameB });
   await expect(rowB).toContainText(serialB);
 });

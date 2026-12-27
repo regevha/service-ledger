@@ -1,0 +1,20 @@
+id: SL-160
+title: "One script to set up Gmail email intake on Azure"
+owner: lead
+branch: SL-160-email-intake-setup
+wave: direct
+depends_on: []
+mode: direct
+migration: false
+ui: false
+files_touched:
+  - deploy/azure/setup-email-intake.sh
+  - deploy/azure/email-intake.env.example
+  - deploy/azure/update.sh
+  - deploy/azure/README.md
+  - .gitignore
+  - docs/tasks/SL-160.yml
+acceptance:
+  - "setup-email-intake.sh <name> creates or updates the Key Vault reference, identities, the poller job and the email settings on the API and the poller, and stops with the enrollment command when the Gmail credential is missing; status and off work; reruns are safe."
+  - "update.sh moves job-email-<name> to the new image when it exists."
+# Not run against Azure: checked with bash -n, shellcheck and a stand-in for the Azure CLI only.

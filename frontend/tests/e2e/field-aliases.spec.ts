@@ -73,6 +73,8 @@ test('create, edit and delete an alias group, with the rules explained', async (
     await page.getByRole('button', { name: 'Create group' }).click();
     await expect(page.locator('.banner-crit')).toContainText('are the same name');
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    // The form has typed names, so leaving it asks first (SL-194).
+    await page.locator('#leave-dialog').getByRole('button', { name: 'Discard changes' }).click();
     await expect(page.locator('.alias-group-label', { hasText: label })).toHaveCount(1);
 
     // Delete asks first.

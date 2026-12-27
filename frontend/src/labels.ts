@@ -26,8 +26,8 @@ export const INSTRUMENT_STATUS_LABEL: Record<InstrumentStatus, string> = {
 // of App.tsx into their own files.
 export const STATUS_LABEL: Record<ReportStatus, string> = {
   draft: 'Draft',
-  classified: 'Classified',
-  extracted: 'Extracted',
+  classified: 'Not read yet',
+  extracted: 'Ready to check',
   in_review: 'In review',
   finalized: 'Finalized',
 };
@@ -53,3 +53,6 @@ export const MAINTENANCE_STATE_LABEL: Record<MaintenanceState, string> = {
   due_soon: 'Due soon',
   overdue: 'Overdue',
 };
+
+// Shown when a file turns out not to be a service report (a photo, a blank page, other paper).
+export const NOT_A_SERVICE_REPORT = "This doesn't look like a service report. Choose another file.";

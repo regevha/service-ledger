@@ -78,8 +78,11 @@ class InstrumentCreate(BaseModel):
     manufacturer: str
     # Optional: the local seller / service company when it is not the maker.
     distributor: str | None = None
-    # Optional: the university or company the unit belongs to ("Bar-Ilan University").
+    # Optional: the university or company the unit belongs to ("Alpha University").
     institution: str | None = None
+    # Optional: who manages the lab the unit is in. Every report of the instrument shows it (as the report's
+    # `technician_name`); never sent to a model or written to a log.
+    lab_manager: str | None = None
     serial_number: str
     location: str | None = None
 
@@ -113,6 +116,12 @@ class InstrumentCreate(BaseModel):
         """Free text, trimmed; blank means "none / not recorded"."""
         return (value.strip() or None) if isinstance(value, str) else value
 
+    @field_validator("lab_manager")
+    @classmethod
+    def _blank_lab_manager_is_none(cls, value: str | None) -> str | None:
+        """Free text, trimmed; blank means "none"."""
+        return (value.strip() or None) if isinstance(value, str) else value
+
     @field_validator("institution")
     @classmethod
     def _blank_institution_is_none(cls, value: str | None) -> str | None:
@@ -142,6 +151,7 @@ class InstrumentUpdate(BaseModel):
     manufacturer: str | None = None
     distributor: str | None = None
     institution: str | None = None
+    lab_manager: str | None = None
     serial_number: str | None = None
     location: str | None = None
     status: InstrumentStatus | None = None
@@ -173,6 +183,12 @@ class InstrumentUpdate(BaseModel):
         """Free text, trimmed; a blank value means "none / not recorded"."""
         return (value.strip() or None) if isinstance(value, str) else value
 
+    @field_validator("lab_manager")
+    @classmethod
+    def _blank_lab_manager_is_none(cls, value: str | None) -> str | None:
+        """Free text, trimmed; blank or null clears it."""
+        return (value.strip() or None) if isinstance(value, str) else value
+
     @field_validator("institution")
     @classmethod
     def _blank_institution_is_none(cls, value: str | None) -> str | None:
@@ -193,6 +209,7 @@ class InstrumentOut(BaseModel):
     manufacturer: str | None
     distributor: str | None
     institution: str | None
+    lab_manager: str | None
     serial_number: str
     location: str | None
     status: InstrumentStatus

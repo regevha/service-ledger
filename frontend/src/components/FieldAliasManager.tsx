@@ -7,6 +7,7 @@ import {
   replaceFieldAliasGroup,
   type FieldAliasGroup,
 } from '../api';
+import { useFormLeaveGuard } from '../navigationGuard';
 
 /**
  * Field aliases: sets of field names that mean the same thing under different
@@ -25,15 +26,17 @@ function GroupForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [label, setLabel] = useState(group?.label ?? '');
-  const [names, setNames] = useState<string[]>(group?.names ?? ['', '']);
+  // What the form opened with: it has unsaved edits while it differs from this.
+  const [opened] = useState(() => ({ label: group?.label ?? '', names: group?.names ?? ['', ''] }));
+  const [label, setLabel] = useState(opened.label);
+  const [names, setNames] = useState<string[]>(opened.names);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const filled = names.map((n) => n.trim()).filter(Boolean);
   const canSave = filled.length >= 2 && !saving;
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setSaving(true);
     setError(null);
     const payload = { label: label.trim() ? label.trim() : null, names: filled };
@@ -41,16 +44,28 @@ function GroupForm({
       if (group) await replaceFieldAliasGroup(group.id, payload);
       else await createFieldAliasGroup(payload);
       onSaved();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save this group.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  const dirty = label !== opened.label || JSON.stringify(names) !== JSON.stringify(opened.names);
+  const leave = useFormLeaveGuard(dirty, async () => {
+    if (saving) return false;
+    if (!canSave) {
+      setError('Not saved: a group needs at least two field names.');
+      return false;
+    }
+    return save();
+  });
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
         ← Back to field aliases
       </button>
       <div className="section-title">{group ? 'Edit alias group' : 'New alias group'}</div>
@@ -102,7 +117,7 @@ function GroupForm({
       </div>
 
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={() => void save()} disabled={!canSave}>
@@ -113,7 +128,8 @@ function GroupForm({
   );
 }
 
-export function FieldAliasManagerScreen({ onBack }: { onBack: () => void }) {
+/** `onBack` is left out where the screen is a section of its own (Admin), which has no page to go back to. */
+export function FieldAliasManagerScreen({ onBack }: { onBack?: () => void }) {
   // The list is kept with the version it answers, so reloading is a version bump
   // and "loading" is simply "the latest version has not answered yet".
   const [version, setVersion] = useState(0);
@@ -169,9 +185,11 @@ export function FieldAliasManagerScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onBack}>
-        ← Back to templates
-      </button>
+      {onBack && (
+        <button type="button" className="btn small back-link" onClick={onBack}>
+          ← Back to templates
+        </button>
+      )}
       <div className="section-title-row">
         <div className="section-title">Field aliases</div>
         <button type="button" className="btn small primary" id="new-alias-group" onClick={() => setEditing('new')}>
@@ -180,7 +198,7 @@ export function FieldAliasManagerScreen({ onBack }: { onBack: () => void }) {
       </div>
       <div className="muted compare-intro">
         Field names that mean the same thing under different wording. When you compare two templates, fields in the same group are
-        shown side by side as a possible match. Nothing is renamed or merged, and the review screen and extraction do not use
+        shown side by side as a possible match. Nothing is renamed or merged, and the review screen and the reading do not use
         these.
       </div>
 

@@ -1,0 +1,127 @@
+id: SL-17
+title: "Worker ID on claim; every outcome write fenced by worker_id and in-progress status"
+owner: backend-dev          # tester (SL-18) on the same branch
+branch: SL-17-worker-id-fence
+wave: B
+depends_on: [SL-16]
+migration: false
+files_touched:
+  - backend/app/job_queue.py
+  - backend/app/worker.py
+  - backend/app/config.py
+  - backend/.env.example
+  - backend/app/routers/attachments.py      # cancel endpoint: read the job under a row lock
+  - backend/app/services/report_deletion.py # count_in_flight_jobs: lock the job rows first (lock order)
+  # SL-18 works on this branch; CI reads this file for the branch, so SL-18's files are listed here too.
+  - backend/tests/test_worker.py
+  - backend/tests/test_race_conditions.py
+  - docs/tasks/SL-17.yml
+  - docs/tasks/SL-17.md
+  - docs/tasks/SL-18.yml
+  - docs/tasks/SL-18.md
+  - docs/PLAN.md
+read_first:
+  - docs/tasks/SL-17.yml
+  - docs/tasks/SL-16.md
+  - backend/app/job_queue.py
+  - backend/app/worker.py
+  - backend/app/routers/attachments.py#L480-L525   # approve and cancel
+  - backend/app/services/report_deletion.py
+  - backend/app/services/email_intake.py#L80-L112  # queue_read (classify -> extract hand-over)
+  - backend/app/config.py#L200-L240                # worker settings
+mode: team
+ui: false
+acceptance: [SL-17]
+issue: 478
+# Plan step 3.4 (D-7). Hardening task: acceptance traces to docs/PLAN.md (SL-17 row). No migration,
+# no API or contract change (ExtractionJobOut does not gain worker_id; api-schema.ts unchanged).
+#
+# Why the fence is "same worker AND in progress", not only "worker_id = me":
+#   recovery (_recover_orphaned_jobs) and cancel set a job to `failed` and leave worker_id as it was,
+#   so a slow worker whose job was failed under it would still match `worker_id = me`. A retry is a
+#   new job row; the only way a row goes back to `pending` is prompt approval (awaiting_approval ->
+#   pending), and the next claim then overwrites worker_id. So the status check stops the
+#   slow-worker-after-recovery/cancel case, and worker_id stops a row that was parked, approved and
+#   claimed by another worker; it also names the owner in logs.
+#
+# Design (keep names that tests import or patch: _claim_next_job(db), _fail_job(db, job, message),
+# _heartbeat(job_id), _recover_orphaned_jobs(db, ...), _was_cancelled, set_email_job_state,
+# SessionLocal, run_classify/run_extract/run_translate, text_layer_hebrew_share, _run_classify_job,
+# _worker_tick, _periodic_retention, _start_uptime_beat, record_beat, record_start):
+#  - config.py: `worker_id: str = ""` (env WORKER_ID). job_queue.current_worker_id() returns it, or
+#    f"{socket.gethostname()}-{os.getpid()}" when empty, computed at call time (so a forked or
+#    re-spawned process gets its own pid), at most 255 characters. .env.example: a commented
+#    WORKER_ID line saying leave it empty; if set, it must differ for every worker process.
+#  - Claim: _claim_next_job sets job.worker_id = current_worker_id() in the same transaction as the
+#    status change (always overwrites an older value). Signature unchanged.
+#  - Fence helper in job_queue.py, e.g. _own_job(db, job_id) -> bool:
+#      SELECT id FROM extraction_jobs WHERE id = :id AND worker_id = :me
+#        AND status IN (classifying, extracting, translating) FOR UPDATE
+#    False -> log a warning (job id, own id, current owner and status) and write nothing; the lock
+#    is held until the caller's commit or rollback.
+#  - Every write of a job's outcome in worker.py goes through the fence first, in the same
+#    transaction as the write: success commits of classify, extract and translate (job fields,
+#    report fields, classification, attachment.work_order_number, translation rows and superseding,
+#    email intake state via set_email_job_state and _finish_email_classification / queue_read, the
+#    queued extract job), every _fail_job call (early checks before the slow call, model errors,
+#    finalized and template-changed checks), the "Attachment no longer exists" failures, the
+#    awaiting_approval park, and the crash handler in _run_claimed_job.
+#    _fail_job itself stays unfenced with the same signature (tests call it on an unclaimed pending
+#    job: test_email_edge_cases.py, which must stay green unchanged); the worker fences before it.
+#  - Heartbeat: _beat updates only WHERE id = :id AND worker_id = :me AND status in progress
+#    (the worker id is read when _heartbeat starts; its signature stays _heartbeat(job_id)).
+#  - Recovery: unchanged rule (in progress AND heartbeat NULL or stale; NULL worker_id rows from
+#    before 0030 included); it leaves worker_id as it is and logs each recovered job with its
+#    owner (or "unknown" for NULL). Startup logs of run_forever and run_once include the worker id.
+#  - Both entry points: run_forever and run_once (--once, used by job_trigger and Azure job mode)
+#    get the id the same way, through current_worker_id(); nothing is passed on the command line.
+#
+# Lock order (every transaction that locks more than one of these takes them in this order):
+#   extraction_jobs row -> reports row -> attachments / translations / intake_files rows.
+#  - Worker (after this task): _was_cancelled rolls back, then _own_job locks the job row, then
+#    db.refresh(report, with_for_update=True), then the writes, then commit. Today it locks the
+#    report first and the job row only at commit: the reverse order.
+#  - Finalize (routers/reports.py finalize_report): updates the report row only. One row, no cycle.
+#  - Report deletion (routers/reports.py delete_report) and instrument deletion
+#    (services/instruments.py), both via count_in_flight_jobs, then an ORM cascade that deletes job
+#    and translation rows, attachments, then the report. Found: a job that recovery or cancel failed
+#    while its worker is still in the slow call is no longer "in flight", so deletion proceeds while
+#    the worker is about to write. Today that can deadlock (worker holds report, waits for the job
+#    row; deletion holds the job row, waits for the report). With the job-first order alone a cycle
+#    is still possible through translation rows (the ORM may delete them before the job rows, and
+#    the translate job supersedes them after taking the job lock). Fix in this task:
+#    count_in_flight_jobs first locks every job row of those attachments
+#    (SELECT id ... WHERE attachment_id IN (...) ORDER BY id FOR UPDATE; Postgres cannot lock a
+#    count), then counts as before. Signature and return value unchanged. The fenced worker then
+#    finds its row gone or failed and writes nothing.
+#  - Cancel (routers/attachments.py cancel_extraction_job): today reads the job without a lock and
+#    updates it later, so a cancel that lands while the worker commits can turn a succeeded job
+#    (results already written) into failed "Cancelled.". Fix in this task: db.get(..., with_for_update=True)
+#    so the "already finished" check holds until its commit. Order job -> intake_file. Approve is not
+#    changed (it only acts on awaiting_approval, which no worker holds).
+#  - Recovery: locks job rows with skip_locked, then writes intake_files. Job first; a job whose
+#    worker holds the fence lock is skipped, so recovery never fails a job mid-write.
+#  - Email intake: retry_waiting locks intake_files (skip_locked) and only inserts new job rows; held
+#    release locks an intake_file that has no report or job yet. Neither locks an existing job or
+#    report row, so no cycle with the worker. Translation review (routers/translations.py) locks one
+#    translation row and nothing after it.
+#
+# Acceptance (testable; tests are SL-18's, on this branch):
+#  1. A claimed job has worker_id = current_worker_id(); WORKER_ID set -> that value; empty -> hostname-pid.
+#  2. Two worker ids against one database: worker B's recovery never fails worker A's job while A's
+#     heartbeat is fresh, and neither writes the other's result.
+#  3. A job failed by recovery (stale beat) or cancelled while its worker is in the slow call: the
+#     worker's later success, failure, park and crash-handler writes all change nothing (job, report,
+#     translations, intake_file state, no extra queued extract job), and its heartbeat no longer
+#     moves heartbeat_at.
+#  4. A job whose row has worker_id of another worker (parked, approved, claimed by B) cannot be
+#     written or beaten by A.
+#  5. A stale job with worker_id NULL (claimed before 0030) is still recovered; recovery logs the
+#     owner id (or unknown).
+#  6. Cancel that arrives after the worker's success commit gets 409 and the job stays succeeded.
+#  7. Report deletion racing a fenced worker write finishes without a deadlock error (both orders).
+#  8. run_once and run_forever both claim with the id and log it at start.
+#  9. Existing backend suite green, including test_email_edge_cases.py and test_tracing.py unchanged;
+#     ruff, mypy baseline and coverage floor as CI runs them; no change under backend/app/schemas/ or
+#     frontend/src/generated/.
+# 10. Hand-off docs/tasks/SL-17.md: the fence helper, the lock order, what changed in deletion and cancel.

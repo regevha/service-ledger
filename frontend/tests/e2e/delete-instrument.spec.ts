@@ -1,6 +1,6 @@
 import { test, expect } from './coverage';
 import { uniquePdf } from './unique-upload';
-import { API_BASE } from './helpers/api';
+import { API_BASE, setLabManager } from './helpers/api';
 
 // "Delete" on the Instruments tab: a confirmation that says how many reports go
 // with the instrument, then the instrument and all its reports are gone. Each
@@ -14,8 +14,8 @@ async function createInstrument(request: import('@playwright/test').APIRequestCo
   return (await res.json()) as { id: string };
 }
 
-async function reportOn(request: import('@playwright/test').APIRequestContext, instrumentId: string, technician: string) {
-  const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: technician } })).json();
+async function reportOn(request: import('@playwright/test').APIRequestContext, instrumentId: string) {
+  const report = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
   const templates = await (
     await request.get(`${API_BASE}/report-templates`, { params: { report_type: 'repair', model: 'E2E-Delete-Model' } })
   ).json();
@@ -63,7 +63,9 @@ test('an instrument with no reports is deleted after a confirm step', async ({ p
 test('deleting an instrument also deletes all of its reports, and says how many', async ({ page, request }) => {
   const name = `E2E-Del-Used-${Date.now()}`;
   const { id } = await createInstrument(request, name);
-  const reportIds = [await reportOn(request, id, name), await reportOn(request, id, name)];
+  // Its own unit, so its lab manager can carry the marker the reports are looked for by at the end.
+  await setLabManager(request, id, name);
+  const reportIds = [await reportOn(request, id), await reportOn(request, id)];
   // A retired instrument is deleted the same way as an active one.
   expect((await request.patch(`${API_BASE}/instruments/${id}`, { data: { status: 'retired' } })).status()).toBe(200);
 

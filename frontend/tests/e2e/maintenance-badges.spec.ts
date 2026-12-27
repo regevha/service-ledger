@@ -29,7 +29,6 @@ async function maintenanceReport(request: APIRequestContext, model: string, inst
     model,
     reportType: 'preventive_maintenance',
     templateId: template.id,
-    technician: 'Dana Levi',
     fields: { summary: 'Yearly service' },
     reportDate: day,
     finalize: true,

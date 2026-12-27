@@ -24,7 +24,7 @@ from app.services.errors import ClassificationError, ExtractionError
 
 
 def test_classification_failure_records_failed_job(client, run_worker, monkeypatch):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     upload = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("broken.pdf", b"%PDF-1.4 fake scan", "application/pdf")},
@@ -48,7 +48,7 @@ def test_classification_failure_records_failed_job(client, run_worker, monkeypat
 
 
 def test_extraction_failure_records_failed_job(client, run_worker, monkeypatch):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     upload = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("aria_pm_2026.pdf", b"%PDF-1.4 fake pm scan", "application/pdf")},

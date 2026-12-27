@@ -1,0 +1,52 @@
+id: SL-225
+title: "Re-read this document on Review: compare-first view, apply and cancel (#643)"
+owner: frontend-dev
+branch: SL-225-reread-compare-ui
+wave: 4
+depends_on: [SL-223, SL-224]
+migration: false
+mode: team
+ui: true
+issue: 643
+files_touched:
+  - frontend/src/components/ReviewScreen.tsx
+  - frontend/src/components/review/ReviewActions.tsx
+  - frontend/src/components/review/ConfirmBanners.tsx
+  - frontend/src/components/review/ReReadCompare.tsx
+  - frontend/src/components/review/ReReadCompare.test.tsx
+  - frontend/src/components/review/useReRead.ts
+  - frontend/src/components/review/useReRead.test.ts
+  - frontend/src/components/ReportDetailScreen.tsx
+  - frontend/src/components/ReportDetailScreen.test.tsx
+  - frontend/src/components/TranslationReview.tsx
+  - frontend/src/api/attachments.ts
+  - frontend/src/api/translations.ts
+  - frontend/src/api/types.ts
+  - frontend/src/api/index.ts
+  - frontend/src/styles/17-reread-compare.css
+  - frontend/src/App.css
+  - frontend/tests/e2e/reread-compare.spec.ts
+  - docs/tasks/SL-225.yml
+  - docs/tasks/SL-225.md
+read_first:
+  - /home/claude/issue-643.md (the lead pastes it)
+  - docs/features/reread-compare/API.md
+  - docs/PLAN.md#ios-review-fault-category-accept-level-re-read-compare-issues-644-645-643 (task rows, Conventions Re-read, D-6, D-7)
+  - docs/tasks/SL-224.md and docs/tasks/SL-223.md
+  - frontend/src/components/ReviewScreen.tsx
+  - frontend/src/components/review/ConfirmBanners.tsx (EditConfirm)
+  - frontend/src/components/review/ReviewActions.tsx
+  - frontend/src/components/ReportDetailScreen.tsx (handleReopen, ReviewScreen props, lines 170-200 and 350-400)
+  - frontend/src/components/TranslationReview.tsx
+  - frontend/src/components/intake/useTranslationReview.ts
+  - frontend/src/api/attachments.ts and frontend/src/api/translations.ts
+acceptance: [AC-643-1, AC-643-2, AC-643-3, AC-643-4, AC-643-5, AC-643-6, AC-643-8]
+# 1. "Re-read this document" on Review of a saved report; on a finalized one the Edit confirm first (reopen), then the re-read.
+#    Disabled while there are unsaved edits (D-7).
+# 2. Translate (reread) only when an accepted translation is in force; its review reuses TranslationReview.
+# 3. Then extract (preview); the comparison lists each field (service date included): current value, new reading,
+#    confidence; equal ones collapsed; per field Keep mine (default) / Use new reading. Apply sends the chosen names
+#    and reloads the report; Cancel cancels a running job, discards a pending re-read translation, changes nothing.
+# 4. Loading, empty ("the new reading agrees with every field"), error states. Wording plain and short.
+# 5. Vitest for the comparison and the hook; e2e (stub mode, invented data): happy path, cancel, after Edit on a
+#    finalized report, per-field apply. Screenshots desktop, iPad and phone against the real backend.

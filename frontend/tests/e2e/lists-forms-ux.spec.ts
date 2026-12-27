@@ -44,8 +44,7 @@ test.describe('destructive actions', () => {
   });
 
   test('on a report, Delete report sits apart from the navigation buttons', async ({ page, request }) => {
-    const marker = `E2E-DelPos-${Date.now()}`;
-    const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: marker } })).json();
+    const report = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
     await request.post(`${API_BASE}/reports/${report.id}/attachments`, {
       multipart: { file: { name: 'seed.pdf', mimeType: 'application/pdf', buffer: uniquePdf('%PDF-1.4 delpos') } },
     });
@@ -251,7 +250,7 @@ test.describe('dates read YYYY-MM-DD everywhere', () => {
   test('the service date on the review screen is ISO too', async ({ page }) => {
     await page.goto('/#/new');
     await page.locator('input[type="file"]').setInputFiles({ name: 'confident-scan.pdf', mimeType: 'application/pdf', buffer: uniquePdf('%PDF-1.4 datefmt') });
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
     await expect(page.locator('#review-report-date')).toHaveAttribute('placeholder', 'YYYY-MM-DD');
   });

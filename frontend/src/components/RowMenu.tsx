@@ -44,6 +44,7 @@ export function RowMenu({ label, items, children }: { label: string; items: RowM
       >
         ⋯
       </button>
+      {open && <div className="row-menu-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />}
       {open && (
         <div className="row-menu-list" role="menu" id={menuId}>
           {items.map((item) => (

@@ -17,7 +17,8 @@ const coverage = process.env.COVERAGE === '1'
 // reach only the dev server's port (a browser pane, a forwarded port). Off in every other case, so
 // plain `npm run dev`, Vitest and Playwright behave as before.
 const sameOriginApi = process.env.VITE_API_BASE_URL === ''
-const viteOwn = /^\/($|@|src\/|node_modules\/|assets\/|__|index\.html)|\.(ts|tsx|css|svg|ico|png|js|map)(\?|$)/
+// face-detector/ is the self-hosted face model (report photos, SL-162), served from public/.
+const viteOwn = /^\/($|@|src\/|node_modules\/|assets\/|face-detector\/|__|index\.html)|\.(ts|tsx|css|svg|ico|png|js|map|wasm)(\?|$)/
 
 export default defineConfig({
   plugins: [
@@ -37,10 +38,13 @@ export default defineConfig({
         },
       }
     : undefined,
-  // Unit tests (npm test) for pure modules under src/. Playwright's testDirs all
-  // live under tests/, so the two runners never see each other's files.
+  // Unit tests (npm test) for pure modules under src/, and component tests
+  // (src/**/*.test.tsx) that render a component with Testing Library. Each
+  // component test opts in to jsdom with a `// @vitest-environment jsdom` first
+  // line, so the pure tests keep the faster node environment. Playwright's
+  // testDirs all live under tests/, so the two runners never see each other's files.
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
 })

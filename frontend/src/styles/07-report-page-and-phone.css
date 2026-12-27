@@ -17,6 +17,8 @@
   .report-row-body > span[data-label='Status'] {
     grid-area: status;
     justify-self: end;
+    /* Wrapped pills stay on the right, under each other. */
+    justify-content: flex-end;
   }
   .report-row-body > span[data-label='Report type'] {
     grid-area: type;
@@ -100,7 +102,10 @@
   color: var(--text);
   margin-bottom: 2px;
 }
-.report-heading-meta {
+/* The lab manager line shares the meta look but not its class: tests and the phone layout
+   address .report-heading-meta as the one date-and-status line. */
+.report-heading-meta,
+.report-lab-manager {
   font-size: 0.82rem;
   color: var(--text-muted);
 }

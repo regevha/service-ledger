@@ -1,0 +1,22 @@
+id: SL-189
+title: Browser tests for photo size, metadata and thumbnail-only loading (AC-19, AC-23, AC-25)
+owner: e2e-tester
+branch: SL-189-photo-browser-tests
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- frontend/tests/e2e/report-photos-loading.spec.ts
+- docs/tasks/SL-189.yml
+read_first:
+- frontend/tests/e2e/report-photos.spec.ts (recordUploads, jpegSize, seedPhotoReport)
+mode: direct
+ui: false
+acceptance:
+- AC-19
+- AC-23
+- AC-25
+# Owner's pick on 2026-12-15 ("then RP screens"), and test review suggestion 6. A new spec file, because
+# report-photos.spec.ts is changed by SL-182 (#537). The test draws a 3000 x 2250 JPEG in the page and adds an
+# EXIF segment with a camera make and GPS; the upload and the stored photo must be 2000 x 1500 with no EXIF.
+# The report page must request thumbnails only, and the viewer only the photo that is opened.

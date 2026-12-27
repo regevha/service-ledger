@@ -1,0 +1,22 @@
+id: SL-185
+title: Component tests for the frontend (jsdom and Testing Library) (issue #512)
+owner: devops
+branch: SL-185-component-tests
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- frontend/package.json
+- frontend/package-lock.json
+- frontend/vite.config.ts
+- frontend/src/components/review/DowntimeFields.test.tsx
+- docs/tasks/SL-185.yml
+read_first:
+- frontend/vite.config.ts (the test block)
+- frontend/src/components/review/DowntimeFields.tsx
+mode: direct
+ui: false
+acceptance: []
+# Issue #512. Owner said yes on 2026-12-15 to the new test-only dev packages: jsdom, @testing-library/react and
+# @testing-library/dom. Vitest also runs src/**/*.test.tsx; a component test opts in to jsdom with a
+# `// @vitest-environment jsdom` first line, so the pure tests stay in node. First component test: DowntimeFields.

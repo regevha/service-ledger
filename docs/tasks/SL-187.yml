@@ -1,0 +1,25 @@
+id: SL-187
+title: Suggested photo tests from the test review (instrument delete, model copy, photo count, sideways face)
+owner: tester
+branch: SL-187-photo-suggested-tests
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- backend/tests/test_report_photos_api.py
+- backend/tests/test_photo_faces.py
+- backend/tests/test_report_photos_rotation.py
+- docs/tasks/SL-187.yml
+read_first:
+- reviews of the report photos tests (suggested tests 5, 7, 8 and 9)
+mode: direct
+ui: false
+acceptance:
+- AC-14
+- AC-28
+- AC-10
+# Owner asked on 2026-12-15 for the suggested tests, without the #530 items (real photo set) and without AC-09
+# (waits on the strip assumption). Suggestion 6 (browser: 3000 px photo with GPS is sent at 2000 px with no
+# metadata) goes with the photo screen browser tests after #534 merges, because the e2e seed helpers change there.
+# Suggestion 2 (hand-marked face boxes) is left out: the owner made face work low priority. Suggestion 10
+# (backup and restore) is devops work, not started.

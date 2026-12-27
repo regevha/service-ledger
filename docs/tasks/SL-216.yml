@@ -1,0 +1,49 @@
+id: SL-216
+title: "iPad review behavior fixes: #614 #615 #619 #620 #621 #622 #623"
+owner: lead
+branch: SL-216-ipad-behavior-fixes
+wave: R2
+depends_on: []
+migration: false
+mode: direct
+ui: true
+files_touched:
+  - frontend/src/components/ConfidenceBadge.tsx
+  - frontend/src/components/ConfidenceBadge.test.tsx
+  - frontend/src/components/DeleteInstrumentBanner.tsx
+  - frontend/src/components/ModelsManager.tsx
+  - frontend/src/components/PlacesManager.tsx
+  - frontend/src/components/ReportDetailScreen.tsx
+  - frontend/src/components/ReviewScreen.tsx
+  - frontend/src/components/IntakeFlow.tsx
+  - frontend/src/components/IntakeSlowReading.test.tsx
+  - frontend/src/components/useScrollIntoViewOnMount.ts
+  - frontend/src/components/email/EmailIntakeScreen.tsx
+  - frontend/src/components/email/SourceLine.tsx
+  - frontend/src/components/email/SourceLine.test.ts
+  - frontend/src/components/email/FileName.test.tsx
+  - frontend/src/components/intake/ConfirmClassificationScreen.tsx
+  - frontend/src/components/intake/ConfirmClassificationScreen.test.tsx
+  - frontend/src/components/review/DowntimeFields.tsx
+  - frontend/src/components/review/DowntimeFields.test.tsx
+  - frontend/src/components/review/ReportDateField.tsx
+  - frontend/src/components/review/ReviewField.tsx
+  - frontend/tests/e2e/email-intake.spec.ts
+  - docs/features/email-intake/DESIGN.md
+  - docs/service-ledger-demo-script.md
+  - docs/tasks/SL-216.yml
+  - docs/tasks/SL-216.md
+acceptance: [SL-216]
+# Why: the `behavior` issues from the iPad mini review of 2026-12-19. Frontend only: no migration, no API change.
+#
+# Acceptance (testable):
+#   1. #614 Delete confirmations (model, instrument, place, report) scroll into view when they appear.
+#   2. #615 An email attachment name keeps its extension last when the name starts in Hebrew.
+#   3. #619 Confidence badges use one pattern: "92% confident", "60% confident · review", and
+#      "60% confident · checked" once the person marks the field checked (the checked count then agrees).
+#   4. #620 The Instrument row says "matched by serial" only when the serial was read confidently;
+#      otherwise "check the serial", outlined, with a note.
+#   5. #621 The Classify button reads "Confirm & continue to review", matching the step "Review & finalize".
+#   6. #622 "Service ended" shows the report's service date (read-only, owner decision 2026-12-19).
+#   7. #623 Email intake opens on Held PDFs, the first tab; Allowed senders is `#/admin/email/allowed`.
+#   8. tsc, oxlint and vitest green; CI e2e green.

@@ -1,5 +1,5 @@
 import { API_BASE, ApiError, apiFetch } from './http';
-import type { Attachment, ExtractionJob, PromptPreview } from './types';
+import type { Attachment, ExtractionJob, PromptPreview, Report } from './types';
 
 // ---------- Attachments / extraction ----------
 
@@ -21,7 +21,7 @@ export function attachmentFileUrl(attachmentId: string, opts: { inline?: boolean
 }
 
 /** Page count of the stored scan (an image is one page), and a page rendered as a PNG for the phone's Scan view. */
-export function getAttachmentPageCount(attachmentId: string): Promise<{ page_count: number }> {
+export function getAttachmentPageCount(attachmentId: string): Promise<{ page_count: number; kind?: 'pages' | 'text' }> {
   return apiFetch(`/attachments/${attachmentId}/pages`);
 }
 
@@ -38,8 +38,17 @@ export function classifyAttachment(attachmentId: string): Promise<ExtractionJob>
   return apiFetch(`/attachments/${attachmentId}/classify`, { method: 'POST' });
 }
 
-export function extractAttachment(attachmentId: string): Promise<ExtractionJob> {
-  return apiFetch(`/attachments/${attachmentId}/extract`, { method: 'POST' });
+/** `preview` reads the document again for a re-read: nothing on the report changes until applyRereadFields. */
+export function extractAttachment(attachmentId: string, opts: { preview?: boolean } = {}): Promise<ExtractionJob> {
+  return apiFetch(`/attachments/${attachmentId}/extract`, {
+    method: 'POST',
+    ...(opts.preview ? { body: JSON.stringify({ preview: true }) } : {}),
+  });
+}
+
+/** Writes the chosen fields of a finished re-read into the report (`report_date` is the service date). */
+export function applyRereadFields(jobId: string, fields: string[]): Promise<Report> {
+  return apiFetch(`/extraction-jobs/${jobId}/apply`, { method: 'POST', body: JSON.stringify({ fields }) });
 }
 
 export function getExtractionJob(jobId: string): Promise<ExtractionJob> {
@@ -78,16 +87,27 @@ export class PollAborted extends Error {
 
 export async function pollExtractionJob(
   jobId: string,
-  opts: { intervalMs?: number; timeoutMs?: number; signal?: AbortSignal } = {}
+  opts: {
+    intervalMs?: number;
+    /** Infinity waits for as long as the job takes (the intake screen, which has Cancel). */
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    /** Called with the job after every look, while it is still waiting or running. */
+    onPoll?: (job: ExtractionJob) => void;
+    /** After the first 90 seconds, look this often instead (a long wait need not ask twice a second). */
+    slowIntervalMs?: number;
+  } = {}
 ): Promise<ExtractionJob> {
   const intervalMs = opts.intervalMs ?? 400;
   const timeoutMs = opts.timeoutMs ?? 90_000;
-  let deadline = Date.now() + timeoutMs;
+  const started = Date.now();
+  let deadline = started + timeoutMs;
   for (;;) {
     if (opts.signal?.aborted) throw new PollAborted();
     const job = await getExtractionJob(jobId);
     if (opts.signal?.aborted) throw new PollAborted();
     if (job.status === 'succeeded' || job.status === 'failed') return job;
+    opts.onPoll?.(job);
     if (job.status === 'awaiting_approval' && job.prompt_preview && promptApprovalHandler) {
       const send = await promptApprovalHandler(job.prompt_preview);
       if (!send) return cancelExtractionJob(jobId);
@@ -97,9 +117,10 @@ export async function pollExtractionJob(
     }
     if (job.status === 'awaiting_approval') deadline = Date.now() + timeoutMs;
     if (Date.now() >= deadline) {
-      throw new ApiError(0, `Extraction job ${jobId} did not finish within ${Math.round(timeoutMs / 1000)}s.`);
+      throw new ApiError(0, `Reading the document did not finish within ${Math.round(timeoutMs / 1000)} s.`);
     }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    const wait = opts.slowIntervalMs !== undefined && Date.now() - started >= 90_000 ? opts.slowIntervalMs : intervalMs;
+    await new Promise((resolve) => setTimeout(resolve, wait));
   }
 }
 

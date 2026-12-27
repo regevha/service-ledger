@@ -22,7 +22,7 @@ def _two_page_pdf() -> bytes:
 
 
 def _upload(client, name, data, content_type):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     r = client.post(f"/reports/{report['id']}/attachments", files={"file": (name, data, content_type)})
     assert r.status_code == 201
     return r.json()["id"]
@@ -56,7 +56,7 @@ def test_width_is_bounded(client):
 
 def test_an_image_scan_is_one_page_returned_as_stored(client):
     buf = io.BytesIO()
-    Image.new("RGB", (40, 30), "white").save(buf, format="PNG")
+    Image.new("RGB", (800, 600), "white").save(buf, format="PNG")
     att = _upload(client, "scan.png", buf.getvalue(), "image/png")
     assert client.get(f"/attachments/{att}/pages").json() == {"page_count": 1}
     res = client.get(f"/attachments/{att}/pages/1")
@@ -95,7 +95,7 @@ def test_a_fillable_forms_typed_values_are_drawn_on_the_page_image(client):
 
 
 def test_upload_stores_the_real_page_count(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     sent = client.post(f"/reports/{report['id']}/attachments", files={"file": ("two.pdf", _two_page_pdf(), "application/pdf")})
     assert sent.status_code == 201 and sent.json()["page_count"] == 2
     assert client.get(f"/reports/{report['id']}").json()["attachments"][0]["page_count"] == 2
@@ -105,7 +105,7 @@ def test_an_image_is_one_page_and_an_unreadable_pdf_falls_back_to_one(client):
     from app.services.page_text import count_pdf_pages
 
     buf = io.BytesIO()
-    Image.new("RGB", (20, 20), "white").save(buf, "PNG")
+    Image.new("RGB", (800, 600), "white").save(buf, "PNG")
     att = _upload(client, "scan.png", buf.getvalue(), "image/png")
     assert client.get(f"/attachments/{att}/pages").json() == {"page_count": 1}
     assert count_pdf_pages(b"%PDF-1.4 this is not a real pdf") == 1

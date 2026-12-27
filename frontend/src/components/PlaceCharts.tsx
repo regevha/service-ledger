@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { PlaceRollup } from '../api';
 import { HorizontalBarChart } from './HorizontalBarChart';
 
-/** Reports and work hours per institute, building or room: one level at a time, most first. */
+/** Reports and labor hours per institution, building or room: one level at a time, most first. */
 
 const LEVELS = [
-  { kind: 'institution', label: 'Institutes' },
+  { kind: 'institution', label: 'Institutions' },
   { kind: 'faculty', label: 'Buildings' },
   { kind: 'room', label: 'Rooms' },
 ] as const;
@@ -20,7 +20,7 @@ export function PlaceCharts({ rows, reportsLabel }: { rows: PlaceRollup[]; repor
   if (rows.length === 0) {
     return (
       <div className="empty-hint">
-        No places to show yet. Give instruments an institute and room, or add them under Instruments › Places.
+        No places to show yet. Give instruments an institution and room, or add them under Instruments › Places.
       </div>
     );
   }
@@ -48,16 +48,16 @@ export function PlaceCharts({ rows, reportsLabel }: { rows: PlaceRollup[]; repor
           {reportsLabel}
         </button>
         <button type="button" role="tab" aria-selected={measure === 'hours'} className={measure === 'hours' ? 'active' : ''} onClick={() => setMeasure('hours')}>
-          Work hours
+          Labor hours
         </button>
       </div>
       {sorted.length === 0 ? (
-        <div className="empty-hint">No {kind === 'faculty' ? 'buildings' : kind === 'institution' ? 'institutes' : 'rooms'} with instruments yet.</div>
+        <div className="empty-hint">No {kind === 'faculty' ? 'buildings' : kind === 'institution' ? 'institutions' : 'rooms'} with instruments yet.</div>
       ) : (
         <HorizontalBarChart
           testId="place-chart"
           barClass="count-bar"
-          ariaLabel={`${measure === 'reports' ? reportsLabel : 'Work hours'} per ${kind}`}
+          ariaLabel={`${measure === 'reports' ? reportsLabel : 'Labor hours'} per ${kind}`}
           format={measure === 'reports' ? countText : hoursText}
           items={sorted.map((r) => ({
             key: r.place_id,

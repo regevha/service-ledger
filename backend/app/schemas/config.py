@@ -19,3 +19,6 @@ class AppConfigOut(BaseModel):
     # deterministic placeholders and their "confidence" is not a measurement,
     # so the UI labels them as placeholders instead of showing a percentage.
     live_claude: bool = False
+    # REPORT_PHOTOS_ENABLED (docs/features/report-photos, AC-27a): false hides "Add photos", every photo strip and
+    # the photo counts; the photo endpoints then answer 404.
+    report_photos_enabled: bool = True

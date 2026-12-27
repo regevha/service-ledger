@@ -61,10 +61,12 @@ def list_types(db: Session) -> list[InstrumentType]:
     return db.query(InstrumentType).order_by(InstrumentType.display_name).all()
 
 
-def create_type(db: Session, display_name: str) -> InstrumentType:
-    """Adds a type; the key is derived from the name and is what instruments and
-    templates store. A name with no letter or digit, or one whose key exists, is refused."""
-    key = make_key(display_name)
+def create_type(db: Session, display_name: str, *, key: str | None = None, commit: bool = True) -> InstrumentType:
+    """Adds a type; the key is derived from the name (unless `key` is given, as a template
+    import does) and is what instruments and templates store. A name with no letter or
+    digit, or one whose key exists, is refused. With `commit=False` the row is only
+    flushed, so a caller can save it together with other rows in one transaction."""
+    key = key or make_key(display_name)
     if not key:
         raise InvalidError("The type name needs at least one letter or digit")
     if db.query(InstrumentType).filter(InstrumentType.key == key).first():
@@ -72,9 +74,12 @@ def create_type(db: Session, display_name: str) -> InstrumentType:
     row = InstrumentType(key=key, display_name=display_name.strip())
     db.add(row)
     try:
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except IntegrityError:
         db.rollback()
         raise ConflictError(_CONFLICT) from None
-    db.refresh(row)
+    if commit:
+        db.refresh(row)
     return row

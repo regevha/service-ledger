@@ -8,7 +8,7 @@ Finish the remediation plan on the existing, mature codebase without redesigning
 
 ### Goals
 - Every open or partly-done plan step becomes one or more small tasks with testable acceptance criteria taken from the plan's "closed when" checks.
-- Migrations are serial and reversible, one Alembic head at all times. Applied so far: 0001 to 0016 (see the migration ledger).
+- Migrations are serial and reversible, one Alembic head at all times. Applied so far: 0001 to 0029, head `0029_report_downtime_fields` (see the migration ledger).
 - 3.4 (worker owner column + search cap in the database) ships before any second worker or API replica. The search cap is in the database (0014); the worker owner column is not yet (SL-16).
 
 ### Non-goals
@@ -22,19 +22,19 @@ Finish the remediation plan on the existing, mature codebase without redesigning
 
 Ordered. Counts are in the audit line under this list. Each item: task IDs, one line, and whether it needs a migration or a user decision.
 
-1. **SL-16** (worker owner column): add nullable `extraction_jobs.worker_id`. Needs migration `0017_job_worker_id` (db-engineer). Blocks SL-17/18. Migration: yes. User decision: no.
-2. **SL-17, SL-18** (worker ID on claim, heartbeat and final status fenced by `worker_id`, plus two-worker tests). No new migration. Needs item 1 first. User decision: no.
+1. **SL-16** (worker owner column): add nullable `extraction_jobs.worker_id`. Needs migration `0030_job_worker_id` (db-engineer). Blocks SL-17/18. Migration: yes. User decision: no.
+2. **SL-17, SL-18** (worker ID on claim; the heartbeat and every write of a job's outcome fenced by the same `worker_id` and an in-progress status under a row lock; two-worker tests). No new migration. Needs item 1 first. User decision: no.
 3. **SL-14, SL-15** (retention): finish batching and the keep rules of D-4. The code default is 30 days, D-4 says 90 (P-19); a refusal at startup below 2 days is a clamp today. No migration. Needs the lead to confirm the default; user decision only if the lead wants 30 kept.
 4. **SL-20, SL-21** (search cap): remove the module-level `_cap_state`, `_cap_lock` and `reset_cap_for_tests` in `report_query_model.py`, and add the two-session test. No migration.
-5. **SL-19** (`search_model_usage` table): superseded in design by `0014_search_model_calls` (#281). Lead decides whether to drop SL-19 (no migration, and the 0017 number stays for SL-16) or to keep it (then it takes 0017 and the rest move up). Lead decision, not a user decision.
+5. **SL-19** (`search_model_usage` table): superseded in design by `0014_search_model_calls` (#281). Lead decides whether to drop SL-19 (no migration; SL-16 keeps 0030) or to keep it (then it takes the next free number when it is built). Lead decision, not a user decision.
 6. **SL-13** (EXPLAIN check at 100k jobs / 10k reports, and up/down/up of 0014 to 0016 on a throwaway DB): no `backend/tests/test_query_indexes.py` yet. No migration.
 7. **SL-24, SL-26** (streamed export): pagination is merged (#295), but `export_reports` still loads all rows (`routers/reports.py` `.all()` at the export query). Needs `yield_per` or equivalent, plus tests. No migration.
 8. **SL-25, SL-27** (paged report list): #297 is merged; the e2e flow `reports-pagination.spec.ts` does not exist. No migration.
 9. **SL-28, SL-29, SL-30** (Home and Analytics as SQL aggregates, 10k-report timing tests): Home is partly on SQL (`home_summary.py` counts); the Analytics package (`services/analytics/`, 7 `.all()` calls) is not. No migration.
 10. **SL-31 to SL-35** (relative paths): the resolver and migration `0016_relative_attachment_paths` (#301) are on main. Open: the migration leaves rows outside the storage root as they are, while SL-33 says stop with a count (P-17). Also: the non-prod restore check and runbook for 0016 (SL-35), and the deployment go-ahead (OQ-7). User decision: yes (P-17 behaviour and the deploy window). No new migration.
-11. **SL-37, SL-38** (Phase 4 start): the one-helper e2e auth switch (SL-37, no migration) and the `users` table (SL-38, migration `0018_users`). D-5 already decides the provisioning rule. Lead must accept CCR-03 to CCR-06 before items 12 and 13.
-12. **SL-39 to SL-43, SL-45 to SL-48** (Entra token validation, deploy wiring, role matrix, audit writes, MSAL sign-in and downloads): nothing built. Migration `0019_audit_events` (SL-44) and `0020_sign_in_failures` (SL-49) are part of this block. User decision: needs the Entra app registration (OQ-2 family, user action) before SL-41 can be tested for real.
-13. **SL-49 to SL-55** (sign-in limits, admin user API and screen, e2e in `entra-test`): nothing built. Migration `0020_sign_in_failures` (SL-49). Gate: external ingress stays closed until SL-37 to SL-55 are done.
+11. **SL-37, SL-38** (Phase 4 start): the one-helper e2e auth switch (SL-37, no migration) and the `users` table (SL-38, migration `0031_users`). D-5 already decides the provisioning rule. Lead must accept CCR-03 to CCR-06 before items 12 and 13.
+12. **SL-39 to SL-43, SL-45 to SL-48** (Entra token validation, deploy wiring, role matrix, audit writes, MSAL sign-in and downloads): nothing built. Migration `0032_audit_events` (SL-44) and `0033_sign_in_failures` (SL-49) are part of this block. User decision: needs the Entra app registration (OQ-2 family, user action) before SL-41 can be tested for real.
+13. **SL-49 to SL-55** (sign-in limits, admin user API and screen, e2e in `entra-test`): nothing built. Migration `0033_sign_in_failures` (SL-49). Gate: external ingress stays closed until SL-37 to SL-55 are done.
 
 Outside the numbered list (not tasks): **SL-36** is blocked on 50-100 finalized reports (OQ-8, user). **SL-01** needs the user to switch on private vulnerability reporting (OQ-2). **1.1** needs the user to check the 3 fixture PDFs and the live-run summary for leftovers (OQ-1; not opened by the audit, by rule).
 
@@ -64,7 +64,7 @@ The 2026-11-14 audit changed `todo` to `in-review` only where the audit found th
 
 ## Migration ledger
 
-Rebuilt by the audit of 2026-11-14. The chain on main is linear: `0001_baseline` -> `0002_places` -> ... -> `0016_relative_attachment_paths`, and each file's `down_revision` is the one before it (checked with grep over `backend/alembic/versions/`). That gives one head, `0016_relative_attachment_paths`. `alembic heads` was not run (alembic is not installed in the audit environment).
+Rebuilt by the audit of 2026-11-14; head re-checked 2026-12-12 on `main` @ 5b6c473 (grep of `revision`/`down_revision` over `backend/alembic/versions/`; `alembic heads` not run). The chain runs `0001_baseline` -> ... -> `0017_report_intake_settings`, then splits into `0018_report_template_snapshot` and `0018_email_intake` -> ... -> `0027_gmail_receipt_thread`, which `0028_merge_snapshot_intake` merges; `0029_report_downtime_fields` follows. One head: `0029_report_downtime_fields`.
 
 **(a) Applied on main**
 
@@ -74,21 +74,28 @@ Rebuilt by the audit of 2026-11-14. The chain on main is linear: `0001_baseline`
 | 0014 | `0014_search_model_calls` | #281 | 3.4 DB-backed search cap (replaces the SL-19 table design) |
 | 0015 | `0015_indexes` | #279 first, then #291 (same file) | SL-12 (3.1 indexes) |
 | 0016 | `0016_relative_attachment_paths` | #301 | SL-31 and SL-33 (3.3, relative paths; behaviour differs from SL-33 AC, P-17) |
+| 0017-0029 | `0017_report_intake_settings` to `0029_report_downtime_fields` (two `0018` files, merged by `0028_merge_snapshot_intake`) | feature work outside this plan (email intake, template snapshot, downtime fields) | none of the reserved rows below |
+| 0030 | `0030_job_worker_id` | #482 | SL-16 |
 
 **(b) Reserved for what is still open, next free number onward, in plan order**
 
 | No. | Revision id (proposed) | Task | Wave |
 |---|---|---|---|
-| 0017 | `0017_job_worker_id` | SL-16 | B (next migration) |
-| 0018 | `0018_users` | SL-38 | C |
-| 0019 | `0019_audit_events` (pending CCR-03) | SL-44 | C |
-| 0020 | `0020_sign_in_failures` (pending CCR-05) | SL-49 | C |
+| 0031 | `0031_report_photos` | SL-163 (report photos) | merged (report photos wave 1) |
+| 0032 | `0032_instrument_lab_manager` | SL-177 (lab manager) | lab manager wave 1 (next migration) |
+| 0033 | `0033_inferred_by_model` | SL-222 (#645) | next migration |
+| 0034 | `0034_drop_report_technician_name` (destructive, owner's yes on the PR) | SL-181 (lab manager) | lab manager wave 4 |
+| 0035 | `0035_users` | SL-38 | C |
+| 0036 | `0036_audit_events` (pending CCR-03) | SL-44 | C |
+| 0037 | `0037_sign_in_failures` (pending CCR-05) | SL-49 | C |
 
-**Glossary (SL-66):** its migration was written as `0017_glossary_terms` on PR #305. It takes the next free number when it merges (0018 if SL-16 merges first); every later row then moves up by one, as said below. Email-intake branches (`SL-61-email-intake-models`, with `0017_email_intake`) are not in this plan yet; they must take a number the same way.
+The task rows of SL-38, SL-44 and SL-49 below still name their old numbers (0018 to 0020); this ledger wins.
+
+**Glossary (SL-66):** its migration was written as `0017_glossary_terms` on PR #305 and is not on main. It takes the next free number when it merges; every later row then moves up by one, as said below. The email-intake migrations (`0018_email_intake` to `0027_gmail_receipt_thread`) are merged (table (a)).
 
 Not reserved: SL-19 (its job is done by 0014; see What is really left, item 5). 3.2 retention, 3.6 pagination/aggregates and 3.7 page_count need no migration. If one turns out to, it takes the next free number at that time, and every later row moves up by one.
 
-Old numbers in the previous ledger, and what happened to them: `0014_query_indexes` became `0015_indexes` (merged); `0015_job_worker_id` became `0017_job_worker_id` (open); `0016_search_model_usage` was replaced by `0014_search_model_calls` (merged, the number is not reused); `0017_relative_attachment_paths` became `0016_relative_attachment_paths` (merged). Rows 0018 to 0020 keep their numbers.
+Old numbers in the previous ledger, and what happened to them: `0014_query_indexes` became `0015_indexes` (merged); `0015_job_worker_id` became `0017_job_worker_id`, then `0030_job_worker_id` (open; 0017 was taken by `0017_report_intake_settings`); `0016_search_model_usage` was replaced by `0014_search_model_calls` (merged, the number is not reused); `0017_relative_attachment_paths` became `0016_relative_attachment_paths` (merged). Reserved rows 0018 to 0020 (users, audit events, sign-in failures) became 0031 to 0033, because 0017 to 0029 were used by merged feature work. They then became 0032 to 0034 when report photos took 0031, and 0034 to 0036 when the lab manager feature took 0032 and 0033 (checked 2026-12-15 on `main` @ 34ebc4b: the versions folder ends at `0031_report_photos`, and no open PR adds 0032 or later).
 
 Migration rules still apply: each new migration chains from the current head, one head before each merge, reversible, and no migration PR is open while another is.
 
@@ -124,9 +131,9 @@ Order: 3.1 (SL-12/13) -> 3.2 (SL-14/15) -> 3.4 (SL-16/17/18, then SL-19/20/21) -
 | SL-13 | tester | 3.1 check: at 100k jobs / 10k reports (generated synthetic rows), `EXPLAIN` of the report filters, attachments-by-report, jobs-by-attachment and the claim-next-pending query uses index scans. Also run migration up/down/up on a throwaway DB. | "EXPLAIN uses index scans at 100k jobs/10k reports" for each listed query. Migration round trip clean. If the daily-cap count (`started_at` range) still scans, report it (P-14) without changing scope. | `backend/tests/test_query_indexes.py` | SL-12 (same branch) | todo | open: `backend/tests/test_query_indexes.py` does not exist; no `EXPLAIN` in `backend/tests/`. |
 | SL-14 | backend-dev | 3.2: retention for finished jobs. A periodic purge in the worker (next to the periodic recovery) deletes `succeeded`/`failed` jobs whose `completed_at` is older than `JOB_RETENTION_DAYS`, in batches. | Finished jobs older than the retention period are deleted. Pending, in-progress and `awaiting_approval` jobs are never deleted. No job inside the job-limit 24 h window is ever deleted: a retention below 2 days is refused at startup. Daily-cap and retry counts are identical before and after a purge. Proposed, pending lead confirmation (P-02): jobs of reports that are not yet finalized are kept. Safe when two workers purge at once. | `backend/app/services/job_retention.py` (new), `backend/app/worker.py`, `backend/app/config.py`, `backend/.env.example` | SL-12 (serial) | todo | partly done (#293): `job_queue.py:144` `prune_finished_jobs`, called from `worker.py:402-405` on the periodic interval; `_MIN_RETENTION_DAYS = 2` clamps rather than refuses (`job_queue.py:141`). Default is 30 (`config.py:96`), D-4 says 90 (P-19). No batching found. Keep rules for unfinalized reports not found. `job_retention.py` not created; no `.env.example` line checked. |
 | SL-15 | tester | 3.2 tests | The criteria of SL-14, each as a test, including the limit counts around a purge | `backend/tests/test_job_retention.py` (new) | SL-14 (same branch) | todo | partly done: tests exist in `backend/tests/test_worker.py:413` (keeps newest per kind) and `:434` (off at zero, never inside the cap window); `test_job_retention.py` not created; batching and concurrency untested. |
-| SL-16 | db-engineer | 3.4: migration `0017_job_worker_id` (ledger number 0017; the plan first called it 0015) adds a nullable `extraction_jobs.worker_id` (string), plus the model column. It is named `worker_id`, not `owner`, so it does not clash with 4.4's acting user (P-08). | One head, `0017_job_worker_id`. `alembic check` clean. up/down/up clean. Existing rows get NULL. | `backend/alembic/versions/0017_job_worker_id.py`, `backend/app/models/jobs.py` | SL-14 (serial) | todo | open: no `worker_id` in `backend/app` or `backend/alembic`. |
-| SL-17 | backend-dev | 3.4: each worker has an ID (`WORKER_ID`, default hostname + pid). Claiming a job sets `worker_id`. Heartbeat and final-status updates apply only `WHERE worker_id = me`. Recovery at startup and periodically still fails only jobs whose heartbeat is stale or NULL, and logs the dead owner's ID. | "Two workers don't fail each other's running job." A worker whose job was failed by recovery and claimed again cannot refresh or finish it. A job claimed before 0015 (NULL `worker_id`) is still recovered when stale. | `backend/app/job_queue.py`, `backend/app/worker.py`, `backend/app/config.py`, `backend/.env.example` | SL-16 | todo | open: no `WORKER_ID` setting; heartbeat (#280) is not fenced by worker. |
-| SL-18 | tester | 3.4 tests: two worker IDs against one DB, plus the stale and zombie cases | Criteria of SL-17 covered. `test_worker.py` and `test_race_conditions.py` green. | `backend/tests/test_worker.py`, `backend/tests/test_race_conditions.py` | SL-17 (same branch) | todo | open: depends on SL-17. Existing heartbeat tests (`test_worker.py:361-388`) do not cover two IDs. |
+| SL-16 | db-engineer | 3.4: migration `0030_job_worker_id` (ledger number 0030; first called 0015, then 0017) adds a nullable `extraction_jobs.worker_id` (string, 255), plus the model column. It is named `worker_id`, not `owner`, so it does not clash with 4.4's acting user (P-08). Not exposed by the API. | One head, `0030_job_worker_id` (down_revision `0029_report_downtime_fields`). `alembic check` clean. up/down/up clean. Existing rows get NULL. | `backend/alembic/versions/0030_job_worker_id.py`, `backend/app/models/jobs.py` (see `docs/tasks/SL-16.yml`) | none (shares no file with SL-14) | in-review | in PR #482 (CI green, approved), not merged: column added by `0030_job_worker_id`. |
+| SL-17 | backend-dev | 3.4: each worker has an ID (`WORKER_ID`, default hostname + pid, read at call time), used by both `run_forever` and `run_once` (`--once`). Claiming a job sets `worker_id`. The heartbeat and every write of a job's outcome (status, report fields, classification, translation rows and superseding, email intake state and the queued extract job, the `awaiting_approval` park, the crash handler) apply only when the row has the same `worker_id` AND an in-progress status, checked under a row lock held until the commit (recovery and cancel set `failed` and leave the owner, so `worker_id` alone is not enough). Lock order: job row, then report row. Recovery still fails only jobs whose heartbeat is stale or NULL, and logs the dead owner's ID. | "Two workers don't fail each other's running job." A worker whose job was failed by recovery or cancelled cannot refresh or finish it; a job parked, approved and claimed by another worker cannot be written by the first. A job claimed before 0030 (NULL `worker_id`) is still recovered when stale. Deletion and cancel do not deadlock with or overwrite a fenced write. No API change. | `backend/app/job_queue.py`, `backend/app/worker.py`, `backend/app/config.py`, `backend/.env.example`, `backend/app/routers/attachments.py` (cancel), `backend/app/services/report_deletion.py` (lock order) (see `docs/tasks/SL-17.yml`) | SL-16 | in-review | open: no `WORKER_ID` setting; heartbeat (#280) is not fenced by worker. |
+| SL-18 | tester | 3.4 tests: two worker IDs against one DB, plus the stale and zombie cases per job kind, cancel after success, and deletion racing a fenced write | Criteria of SL-17 covered. `test_worker.py` and `test_race_conditions.py` green. | `backend/tests/test_worker.py`, `backend/tests/test_race_conditions.py` (see `docs/tasks/SL-18.yml`) | SL-17 (same branch `SL-17-worker-id-fence`) | in-review | Tests on branch `SL-17-worker-id-fence`, see `docs/tasks/SL-18.md`. Break checks recorded there. |
 | SL-19 | db-engineer | 3.4: migration adds the table `search_model_usage(day date primary key, count integer not null default 0)`, plus its model. Number not reserved: 0014 already holds the search cap (see audit); the lead decides whether this row is dropped. | One head. `alembic check` clean. up/down/up clean. The model is registered without breaking the deliberate import order in `models/__init__.py`. | `backend/alembic/versions/` (new file, number to be assigned if kept), `backend/app/models/usage.py` (new), `backend/app/models/__init__.py` | SL-17 (serial) | todo | partly done, design replaced: `0014_search_model_calls` (#281) counts calls as rows in `backend/app/models/jobs.py:80` (`search_model_calls`, `called_at` indexed). The `search_model_usage` table is not built. Decision for the lead (What is really left, item 5). Number 0016 is now used by relative paths. |
 | SL-20 | backend-dev | 3.4: move the model-search daily cap from process memory (`_cap_state` + `threading.Lock`) to the database, with one atomic upsert per call (increment only while under `SEARCH_MODEL_DAILY_CAP`). Replace `reset_cap_for_tests` with a DB-based reset. | Two API processes sharing one DB never exceed the cap in total. The count survives a restart. A cap of 0 or less disables the model. A DB error while counting falls back to the rules' answer with no model call. No module-level cap state remains. | `backend/app/services/report_query_model.py` | SL-19 | todo | partly done: DB count in place (`report_query_model.py:78`, #281). Still open: `_cap_lock` and `_cap_state` (`:67-68`), `reset_cap_for_tests` (`:112-114`) remain; no upsert seen. |
 | SL-21 | tester | 3.4 search-cap tests, including two concurrent sessions | Criteria of SL-20 covered | `backend/tests/test_report_query_model.py` | SL-20 (same branch) | todo | partly done: `test_report_query_model.py:274` (count survives restart), `:283` (old calls pruned), `:298` (zero cap). No two-session test found. |
@@ -220,9 +227,9 @@ Files touched by more than one open task, and how the overlap is resolved. Rows 
 | `backend/app/models/jobs.py` | SL-16 (SL-12 merged in #291) | No overlap. |
 | `backend/app/models/__init__.py` | SL-38, SL-44 (SL-19 superseded, see What is really left item 5) | Serial (migration ledger). |
 | `backend/app/models/users.py` | SL-38, SL-49 | Serial. |
-| `backend/app/routers/attachments.py` | SL-42, SL-45 (SL-22 merged in #300, SL-31 partly in #301) | SL-42 then SL-45. |
+| `backend/app/routers/attachments.py` | SL-17 (cancel only), SL-42, SL-45 (SL-22 merged in #300, SL-31 partly in #301) | SL-17 first (Wave B), then SL-42, then SL-45. |
 | `backend/app/routers/reports.py` | SL-24, SL-42, SL-45 | Serial. |
-| `backend/app/services/report_deletion.py` | SL-45 (SL-31 partly merged) | Serial. |
+| `backend/app/services/report_deletion.py` | SL-17 (`count_in_flight_jobs` lock), SL-45 (SL-31 partly merged) | Serial: SL-17 first. |
 | `backend/app/auth.py`, `shared_password.py`, `main.py` | SL-39, SL-42, SL-50, SL-52 | Serial chain in Wave C. |
 | `backend/tests/test_shared_password.py` | SL-40, SL-51 | Serial. |
 | `frontend/src/generated/api-schema.ts` | SL-24, SL-52 | Generated. Regenerate on rebase. |
@@ -305,3 +312,217 @@ Agents propose API and data-model changes here. The lead accepts or rejects them
 | ID | Owner | Description | Acceptance criteria | Files touched | Depends on | Status |
 |---|---|---|---|---|---|---|
 | SL-78 | frontend-dev | Dark-mode `--input-border` meets WCAG 1.4.11 (3:1). Issue #314. | Both dark definitions in `index.css` change from #7280a0 to #7b88a6 (3.50:1 on `--surface` #2c3448, 3.005:1 on `--surface-2` #353e54); light #7d889f unchanged; frontend checks green; a look at inputs at rest and on hover in system and manual dark mode in the running app. | see `docs/tasks/SL-78.yml` | none | in-review |
+
+## Test review Wave 0: CI foundation (2026-11-23)
+
+Source: the test review of `regevha/service-ledger` at 8c8730d (handoff of 2026-11-23). CI changes only: no product code, no live model calls. All four tasks touch `test.yml`, so they are merged one at a time, A first (the merge gate), each rebased on the result.
+
+| ID | Owner | Description | Acceptance criteria | Files touched | Depends on | Status |
+|---|---|---|---|---|---|---|
+| SL-116 | lead | Items 1.2 + 1.1 (C-03, C-01, C-11): cap Chromium `install-deps` (3 min, three tries); add the `ci-ok` aggregate job that Nir then requires on main. | See `docs/tasks/SL-116.yml`. | see `docs/tasks/SL-116.yml` | none | in-review |
+
+## Email intake
+
+The November 13 [product brief](features/email-intake/PRODUCT.md) is the
+source of the acceptance criteria. The [email intake plan](features/email-intake/PLAN.md)
+tracks PR review, verified live results, and Azure rollout. Follow the
+[live Gmail acceptance check](features/email-intake/DEMO.md#live-gmail-acceptance-check)
+before approving changes to email intake.
+
+| ID | Scope | Depends on | Status |
+|---|---|---|---|
+| SL-120 | Email intake models, migration and DB tests | | in-review |
+| SL-121 | MIME and PDF checks, folder and Gmail adapters | | in-review |
+| SL-122 | Poller, queues, review and admin APIs, and demo verification | SL-120, SL-121 | in-review |
+| SL-123 | Admin and draft screens | SL-122 | in-review |
+
+## Report photos
+
+The December 13 [product brief](features/report-photos/PRODUCT.md) is the source of the acceptance criteria. The [report photos plan](features/report-photos/PLAN.md) has what exists today, the conventions, the face detection choices, the privacy section and the contract change requests; the contracts are its [API](features/report-photos/API.md) and [data model](features/report-photos/DATA_MODEL.md). Being built since 2026-12-13, in waves; the lead starts each wave at the user's word (wave 3 on 2026-12-14, to start once wave 2 is merged). On 2026-12-14 the user decided that a finalized report is locked on the server, and Edit reopens it (issue #504, high priority, SL-172 and SL-173 in wave 2, shipped together in SL-173's PR because the e2e suite needs both halves); photos get a 10 MB total per report besides the 10-photo limit.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-161 | Server face detector: package, model file, `photo_faces.py`, test images | backend-dev | 1 | | AC-12, AC-14, AC-15, AC-16 | unverified |
+| SL-162 | Browser face detector: package, self-hosted model, `photoFaces.ts` | frontend-dev | 1 | | AC-11, AC-11a, AC-11b, AC-12 | unverified |
+| SL-163 | `report_photos` model and migration | db-engineer | 1 | | AC-28, R-7 | done |
+| SL-164 | Photo pipeline service: checks, re-encode, face check, thumbnail, files | backend-dev | 2 | SL-161, SL-163 | AC-05, AC-14, AC-19, AC-20, AC-22, AC-23, AC-24, AC-25, AC-28 | done |
+| SL-165 | Deploy docs: switch and backups | devops | 2 | | AC-27a, AC-29 | unverified |
+| SL-166 | Photo endpoints, switch, `photo_count`, generated API types | backend-dev | 3 | SL-164 | AC-02, AC-04, AC-05, AC-06, AC-10, AC-26, AC-27, AC-27a, AC-30 | done |
+| SL-167 | Demo seed photos (drawn, no people or labels) | db-engineer | 3 | SL-164 | AC-32 | done |
+| SL-168 | Add photos: picker, face step, preview, blur boxes, crop, caption, reminder | frontend-dev | 4 | SL-162, SL-166 | AC-01, AC-03, AC-04, AC-11, AC-11a, AC-11b, AC-13, AC-17, AC-18, AC-23 | unverified |
+| SL-169 | Privacy acceptance suite (faces, metadata, logs, exports) | tester | 4 | SL-166 | AC-06, AC-15, AC-21, AC-30, AC-31 | done |
+| SL-170 | Photo strip, viewer, finalized lock, counts, switch | frontend-dev | 5 | SL-168 | AC-02, AC-02a, AC-05, AC-07, AC-08, AC-09, AC-10, AC-27a | unverified |
+| SL-171 | Browser tests on phone and desktop | e2e-tester | 6 | SL-170, SL-167 | AC-01, AC-02, AC-05, AC-07, AC-08, AC-10, AC-11, AC-11a, AC-11b, AC-13, AC-15, AC-17, AC-18, AC-20, AC-27a | done |
+| SL-174 | Review follow-ups on the server: finalized report refuses documents, photo lock under row lock, temp-file and metadata tests | backend-dev | 6 | | AC-02, AC-02a, AC-06, AC-21 | done |
+| SL-175 | Held-out face test set: openly licensed real photos, hand-marked faces, detector measurement | tester | 6 | | AC-15, AC-16 | blocked |
+| SL-176 | Browser face passes match the server (full-size 640 px tiles), measured before and after | frontend-dev | 6 | SL-175 | AC-11, AC-11b, AC-16 | blocked |
+| SL-182 | Instrument page report history shows the whole photo count pill (issue #535) | frontend-dev | 6 | | AC-10 | todo |
+| SL-183 | Reopen prompt keeps space between its buttons and opens in view (issue #538) | frontend-dev | 6 | | AC-02a | todo |
+| SL-184 | Say what happens when the connection drops during intake (issue #476, option a) | frontend-dev | 6 | | issue #476 | todo |
+| SL-185 | Component tests for the frontend (jsdom and Testing Library) (issue #512) | devops | 6 | | issue #512 | todo |
+| SL-190 | Screenshots of every screen for the UX review (desktop, iPad mini, phone), a manual CI workflow | devops | 6 | | | in-review |
+| SL-191 | Component tests for the photo strip, viewer and editor, and focus after Drop photo (#521) | frontend-dev | 6 | SL-185 | issue #521 | todo |
+| SL-192 | Report photos docs follow-ups from the wave 4 reviews (#521) | chore | 6 | | issue #521 | todo |
+| SL-193 | Continue an unfinished report, and reading keeps going when you switch tabs (UX review B1, C1) | frontend-dev | 7 | | issue #554 | todo |
+| SL-194 | Ask before leaving the template and other edit forms with unsaved changes (UX review D1) | frontend-dev | 7 | | issue #554 | todo |
+| SL-195 | Yes/no fields show "Not stated" when nothing was read; a cleared number saves empty (UX review B5) | frontend-dev | 7 | | issue #554 | todo |
+| SL-196 | A failed load says so with Try again: Reports list, saved filters, instrument page (UX review C4, C11, C22) | frontend-dev | 7 | | issue #555 | todo |
+| SL-197 | Removing a template field can be undone (UX review D14) | frontend-dev | 7 | | issue #558 | todo |
+| SL-198 | Translate again and Include page can be undone on the translation check (UX review B8) | frontend-dev | 7 | | issue #558 | todo |
+| SL-199 | Email intake is first in the Admin menu, and Admin opens on it | frontend-dev | 7 | | issue #566 | todo |
+| SL-200 | The Reports list status cell wraps its pills, so the photo count is not cut off (UX review should-fix 1) | frontend-dev | 7 | | UX review | todo |
+| SL-201 | Discard a new report on Classify and Review (UX review should-fix 8) | frontend-dev | 7 | | issue #558 | todo |
+| SL-202 | Back goes where you came from (UX review should-fix 7) | frontend-dev | 7 | | issue #558 | todo |
+| SL-203 | Failed loads say so with Try again, part 2 (UX review should-fix 6) | frontend-dev | 7 | | issue #555 | todo |
+| SL-204 | Slow readings say still reading, with a clear reason when reading fails (UX review should-fix 5) | frontend-dev | 7 | | issue #555 | todo |
+| SL-205 | One name per thing, plain words and one date format (UX review should-fix 18) | frontend-dev | 7 | | issue #557 | todo |
+| SL-172 | Reopen a finalized report on the server; refuse field changes while finalized (issue #504) | backend-dev | 2 | | AC-02a | done |
+| SL-173 | Edit on a finalized report reopens it (issue #504) | frontend-dev | 2 | SL-172 | AC-02a | unverified |
+| SL-186 | Photos decode shrunk first and stop at their own 25 MP pixel ceiling (code review finding 1) | backend-dev | 6 | | AC-23 | in-review |
+| SL-187 | Suggested photo tests from the test review: instrument delete, model copy hash, per-instrument photo count, sideways face | tester | 6 | | AC-10, AC-14, AC-28 | in-review |
+| SL-188 | Instrument Trend opens on the work dates, table under the chart, no switch (issue #449) | frontend-dev | 6 | | | in-review |
+| SL-189 | Browser tests: a large photo with GPS is sent and stored at 2000 px with no metadata; thumbnails only until a photo is opened | e2e-tester | 6 | | AC-19, AC-23, AC-25 | in-review |
+
+Unverified rows: SL-161 (Docker image build not run), SL-162 (the browser detector is first used on a screen in SL-168), SL-165 (the Azure commands were not run), SL-168 (components only until SL-170 puts them on the report page; no look in a browser yet, #521), SL-173 (the flows passed in CI Playwright; no look at the running app, since the build workspace has no browser). SL-170 (the strip and viewer passed in CI Playwright, SL-171, desktop and phone; no look at the running app yet, and the review screen's strip, AC-09, has no browser test).
+
+Wave 6 (2026-12-14): SL-171 and SL-174 merged (#524, #529). SL-171's real-browser face test records one known miss: the browser leaves a face in the `screen.jpg` test image (a face on a monitor), and the server's own face check finds and blurs it. The owner decided this is not a showstopper for demo-ready; SL-176 is the fix. Blocked rows: SL-175 and SL-176 wait on issue #530 (the build workspace cannot reach the openly licensed photo source). The owner deferred both on 2026-12-14; they are not on the path to demo-ready.
+
+Waves: at most three build agents and one migration (SL-163) per wave; the two package tasks (SL-161, SL-162) come first and need the user's approval of the new packages in their PRs. Specs: `docs/tasks/SL-161.yml` to `SL-173.yml`. The migration takes the next free number when SL-163 starts (head on `main` is `0030`; the ledger reserves `0031` to `0033`), and the lead adds its ledger row then. It took `0031_report_photos`; the reserved rows moved up by one.
+
+## Lab manager on the instrument
+
+Issue #450. The owner settled all six questions on 2026-12-15 ("keep it simple as much as possible"): the lab manager is plain text on the instrument, set only in the instrument editor; every report shows its instrument's current value, read-only; the per-report values (`reports.technician_name`) are dropped; nothing is read off forms. Brief and acceptance criteria: [PRODUCT](features/lab-manager/PRODUCT.md); contracts: [API](features/lab-manager/API.md), [data model](features/lab-manager/DATA_MODEL.md); screens: [DESIGN](features/lab-manager/DESIGN.md). Wire names stay as they are (`technician_name` on reports, the `technician` filter and saved-filter key, the CSV column), so saved filters keep working.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-177 | `instruments.lab_manager` (migration 0032) and demo seeds that stop using `technician_name` | db-engineer | 1 | | AC-12, AC-14 | todo |
+| SL-179 | Lab manager on the instrument editor and page, read-only on review, name boxes removed from intake | frontend-dev | 1 | | AC-01, AC-02, AC-05, AC-06 | todo |
+| SL-178 | Lab manager read from the instrument on the server: API, filters, CSV, PDF, generated types, tests | backend-dev | 2 | SL-177 | AC-01, AC-03 to AC-11 | todo |
+| SL-180 | Browser tests; e2e markers no longer use the per-report name | e2e-tester | 3 | SL-178, SL-179 | AC-01 to AC-08 | todo |
+| SL-181 | Drop `reports.technician_name` (migration 0034), **destructive: merges only after the owner's yes on its PR** | db-engineer | 4 | SL-180 | AC-13 | todo |
+
+Order: SL-177 and SL-179 run in parallel (disjoint files; the frontend builds against API.md). SL-177 merges on its own (adds a nullable column; nothing reads it yet). SL-178 starts after SL-177 is merged. SL-178, SL-179 and SL-180 ship in **one PR** on SL-180's branch, because the e2e specs use the per-report name as their marker and neither half passes the e2e suite alone (as SL-172 shipped in SL-173's PR); SL-180.yml therefore also lists SL-178's and SL-179's files, and SL-180 runs only after both are committed, so no two running tasks share a file. The real-app look for SL-179 happens on that branch. SL-181 comes last, after that PR is merged, and its PR waits for the owner's yes. Two migrations instead of one so that the destructive drop is a small PR of its own and never holds up the feature; the migration rules (one per wave, one open migration PR) hold. Specs: `docs/tasks/SL-177.yml` to `SL-181.yml`.
+
+## Fleet fault patterns
+
+The December 12 [product brief](features/fleet-fault-patterns/PRODUCT.md) is the source of the acceptance criteria. Contracts: [API](features/fleet-fault-patterns/API.md) and [data model](features/fleet-fault-patterns/DATA_MODEL.md) (no schema change). Backend only; planned 2026-12-16.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-206 | Pattern engine, model and Home pattern endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-08, AC-09, AC-10, AC-11, AC-12, AC-13, AC-14, AC-21, AC-22 (API level) | done |
+| SL-207 | Vendor summary: preview, PDF and CSV for one institute, privacy tests | backend-dev | 2 | SL-206 | AC-16 (API level), AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-23 | done |
+
+Order: sequential. Both tasks add endpoints, so both touch `backend/app/routers/instrument_models.py`, `backend/app/schemas/fault_patterns.py` and `frontend/src/generated/api-schema.ts` (CI's "Frontend API types match the backend" step regenerates it from the backend's OpenAPI and fails when it is out of date); SL-207 also needs SL-206's engine. Each task writes and runs its own tests; no separate tester task, because every "a tester checks" criterion is a backend test the implementer can write against invented data (the reviewer audits them). Specs: `docs/tasks/SL-206.yml` and `SL-207.yml`.
+
+Conventions: constants `MIN_UNITS = 2`, `WINDOW_DAYS = 90`, `NEW_DAYS = 14`, `HOME_LIMIT = 5` in `backend/app/services/fault_patterns.py` (fixed, no setting, no environment variable). Pattern keys: `category:<category>`, `part-number:<normalized number>`, `part-name:<normalized name>`. Test data: invented model, maker, institution and person names and serial numbers only (`TST-0001` style), never the demo seed's or any real one (AC-22).
+
+### Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D-1 | Backend first, no screens: AC-09, AC-10, AC-12, AC-13, AC-14 and the preview part of AC-16 are met at the API level (the API returns the "New" mark, the left-out counts and the "more" count); their screen parts wait for the owner's new UI. No file under `frontend/` changes except the generated `api-schema.ts`, which CI requires. | lead, 2026-12-16 |
+| D-2 | Nothing stored (R-7): no migration, no table, no new package (reportlab is already there). | lead, 2026-12-16 |
+| D-3 | Computed on read from finalized repair reports with the existing fields; the repairs query and the fault-category reading are shared with `services/model_reliability.py`, whose figures stay the same (AC-11). | lead, 2026-12-16 |
+| D-4 | The vendor summary passes free text through `services/privacy.scrub_text` again (AC-18) and lists one institution's units only (R-10, AC-23). | lead, 2026-12-16 |
+| D-5 | Patterns get their own endpoint (`GET /instrument-models/{id}/fault-patterns`) instead of new fields on `/reliability`, so the Reliability response cannot change (AC-11). Home gets `GET /home/fault-patterns` rather than a field on `/home/summary`, so Home's existing figures are untouched and the card can load on its own. | architect |
+| D-6 | A pattern is defined by anchors: a repair whose 90 days before it hold repairs on 2 or more units. A key is active when an anchor is in the last 90 days; the pattern runs from the start of its oldest active anchor's window to the key's newest repair. This keeps one pattern per key (AC-05), lets a further repair on an affected unit grow it rather than end it, and bounds it to 180 days. Repairs considered: report dates from today - 180 days to today. | architect |
+| D-7 | R-5 is not transitive (a row with no number can match rows with two different numbers by name). A row without a number joins a numbered key only when its name maps to exactly one number on that model; otherwise it keys by name. Names and numbers compare without whitespace, ignoring case. Rows with no part name are skipped, as the fleet analytics does. | architect |
+| D-8 | Left-out counts (AC-06): repairs with no date (all time) and dated after today; and, among the repairs considered (last 180 days), those with no fault category and those with no parts table (`components_replaced` missing or not a list; an empty list is a table with no parts). | architect |
+| D-9 | A unit's institution is the `institution` place on its place chain; units with none form a group "No institute recorded", selectable as `institution=none`. When all affected units are in one group the summary uses it without the parameter (the AC-23 pre-pick). | architect |
+| D-10 | The summary's dates are those of the listed (this institute's) rows only, and the serial numbers and names of other groups are removed from free text after the scrub, so nothing about units elsewhere leaks beyond their count (AC-23). Instrument names are not in the summary (AC-17 asks for serial numbers; names can hold internal words). On screen and in the files, an institution is called "Institute" (UI wording convention). | architect |
+| D-11 | The summary preview is its own JSON endpoint built by the same code as the PDF and CSV, so it shows exactly what the files hold (AC-16). The CSV holds the rows only; the "more units elsewhere" line and the left-out note are in the preview and the PDF. File names carry only the date. | architect |
+
+Known limits: `scrub_text` does not recognise a work-order number or an arbitrary name written in running text without a role label (the brief asks for the same scrub as stored values, R-9); the PDF uses the report PDF's fonts. Added after SL-207: the vendor summary also removes the listed reports' own technician and lab manager names (whole, case ignored; each part of 3 or more letters only as written) and each email sender's label and address (whole, case ignored), so a part of a name equal to an ordinary capitalised word is also removed; a name written with a Hebrew one-letter prefix (ו, ה, ב, כ, ל, מ, ש) is not caught; other institutes' serial numbers and names are removed as substrings, so a short name can cut into a longer word; part numbers are not scrubbed (stored values, as the contract lists them).
+
+### Contract change requests
+
+| Date | From | Change | Status |
+|---|---|---|---|
+
+## Repeat repair flag
+
+The December 13 [product brief](features/repeat-repair-flag/PRODUCT.md) is the source of the acceptance criteria. Contracts: [API](features/repeat-repair-flag/API.md) and [data model](features/repeat-repair-flag/DATA_MODEL.md) (no schema change). Backend only; planned 2026-12-16.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-208 | Repeat repair engine, window setting, instrument, report, model and Home endpoints, generated API types, tests | backend-dev | 1 | | AC-01 to AC-11, AC-13 to AC-18, AC-20 to AC-22, AC-24 (screens at API level) | done |
+| SL-209 | Demo seed with invented instruments: a repeat by fault category, one by part only, one outside the window, one that cannot be compared | db-engineer | 2 | SL-208 | AC-23 | done |
+
+Order: sequential. SL-209's test reads the seeded data back through SL-208's engine to prove each state shows, so it starts after SL-208 is merged; the two tasks share no file. Each task writes and runs its own tests; no separate tester task (every criterion is a backend test against invented data; the reviewer audits them). Specs: `docs/tasks/SL-208.yml` and `SL-209.yml`.
+
+Conventions: setting `REPEAT_REPAIR_WINDOW_DAYS` (`Settings.repeat_repair_window_days`), default 365, a whole number of at least 1 (else the app refuses to start), documented in `backend/.env.example`; no deploy script change (the default applies until the owner sets it). Constants `HOME_DAYS = 30` and `HOME_LIMIT = 6` in `backend/app/services/repeat_repairs.py` (fixed); the share's minimum reuses `model_reliability.MIN_REPAIRS` (3). Service functions take `window_days` and `today` as arguments; the router passes the setting and `date.today()`. Test data: invented model, maker and instrument names and `TST-0001` style serial numbers only, never the demo seed's or any real one (AC-22).
+
+### Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D-1 | Backend first, no screens: AC-02, AC-03, AC-06, AC-07, AC-09 to AC-11 (display), AC-13 to AC-15 are met at the API level (the API returns what those screens show). AC-12 (relabel "repeat fault" to "recurring on one unit") is frontend-only and waits. No file under `frontend/` changes except the generated `api-schema.ts`, which CI requires. All UI goes to the external UI developer; a new UI is coming. | owner, 2026-12-16 |
+| D-2 | Nothing stored (R-6): no migration, no table, no new package. The demo seed (SL-209) writes rows into existing tables only. | owner, 2026-12-16 |
+| D-3 | AC-17 is decided in the brief: a second repair visit (for example to fit a part that was on order) is flagged. No manual "planned" mark. | owner, 2026-12-16 |
+| D-4 | Same repairs as Reliability and fleet patterns (finalized, `report_type` repair). The base query moves into a helper in `services/model_reliability.py` that has no model filter, so an instrument with no model is checked too; `finalized_repairs_query` builds on it and its results do not change (`test_model_reliability.py` and the fleet tests pass unchanged). | architect |
+| D-5 | New endpoints, no new fields on existing ones: `GET /instruments/{id}/repeat-repairs`, `GET /reports/{id}/repeat-repair`, `GET /instrument-models/{id}/repeat-repairs`, `GET /home/repeat-repairs`. The model figures get their own endpoint rather than fields on `/reliability`, so the Reliability response and its figures cannot change (as fleet D-5). All four live in one new router, `routers/repeat_repairs.py`, so the busy `reports.py` and `instruments.py` routers are not touched; `main.py` gets one include line. | lead, 2026-12-16 (new endpoints); architect (paths, one router) |
+| D-6 | Match rule reconciled with fleet patterns (R-11): the category reading, the parts row reader and the normalization are the fleet engine's (made public in `services/fault_patterns.py` as `part_rows` and `normalized`, behaviour unchanged). Two rows are one part when both numbers are present and equal, otherwise when the names are equal (R-3). Fleet D-7's "a numberless row joins a number only when its name has exactly one number on the model" is a grouping rule; a repeat compares two reports, so R-3 is applied directly. The only difference: a numberless row whose name carries two or more numbers on the model matches by name here, and stays apart there. | architect |
+| D-7 | Dates: service date is `report_date`; a later repair's start is `fault_noticed_date` when set and not after its `report_date`, else `report_date`. A pair needs the earlier service date strictly before the later one (R-7, no same-day pairs) and on or before the later start, with the start at most the window after it. A fault noticed before the earlier repair's service date does not pair with that repair. `days_between` shown is between the two service dates. | architect |
+| D-8 | Not checked (AC-11, AC-21): no report date, or nothing to compare (no fault category and no usable parts row; an empty, missing or non-list parts table is no parts). The model's n (AC-09) is the checked repairs; the share is withheld while n is below 3. A dated later repair left unpaired while a candidate in the window, or the repair itself, had nothing to compare is listed once as "could not compare" (AC-23), with the side that had nothing. | architect |
+| D-9 | Home period: the later repair's `finalized_at` is on or after 00:00 UTC of today minus 30 days, as `/home/summary` counts. A finalized repair with no `finalized_at` is not listed. Order: finalized newest first. `?all=true` returns every row of the period for the "see all" link. | architect |
+| D-10 | The report endpoint answers for any report (`checked: false` with a reason for a draft, a PM or installation report, a repair with no date or nothing to compare), so the report page can always call it; 404 only for an unknown report. | architect |
+
+### Waits for the new UI
+
+The instrument page's "Repeat repairs" notice and the "Repeat repair" mark in its report history (AC-02 to AC-04), the two report-page lines (AC-06, AC-07), the model page's repeat-repairs line, per-unit column and not-checked note (AC-09 to AC-11), the relabel of the "repeat fault" tag to "recurring on one unit" in `frontend/src/components/ModelReliabilitySection.tsx` (AC-12), and the Home card with its "see all" link (AC-13 to AC-15). The review-screen hint (AC-19) is `later` in the brief and not planned. The lead files one issue for these.
+
+### Contract change requests
+
+| Date | From | Change | Status |
+|---|---|---|---|
+
+## iOS review, fault category accept level, re-read compare (issues #644, #645, #643)
+
+Planned 2026-12-21 from the three issue specs; the owner decisions in them are fixed. Acceptance IDs: `AC-644-n`, `AC-645-n` and `AC-643-n` are the numbered acceptance criteria of each issue (for #645 they are numbered below). Contracts for #643: [API](features/reread-compare/API.md), [data model](features/reread-compare/DATA_MODEL.md). #644 and #645 have no feature folder: #644 changes no API, and #645's only contract change (two optional keys on a template field) is written under its conventions below.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-220 | iOS Playwright coverage: iPad projects (Chromium on every PR, WebKit in the scheduled job), rotation and iOS layout tests for iPhone and iPad | e2e-tester | 1 | | AC-644-1 (test), AC-644-2, AC-644-3 (tests), AC-644-4 (test) | todo |
+| SL-221 | iOS layout fixes: rotation, `100vh`, 16px form controls, hover guard, `viewport-fit` | frontend-dev | 2 | SL-220 | AC-644-1, AC-644-3, AC-644-4, AC-644-5, AC-644-6 | todo |
+| SL-222 | Template field "inferred by the model" with an accept level: schema, seed, data migration 0033 for existing templates and report snapshots, generated API types, tests | db-engineer | 1 | | AC-645-1 (data), AC-645-4, AC-645-6, AC-645-8 | todo |
+| SL-223 | Review uses the accept level ("not sure" badge, no forced flag, no finalize prompt); template editor checkbox and accept level; e2e specs updated | frontend-dev | 3 | SL-221, SL-222 | AC-645-1 to AC-645-5, AC-645-7 | todo |
+| SL-224 | Re-read API: translate `reread`, extract `preview`, apply endpoint, translation-in-force rules, Accuracy ignores previews, tests, generated API types | backend-dev | 2 | SL-222 | AC-643-2, AC-643-4 (server), AC-643-5, AC-643-7, AC-643-8 (API) | todo |
+| SL-225 | "Re-read this document" on Review: Edit confirm on finalized, translation review, comparison view, apply and cancel; Vitest and e2e | frontend-dev | 4 | SL-223, SL-224 | AC-643-1 to AC-643-6, AC-643-8 (screen) | todo |
+
+**PRs and merge order.** Four PRs, merged in this order: (A) #644 = SL-220 + SL-221 on SL-221's branch; (B) #645 = SL-222 + SL-223 on SL-223's branch; (C) SL-224; (D) SL-225. A and B are pairs because neither half passes CI alone: SL-220's tests fail until SL-221's fixes are in, and SL-222's seed change breaks `person-fields.spec.ts` and the review specs until SL-223 updates them (as SL-178 to SL-180 shipped in one PR). So SL-221.yml also lists SL-220's files, SL-223.yml lists SL-222's, and the second task of a pair starts from the first one's commit, on its own branch made from it.
+
+**Waves.** W1: SL-220 and SL-222 (disjoint; one migration). W2: SL-221 and SL-224 (disjoint; SL-224's worktree starts from SL-222's commit so its `api-schema.ts` already holds SL-222's change; its PR is stacked on PR B and retargeted to `main` after B merges). W3: SL-223 (after SL-221: both touch `05-review-and-processing.css` and the visual baselines). W4: SL-225 (after SL-223 and SL-224: `ReviewScreen.tsx`, `App.css`, `api/types.ts`). #645 and #643 both change `ReviewScreen.tsx`, so they never run at the same time.
+
+**How the WebKit tests run and are observed (SL-220, SL-221).** Only Chromium is installed in the agents' sandbox, so agents run the Chromium projects (`chromium`, `phone`, the new `ipad`) locally and cannot run WebKit. WebKit runs in CI's `webkit` job, which runs only on the schedule and on "Run workflow" (`workflow_dispatch`). The lead pushes SL-220's branch and starts "Run workflow" on it to observe the WebKit results before the fixes (the rotation reproduction, AC-644-1), and again on SL-221's branch after them; both run links go in PR A. The `webkit` job's command must also run the new `ipad-webkit` project: a one-line change to `.github/workflows/test.yml`, which is devops' area. It is in SL-220's `files_touched`; the lead has `devops` (or `chore`, with the exact line) make it on SL-220's branch, or allows SL-220 to make it and says so in the PR.
+
+**Needs a real device (stays unverified in CI; the owner checks on an iPad and an iPhone after PR A):** rotation in Safari and in Home Screen mode (if WebKit emulation does not reproduce the bug, AC-644-1's reproduction is recorded as "not reproducible in emulation" and the fix is judged on the device); safe-area padding with `viewport-fit=cover` (notch, home indicator, landscape side insets); the real Safari focus zoom on a small input; a hover style sticking after a tap; the visible-height difference behind `100vh` (emulation gives `100vh` equal to the window height, so tests check the CSS rules, not the pixels).
+
+### Conventions
+
+- **iOS (#644):** new CSS goes in `frontend/src/styles/16-ios-touch.css` (imported from `App.css`); every `:hover` rule sits inside `@media (hover: hover)`; full-height rules use `100dvh` with a `100vh` line before it as the fallback; on touch screens `input`, `select` and `textarea` are at least 16px. Playwright tags: `@ipad` (new projects `ipad`: Chromium, iPad-sized touch viewport, runs on every PR; `ipad-webkit`: WebKit `iPad Pro 11` profile, scheduled job only, behind `E2E_WEBKIT=1` like `phone-webkit`); iPhone checks keep `@phone`, so they run in `phone` and `phone-webkit`. The desktop `chromium` project ignores `@ipad`.
+- **Template field (#645):** two new optional keys on a field of `field_schema.fields` and on `TemplateFieldIn`: `inferred_by_model: bool = false` and `accept_level: float | null = null` (a fraction, `0 < accept_level <= 1`). Stored only when set (like `filled_by_person` and `optional`). Validation (422): `inferred_by_model` and `filled_by_person` both true; `accept_level` without `inferred_by_model`; `accept_level` out of range. Template import uses the same schema, so it validates the same way. Review rule for an inferred field: level = `accept_level` or the global `field_confidence_threshold` (0.70); confidence below the level, or a known confidence with an empty value (unless `optional`), is flagged; from the level up to the global threshold the field is accepted and shows a "not sure" badge (warn colour, no "review", no Mark as checked); at or above the global threshold it shows as a normal confident reading. With no confidence known (a saved report) it is not flagged, like any other field. Fault category in both repair templates: `inferred_by_model: true`, `accept_level: 0.6`, no `filled_by_person`. Serial number: unchanged.
+- **Migration (#645):** `0033_inferred_by_model` (`down_revision = "0032_instrument_lab_manager"`), data only, modelled on `0005_filled_by_person`: in `report_templates.field_schema` of repair templates and in `reports.template_snapshot` whose `report_type` is `repair`, a field named `fault_category` with `filled_by_person: true` loses that key and gets `inferred_by_model: true, accept_level: 0.6`; the downgrade reverses exactly that. Its own round-trip test (`backend/tests/test_migration_inferred_by_model.py`, like `test_migration_lab_manager.py`). No existing test hard-codes the Alembic head (checked: `test_migration_lab_manager.py` upgrades to `head`, `test_migration_email_intake.py` reads the head from the script directory), so none needs a change.
+- **Re-read (#643):** as in its [API](features/reread-compare/API.md). New CSS in `frontend/src/styles/17-reread-compare.css`. Each re-read is one translation job (only when an accepted translation is in force) plus one extraction job, within the daily cap.
+
+### AC-645 numbering (from the issue)
+
+AC-645-1 three bands (below 60%, 60 to 70%, 70% and above); AC-645-2 finalizing with an unsure category does not prompt; AC-645-3 a finalized report reopened with Edit does not force-flag fault category; AC-645-4 serial number unchanged; AC-645-5 Accuracy figure unchanged (an edit still counts as a correction); AC-645-6 existing databases get the template update; AC-645-7 template editor: new checkbox, optional accept level shown when ticked, clearer wording on "filled by a person" (owner decision 7); AC-645-8 the two settings are never combined on one field (owner decision 1).
+
+### Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D-1 | `viewport-fit=cover` is added to the viewport meta (AC-644-5), together with safe-area side padding on the shell in landscape, because the CSS already uses `env(safe-area-inset-*)` and those paddings do nothing without it. If the device check shows content under the notch or the home indicator that cannot be padded simply, SL-221 leaves it out and records why here. | architect (assumed) |
+| D-2 | PR #257 (open since 2026-11-09: 16px controls on phones, `phone-input-size.spec.ts`) is taken over: SL-220 ports its spec and SL-221 its CSS idea (to touch screens of any width, iPad included). The lead closes #257 when PR A merges. Its `phone-small` project is not part of this plan. | architect (assumed) |
+| D-3 | The #645 migration also updates the template snapshot of existing repair reports (the flag is review behaviour, not the field list; without it AC-645-3 fails on every existing report). | architect (assumed) |
+| D-4 | "No reading" (owner decision 4) means a known confidence with an empty value; a field with no confidence at all (saved reports carry none) is not flagged, so AC-645-3 holds. | architect (assumed) |
+| D-5 | #643 keeps the preview on its job (`extraction_jobs.params`), so no migration; preview jobs are left out of the Accuracy reading. | architect |
+| D-6 | #643: a new translation accepted during a re-read takes effect when accepted (AC-643-4, "reviewed as today"); Cancel after that keeps it and drops only the field choices. The owner answered "start now, as you recommend" on 2026-12-21, i.e. this option. | owner |
+| D-7 | #643: "in review" means status `extracted` or `in_review`; the re-read button is disabled while the screen has unsaved edits ("Save your changes first"); "both agree" uses the review screen's existing value comparison; the service date is one of the compared fields; the translation step runs only when an accepted translation is in force. | architect (assumed) |
+| D-8 | Unfixed #644 findings are listed by SL-220 and SL-221 under `Requests:`; the lead files each as an issue labelled `behavior` or `ui` (AC-644-6). | architect |
+| D-9 | Ledger: 0033 is reserved for SL-181 in the migration ledger above. This plan takes 0033 for SL-222 because it merges first; the lead moves SL-181 to 0034 and the later rows up by one (the architect does not edit that section). | architect |
+
+### Contract change requests
+
+| Date | From | Change | Status |
+|---|---|---|---|

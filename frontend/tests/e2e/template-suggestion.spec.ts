@@ -40,7 +40,7 @@ async function readSampleAs(page: Page, instrumentId: string) {
   await page.reload();
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(SAMPLE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
   await page.locator('.class-row select').first().selectOption(instrumentId);
   await confirmClassification(page);
@@ -182,7 +182,7 @@ test('a type with no template at all offers to create one and then reads the rep
       mimeType: 'application/pdf',
       buffer: uniquePdf('%PDF-1.4 dead end'),
     });
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     await page.waitForSelector('.class-row', { timeout: TIMEOUT.flow });
     await confirmClassification(page);
 
@@ -239,5 +239,7 @@ test('"+ New template" lists the closest templates for the typed model and asks 
 
   // Nothing was saved.
   await page.click('button:has-text("Cancel")');
+  // The form has a typed model, so leaving it asks first (SL-194).
+  await page.locator('#leave-dialog').getByRole('button', { name: 'Discard changes' }).click();
   await expect(page.locator('.template-table')).toBeVisible();
 });

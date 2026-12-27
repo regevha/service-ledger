@@ -1,0 +1,43 @@
+id: SL-209
+title: 'Repeat repair demo seed: invented instruments with a category repeat, a part-only repeat, one outside the window, one that cannot be compared'
+owner: db-engineer
+branch: SL-209-repeat-repair-demo-seed
+wave: 2
+depends_on: [SL-208]
+migration: false
+files_touched:
+- backend/app/seed_repeat_repair_demo.py
+- backend/tests/test_seed_repeat_repair_demo.py
+- docs/features/repeat-repair-flag/DEMO.md
+- docs/tasks/SL-209.yml
+- docs/tasks/SL-209.md
+read_first:
+- docs/features/repeat-repair-flag/API.md (Rules the engine follows)
+- docs/PLAN.md#repeat-repair-flag (Conventions; Decisions D-2, D-7, D-8)
+- docs/tasks/SL-208.md
+- backend/app/seed_trend_demo.py (the pattern to follow: by hand, not on startup; idempotent; placeholder attachment)
+- backend/app/services/instrument_models.py (_link_instruments: the model record is made from the model text)
+- backend/app/services/repeat_repairs.py (the functions the test calls)
+- backend/tests/test_demo_seeds.py (fixtures and the second-run check)
+mode: team
+ui: false
+acceptance: [AC-23]
+# New module app/seed_repeat_repair_demo.py, run by hand (python -m app.seed_repeat_repair_demo), never on startup
+# and never in deploy scripts. It needs seed_templates (generic repair template); without it, it adds nothing.
+# Invented data only: one model "Invented Repeat Model" by "Invented Maker", four instruments TST-R001 to TST-R004,
+# no lab manager, technician, issuer or any person, vendor, contract or price value. Finalized repair reports with
+# fixed dates and finalized_at = now (so Home shows them for 30 days after seeding):
+# - TST-R001: a repair with fault category Fluidics, then one 50 days later with Fluidics (repeat by category);
+# - TST-R002: a repair replacing an invented part (name and number), then one with another category and the same
+#   part (repeat by part only); give the later one a fault_noticed_date before its report date;
+# - TST-R003: two Laser repairs more than 500 days apart (outside the default 365-day window);
+# - TST-R004: a repair with no fault category and no parts, then a repair 30 days later with Optics (could not
+#   compare, missing earlier).
+# A second run adds nothing (find each report by instrument, date and placeholder file name, as the trend seed does).
+# No migration, no new package (D-2): stop and report if either seems needed.
+# Tests: a second run adds no row or file; with today fixed to the seed's newest date plus a few days, the engine
+# gives exactly one category repeat on TST-R001, one part-only repeat on TST-R002, none and no could-not-compare on
+# TST-R003, one could-not-compare (missing earlier) on TST-R004; the model figures count 2 repeats of 7 checked
+# repairs with 1 not checked (nothing to compare); Home with today = the run day lists the two repeats; no
+# instrument has a lab manager and no report has a technician name.
+# DEMO.md: how to run the seed after seed_templates, and which endpoint shows each of the four states.

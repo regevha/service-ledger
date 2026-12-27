@@ -32,9 +32,11 @@ export interface Instrument {
   /** The model record this instrument belongs to (see InstrumentModel); the model filters use it. */
   model_id?: string | null;
   manufacturer: string | null;
-  /** The local seller / service company when it is not the maker (e.g. "Rhenium"). */
+  /** The local seller / service company when it is not the maker (e.g. "Omega Distribution"). */
   distributor: string | null;
-  /** The university or company the unit belongs to (e.g. "Bar-Ilan University"). */
+  /** The instrument's lab manager; every report of the instrument shows it (as `technician_name`). */
+  lab_manager: string | null;
+  /** The university or company the unit belongs to (e.g. "Alpha University"). */
   institution: string | null;
   serial_number: string;
   location: string | null;
@@ -61,6 +63,8 @@ export interface InstrumentCreatePayload {
   manufacturer: string;
   /** Optional: the local seller / service company, if it is not the maker. */
   distributor?: string | null;
+  /** Optional: the lab manager; blank or spaces only is stored as null. */
+  lab_manager?: string | null;
   /** Optional: the university or company the unit belongs to. */
   institution?: string | null;
   serial_number: string;
@@ -82,6 +86,8 @@ export interface InstrumentUpdatePayload {
   model?: string;
   manufacturer?: string | null;
   distributor?: string | null;
+  /** Sent: set (trimmed; blank or null clears it). Not sent: unchanged. */
+  lab_manager?: string | null;
   institution?: string | null;
   serial_number?: string;
   location?: string | null;
@@ -125,6 +131,10 @@ export interface TemplateField {
   item_schema?: ItemSchemaColumn[];
   /** Filled in by a person, not printed on the form: the model only suggests it, and Review always asks to check it. */
   filled_by_person?: boolean;
+  /** Not printed on the form: the model proposes a value and Review accepts it from `accept_level` up. */
+  inferred_by_model?: boolean;
+  /** Fraction (0 to 1] for an inferred field; absent or null means the app's global field threshold. */
+  accept_level?: number | null;
   /** May be left empty: when the form does not state it, an empty value is not flagged on Review. */
   optional?: boolean;
   /** Where on a sample PDF the field was picked; absent for a field typed by hand. */
@@ -141,12 +151,25 @@ export interface ReportTemplate {
 
 export type ReportStatus = components['schemas']['ReportStatus'];
 
+export interface ReportSource {
+  original_filename?: string | null;
+  channel: 'email' | 'web';
+  sender_address: string | null;
+  sender_label: string | null;
+  received_at: string;
+  read_state: 'queued' | 'waiting_for_limit' | 'needs_person' | null;
+  needs_report_type: boolean;
+}
+
 export interface Report {
+  source?: ReportSource | null;
   id: string;
   instrument_id: string | null;
   template_id: string | null;
+  applied_template?: ReportTemplate | null;
   status: ReportStatus;
   extracted_fields: Record<string, unknown>;
+  /** The lab manager of the report's instrument (read-only); null with no instrument or none set. */
   technician_name: string | null;
   /** Who issued the form (often a distributor), when classification read one. */
   issuer?: string | null;
@@ -156,15 +179,24 @@ export interface Report {
   parts_replaced: string | null;
   next_service_due: string | null;
   report_date: string | null;
+  /** Repair reports only: the day the fault was first noticed, and the halves of that day and of the service day. */
+  fault_noticed_date?: string | null;
+  fault_noticed_half?: 'am' | 'pm' | null;
+  service_end_half?: 'am' | 'pm' | null;
+  /** Worked out by the server; null when unknown (not zero). */
+  downtime_working_days?: number | null;
   created_at: string;
   finalized_at: string | null;
   attachments: Attachment[];
+  /** Photos on the report (report photos AC-10). The server sends the true count even while photos are switched off; hide it then. */
+  photo_count?: number;
 }
 
 // Denormalized shape GET /reports (filtered search) returns — distinct from
 // Report/ReportOut, which stays the raw single-report detail shape the
 // review flow round-trips against.
 export interface ReportListItem {
+  source_channel?: 'email' | 'web';
   id: string;
   status: ReportStatus;
   instrument_model: string | null;
@@ -172,11 +204,16 @@ export interface ReportListItem {
   report_type: ReportType | null;
   technician_name: string | null;
   report_date: string | null;
+  /** Repairs: the day the fault was noticed, and the working days down (null when unknown, which is not zero). */
+  fault_noticed_date?: string | null;
+  downtime_working_days?: number | null;
   created_at: string;
   finalized_at: string | null;
   /** Only when the list was searched: an excerpt around the first match (matched runs are the found words), and the field it came from. */
   snippet?: { text: string; matched: boolean }[] | null;
   matched_field?: string | null;
+  /** Photos on the report (report photos AC-10); hide it while `report_photos_enabled` is false. */
+  photo_count?: number;
 }
 
 export interface Attachment {
@@ -232,6 +269,10 @@ export interface ClassificationResult {
   detected_model?: string | null;
   maker_in_fleet?: boolean;
   report_type_note?: string | null;
+  // False when nothing on the file ties it to a service visit (a photo, a blank
+  // page, other paper). Optional: results stored before this existed lack it, and
+  // only an explicit false means "not a service report".
+  recognized?: boolean;
   // Other reports already holding this document: same file bytes or same
   // work-order number.
   duplicate_report_ids?: string[];
@@ -253,7 +294,12 @@ export interface ExtractionJob {
   prompt_preview?: PromptPreview | null;
   started_at: string | null;
   completed_at: string | null;
+  /** A re-read (preview) extract job's finished reading; null on every other job and while it runs. */
+  preview?: ExtractPreview | null;
 }
+
+/** What a re-read read from the document, kept on its job until the person applies some of it. */
+export type ExtractPreview = components['schemas']['ExtractPreviewOut'];
 
 /** The exact request a job is about to send to Claude (backend services/prompt_gate.py). */
 export interface PromptPreview {
@@ -281,7 +327,12 @@ export interface AppConfig {
   classification_confidence_threshold: number;
   // false without an API key: extracted values are placeholders.
   live_claude?: boolean;
+  /** Report photos switch (AC-27a): false hides Add photos, the strip and the counts. Optional so an older backend reads as on. */
+  report_photos_enabled?: boolean;
 }
+
+/** One photo on a report (GET/POST /reports/{id}/photos), from the generated schema. */
+export type ReportPhoto = components['schemas']['ReportPhotoOut'];
 
 // GET /analytics/fleet — mirrors backend/app/schemas.py's FleetAnalyticsOut
 // field for field; see services/analytics.py for how each number is derived.
@@ -331,7 +382,7 @@ export interface FleetAnalytics {
   parts_replaced: PartUsage[];
   total_labor_hours: number;
   labor_hours_by_instrument: InstrumentRollup[];
-  /** Finalized repair/PM reports that added no hours (no number in the labor field, or no instrument). */
+  /** Matching reports that added no hours (no number in the labor field, or no instrument). */
   reports_without_labor_hours?: number;
   report_counts_by_instrument?: ReportCountByInstrument[];
   report_counts_by_model?: ReportCountByModel[];

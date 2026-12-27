@@ -1,0 +1,34 @@
+id: SL-161
+title: 'Server face detector: package, model file, photo_faces.py, test images'
+owner: backend-dev
+branch: SL-161-photo-faces-server
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- backend/requirements.txt
+- backend/Dockerfile
+- backend/app/assets/face-detector/**
+- backend/app/services/photo_faces.py
+- backend/tests/test_photo_faces.py
+- backend/tests/fixtures/photo_faces/**
+- docs/tasks/SL-161.yml
+read_first:
+- docs/features/report-photos/PRODUCT.md#us-3-no-faces-are-stored-must-decided
+- docs/features/report-photos/PLAN.md#face-detection-what-sl-161-and-sl-162-decide
+- docs/features/report-photos/PLAN.md#conventions
+- backend/app/services/image_size.py
+- backend/Dockerfile
+mode: team
+ui: false
+acceptance:
+- AC-12
+- AC-14
+- AC-15
+- AC-16
+# New package: the user approves it in the PR. Pick the detector by the criteria in PLAN.md and record the
+# measurements, the licence and the size in docs/tasks/SL-161.md. detect_and_blur(rgb) -> (image, faces_blurred:
+# int), in memory only, threshold and box growth from the conventions, whole photo plus four overlapping tiles.
+# Test images are generated or licensed (R-11), each licence in backend/tests/fixtures/photo_faces/LICENSES.md;
+# never real staff, never docs/live-runs or the vendor fixtures. Raise if the detector cannot load (the caller
+# refuses the upload).

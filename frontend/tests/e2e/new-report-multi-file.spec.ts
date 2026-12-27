@@ -34,7 +34,7 @@ test('one PDF keeps the single-report flow', async ({ page }) => {
   await expect(page).toHaveURL(/#\/new/);
   await expect(page.getByTestId('batch-screen')).toHaveCount(0);
   await expect(page.locator('.dropzone .primary')).toHaveText('only-one.pdf');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeEnabled();
 });
 
 test('two PDFs with a photo are refused, and the screen stays on New report (#326)', async ({ page }) => {
@@ -47,7 +47,7 @@ test('two PDFs with a photo are refused, and the screen stays on New report (#32
   await expect(page.getByRole('alert')).toContainText('Upload the PDFs and the photos separately');
   await expect(page).toHaveURL(/#\/new/);
   await expect(page.getByTestId('batch-screen')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeDisabled();
 });
 
 test('two PDFs and a photo dropped together are refused too', async ({ page }) => {
@@ -72,5 +72,5 @@ test('one PDF with photos is refused and the message says what to do', async ({ 
     pdf('b.pdf'),
   ]);
   await expect(page.getByRole('alert')).toContainText('choose only PDFs');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeDisabled();
 });

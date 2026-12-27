@@ -5,12 +5,18 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models import (
+    IntakeFileOutcome,
+    IntakeReadState,
+    ReportSource,
+    ReportSourceChannel,
     ReportStatus,
     ReportType,
 )
+
+from .templates import ReportTemplateOut
 
 # ---------- Attachments ----------
 
@@ -38,10 +44,42 @@ class AttachmentOut(BaseModel):
 
 
 class ReportCreate(BaseModel):
-    """§9: POST /reports starts a bare draft — no instrument or template yet."""
+    """§9: POST /reports starts a bare draft — no instrument or template yet. The lab manager is not
+    taken here: it lives on the instrument (a `technician_name` key sent anyway is ignored)."""
 
-    technician_name: str | None = None
     report_date: date | None = None
+
+
+class ReportSourceOut(BaseModel):
+    channel: ReportSourceChannel
+    sender_address: str | None
+    sender_label: str | None
+    received_at: datetime
+    original_filename: str | None = None
+    read_state: IntakeReadState | None = None
+    needs_report_type: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def from_source(cls, value):
+        if not isinstance(value, ReportSource):
+            return value
+        intake_file = value.intake_file
+        return {
+            "channel": value.channel,
+            "sender_address": value.sender_address,
+            "sender_label": value.sender_label,
+            "received_at": value.received_at,
+            "original_filename": value.original_filename,
+            "read_state": intake_file.read_state if intake_file else None,
+            "needs_report_type": bool(
+                intake_file and intake_file.outcome == IntakeFileOutcome.needs_report_type
+                and value.report.template_id is None
+            ),
+        }
+
+
+DayHalf = Literal["am", "pm"]
 
 
 class ReportOut(BaseModel):
@@ -50,9 +88,12 @@ class ReportOut(BaseModel):
     id: uuid.UUID
     instrument_id: uuid.UUID | None
     template_id: uuid.UUID | None
+    applied_template: ReportTemplateOut | None = None
     status: ReportStatus
     extracted_fields: dict
-    technician_name: str | None
+    # The current lab manager of the report's instrument (instruments.lab_manager); None with no instrument or
+    # none set. Set by the routers (app/routers/reports.py), never read from a report column.
+    technician_name: str | None = None
     # Who issued the form and a second report type, when classification read
     # them off the document (see ClassificationResult).
     issuer: str | None = None
@@ -61,6 +102,12 @@ class ReportOut(BaseModel):
     parts_replaced: str | None
     next_service_due: date | None
     report_date: date | None
+    # Repair reports: when the fault was first noticed, and the half of the service date the service ended in.
+    fault_noticed_date: date | None = None
+    fault_noticed_half: DayHalf | None = None
+    service_end_half: DayHalf | None = None
+    # Working days between them (services/downtime.py); null when unknown, which is not zero.
+    downtime_working_days: float | None = None
     created_at: datetime
     finalized_at: datetime | None
     # The report screen's "view original scan" link (§4/§9 gap noticed while
@@ -70,6 +117,10 @@ class ReportOut(BaseModel):
     # ReportOut already loads the ORM row this hangs off of for free via the
     # existing Report.attachments relationship.
     attachments: list[AttachmentOut] = []
+    source: ReportSourceOut | None = None
+    # How many photos the report has (docs/features/report-photos, AC-10); 0 when none. Set by the routers in
+    # app/routers/reports.py, which count them; the ORM row has no such attribute.
+    photo_count: int = 0
 
 
 class SnippetPiece(BaseModel):
@@ -96,10 +147,17 @@ class ReportListItemOut(BaseModel):
     instrument_model: str | None
     instrument_serial_number: str | None
     report_type: ReportType | None
+    # The current lab manager of the report's instrument, as on ReportOut (set by report_views.list_item).
     technician_name: str | None
     report_date: date | None
+    fault_noticed_date: date | None = None
+    downtime_working_days: float | None = None
     created_at: datetime
     finalized_at: datetime | None
+    source_channel: ReportSourceChannel = ReportSourceChannel.web
+    # How many photos the report has (AC-10), 0 when none: one grouped count per page of reports
+    # (app/routers/reports.py), never one query per row.
+    photo_count: int = 0
     # Only when the list was searched (`q`): a short excerpt around the first
     # match, and the label of the field it came from.
     snippet: list[SnippetPiece] | None = None
@@ -120,14 +178,19 @@ class DuplicateReportOut(ReportListItemOut):
 
 
 class ReportFieldsUpdate(BaseModel):
-    """§9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP."""
+    """§9: PATCH /reports/{id}/fields — overwrites in place, no audit log in MVP. The lab manager is not
+    edited here: it lives on the instrument (a `technician_name` key sent anyway is ignored)."""
 
     extracted_fields: dict | None = None
-    technician_name: str | None = None
     service_actions: str | None = None
     parts_replaced: str | None = None
     next_service_due: date | None = None
     report_date: date | None = None
+    # Repair reports only (ignored on any other type). A null date clears the fault date and both halves.
+    # Giving a date without halves stores "am" for the start and "pm" for the end.
+    fault_noticed_date: date | None = None
+    fault_noticed_half: DayHalf | None = None
+    service_end_half: DayHalf | None = None
 
 
 class TemplateConfirmation(BaseModel):

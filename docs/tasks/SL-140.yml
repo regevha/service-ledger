@@ -1,0 +1,17 @@
+id: SL-140
+title: "Azure: migrate.sh runs the migration job and prints the alembic output"
+owner: lead
+branch: SL-140-migrate-log-script
+wave: T1
+depends_on: []
+migration: false
+files_touched:
+  - deploy/azure/migrate.sh
+  - deploy/azure/README.md
+  - docs/tasks/SL-140.yml
+acceptance: [SL-140]
+# Acceptance (testable):
+#  1. `migrate.sh <name>` starts job-migrate-<name>, waits for it and prints its status and log.
+#  2. `migrate.sh <name> --last` prints the log of the latest run and starts nothing.
+#  3. A failed run exits non-zero; a log that has not arrived yet is retried for LOG_WAIT seconds.
+#  4. Not run against real Azure from the cloud workspace (no Azure CLI there): syntax checked with `bash -n` only.

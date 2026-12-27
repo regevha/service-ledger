@@ -46,8 +46,10 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.topbar-more-item:hover {
-  background: var(--surface-2, var(--border));
+@media (hover: hover) {
+  .topbar-more-item:hover {
+    background: var(--surface-2, var(--border));
+  }
 }
 .topbar-more-item[aria-current='page'] {
   color: var(--accent-strong);

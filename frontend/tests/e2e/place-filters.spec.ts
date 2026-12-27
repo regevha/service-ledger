@@ -29,7 +29,6 @@ async function repair(request: APIRequestContext, model: string, instrumentId: s
     templateId,
     model,
     reportType: 'repair',
-    technician: 'Dana Levi',
     fields: { labor_hours: hours },
     // 1999: a year no other spec dates reports in. analytics-filters.spec.ts isolates its own reports by the
     // year 2001 and counts them, so these must stay out of it, whichever spec runs first.
@@ -100,7 +99,7 @@ test('Analytics shows reports and hours per place and narrows by place', async (
   await expect(chart).toContainText(uniA);
   await expect(chart.locator('.count-bar', { hasText: uniA })).toContainText('2');
   await expect(chart.locator('.count-bar', { hasText: uniB })).toContainText('1');
-  await page.getByRole('tab', { name: 'Work hours' }).click();
+  await page.getByRole('tab', { name: 'Labor hours' }).click();
   await expect(chart.locator('.count-bar', { hasText: uniA })).toContainText('5h');
   await expect(chart.locator('.count-bar', { hasText: uniB })).toContainText('7h');
 

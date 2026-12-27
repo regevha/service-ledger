@@ -1,0 +1,22 @@
+id: SL-198
+title: Translate again and Include page can be undone on the translation check (UX review B8)
+owner: frontend-dev
+branch: SL-198-translation-undo
+wave: 7
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/TranslationReview.tsx
+- frontend/src/components/TranslationReview.test.tsx
+- docs/tasks/SL-198.yml
+read_first:
+- UX review finding B8
+- frontend/src/components/TranslationReview.tsx
+mode: direct
+ui: true
+acceptance: []
+# Issue #558, part 3 (edits thrown away). Owner, 2026-12-15: "There should be undo."
+# Lead decision 2026-12-15: TranslationReview keeps the corrected English (in memory only, per attachment) when
+# "Translate again" or "Include page N" replaces it, so IntakeFlow needs no change. The new translation then shows
+# "Your corrections were replaced by the new translation. Undo"; Undo puts the corrected text back (without the
+# newly included page's text, which the notice says). Nothing is kept on disk or in browser storage.

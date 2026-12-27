@@ -1,3 +1,4 @@
+import { formatDate } from '../../dates';
 import type { Instrument, Place, ReportFilters, ReportStatus } from '../../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../../labels';
 import { placeLabel } from '../../placeUtils';
@@ -34,11 +35,11 @@ export function summarizeFilters({
   const statusText = filters.status === 'all' ? 'All statuses' : filters.status ? STATUS_LABEL[filters.status as ReportStatus] : '';
   const dates =
     filters.date_from && filters.date_to
-      ? `${filters.date_from} to ${filters.date_to}`
+      ? `${formatDate(filters.date_from)} to ${formatDate(filters.date_to)}`
       : filters.date_from
-        ? `from ${filters.date_from}`
+        ? `from ${formatDate(filters.date_from)}`
         : filters.date_to
-          ? `until ${filters.date_to}`
+          ? `until ${formatDate(filters.date_to)}`
           : '';
   const summary = [
     filters.q ? `“${filters.q}”` : '',

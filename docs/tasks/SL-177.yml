@@ -1,0 +1,47 @@
+id: SL-177
+title: Lab manager column on instruments (migration 0032) and demo seeds that stop using technician_name
+owner: db-engineer
+branch: SL-177-instrument-lab-manager-column
+wave: 1
+depends_on: []
+migration: true
+files_touched:
+- backend/app/models/instruments.py
+- backend/alembic/versions/0032_instrument_lab_manager.py
+- backend/tests/test_migration_lab_manager.py
+- backend/tests/test_migration_email_intake.py
+- backend/app/seed_demo_reports.py
+- backend/app/seed_trend_demo.py
+- backend/app/seed_accuracy_demo.py
+- backend/app/seed_demo_photos.py
+- backend/tests/test_seed_demo_photos.py
+- backend/tests/test_demo_seeds.py
+- docs/features/lab-manager/DATA_MODEL.md
+- docs/tasks/SL-177.yml
+read_first:
+- docs/features/lab-manager/DATA_MODEL.md
+- docs/features/lab-manager/PRODUCT.md#acceptance-criteria (AC-12, AC-14)
+- backend/app/models/instruments.py (class Instrument, the distributor column)
+- backend/alembic/versions/0031_report_photos.py (format and down_revision)
+- backend/tests/test_migration_report_photos.py (upgrade, downgrade, upgrade on an isolated database)
+- docs/PLAN.md#migration-ledger
+mode: team
+ui: false
+acceptance:
+- AC-12
+- AC-14
+# Non-destructive: adds instruments.lab_manager only (nullable String, like distributor). Do NOT touch
+# reports.technician_name or models/reports.py here; that is SL-181, after SL-178 stops using it.
+# Migration 0032_instrument_lab_manager, down_revision 0031_report_photos (ledger checked 2026-12-15).
+# test_migration_lab_manager.py: upgrade 0031 -> 0032 -> downgrade 0031 -> upgrade 0032 on a fresh database,
+# column present/absent, plus alembic check. test_migration_email_intake.py asserts the head by name
+# ("0031_report_photos"); read the single head from the script directory instead, so later migrations
+# (SL-181) need not touch it.
+# Seeds: the four demo seeds stop writing Report.technician_name and stop using it as their "already seeded?"
+# key; key each on values the seed already writes (instrument plus report date, or a fixed text in
+# extracted_fields), never a new column. seed_demo_photos finds its reports the same new way. The demo-report
+# seeds set an invented lab manager ("Dana Example", "Alex Example") on the instruments they use, only where none
+# is set. seed_instruments.py is not changed (tests and the e2e server use it; the fleet has no lab manager).
+# test_demo_seeds.py (new): each demo seed run twice adds nothing the second time and sets the lab manager.
+# Checks: alembic upgrade/downgrade/upgrade on your own throwaway database, alembic check, ruff, mypy, and
+# pytest for the files above plus test_seed_instruments.py and test_startup_seeding.py.

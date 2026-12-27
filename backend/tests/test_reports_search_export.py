@@ -33,6 +33,8 @@ def _make_report(
     extracted_fields: dict | None = None,
 ):
     instrument = db_session.query(Instrument).filter(Instrument.model == model).one()
+    # The lab manager a report shows (and the `technician` filter matches) is its instrument's.
+    instrument.lab_manager = technician
     template = (
         db_session.query(ReportTemplate)
         .filter(ReportTemplate.report_type == report_type)
@@ -45,7 +47,6 @@ def _make_report(
         template_id=template.id,
         status=status,
         extracted_fields=extracted_fields if extracted_fields is not None else {},
-        technician_name=technician,
         report_date=report_date,
     )
     db_session.add(report)
@@ -77,7 +78,7 @@ def test_search_filters_by_report_type_and_status_and_date_range(client, seeded)
     # Denormalized display fields (§7) resolved from the relationships, not raw ids.
     by_id = {r["id"]: r for r in all_reports}
     assert by_id[str(repair.id)]["instrument_model"] == "LSRFortessa"
-    assert by_id[str(repair.id)]["instrument_serial_number"] == "R647794E6092"
+    assert by_id[str(repair.id)]["instrument_serial_number"] == "R900002A0092"
     assert by_id[str(repair.id)]["report_type"] == "repair"
 
     by_type = client.get("/reports", params={"report_type": "installation_upgrade"}).json()
@@ -98,9 +99,9 @@ def test_search_filters_by_report_type_and_status_and_date_range(client, seeded)
 
 
 def test_search_filters_by_technician_case_insensitive_partial_match(client, seeded):
-    """technician is ILIKE, not equality (§7) — a caller typing "tester" or
-    "TESTER" should find "R. Tester" without knowing the exact stored
-    casing/spelling, unlike the fixed-dropdown filters above."""
+    """technician is ILIKE on the instrument's lab manager, not equality (§7) — a
+    caller typing "tester" or "TESTER" should find "R. Tester" without knowing
+    the exact stored casing/spelling, unlike the fixed-dropdown filters above."""
     repair = _make_report(
         seeded,
         model="LSRFortessa",
@@ -222,6 +223,72 @@ def test_export_csv_extracted_fields_column_is_valid_json(client, seeded):
     assert json.loads(rows[0]["extracted_fields_json"]) == fields
 
 
+def test_export_csv_protects_editable_text_cells(client, seeded):
+    technician = '=UPPER("sample")'
+    model = "  ＋12"
+    serial = "\t-123"
+    fields = {"note": "=1+1"}
+    report = _make_report(
+        seeded,
+        model="LSRFortessa",
+        report_type=ReportType.repair,
+        status=ReportStatus.draft,
+        report_date=None,
+        technician=technician,
+        extracted_fields=fields,
+    )
+    instrument = seeded.get(Instrument, report.instrument_id)
+    instrument.model = model
+    instrument.serial_number = serial
+    seeded.commit()
+
+    response = client.get("/reports/export")
+    response.raise_for_status()
+    (row,) = csv.DictReader(io.StringIO(response.text))
+    assert row["instrument_model"] == "'" + model
+    assert row["instrument_serial"] == "'" + serial
+    assert row["technician_name"] == "'" + technician
+    assert json.loads(row["extracted_fields_json"]) == fields
+    seeded.refresh(report)
+    seeded.refresh(instrument)
+    assert instrument.lab_manager == technician
+    assert instrument.model == model
+    assert instrument.serial_number == serial
+
+
+def test_export_csv_keeps_new_template_text_fields_in_one_json_cell(client, seeded):
+    fields = {
+        "service_note": '=UPPER("sample")',
+        "vendor_reference": "001234",
+        "follow_up": 'Call, then email "support"\nNext week',
+    }
+    template = client.post(
+        "/report-templates",
+        json={
+            "report_type": "repair",
+            "model": "CSV test model",
+            "fields": [{"name": name, "type": "text"} for name in fields],
+        },
+    ).raise_for_status().json()
+    report = client.post("/reports", json={}).raise_for_status().json()
+    instrument = seeded.query(Instrument).filter_by(model="LSRFortessa").one()
+    client.patch(
+        f"/reports/{report['id']}/template",
+        json={"instrument_id": str(instrument.id), "template_id": template["id"]},
+    ).raise_for_status()
+    client.patch(
+        f"/reports/{report['id']}/fields",
+        json={"extracted_fields": fields},
+    ).raise_for_status()
+
+    response = client.get("/reports/export").raise_for_status()
+    (row,) = csv.DictReader(io.StringIO(response.text))
+    assert row["id"] == report["id"]
+    assert len(row) == 13
+    assert row["extracted_fields_json"].startswith("{")
+    assert json.loads(row["extracted_fields_json"]) == fields
+
+
 def _seed_many(db_session, n):
     made = [
         _make_report(db_session, model="FACSAria III", report_type=ReportType.repair, status=ReportStatus.finalized,
@@ -250,7 +317,10 @@ def test_total_counts_matches_not_the_page_and_a_page_past_the_end_is_empty(clie
     _seed_many(seeded, 3)
     page = client.get("/reports", params={"limit": 1, "offset": 10})
     assert page.json() == [] and page.headers["X-Total-Count"] == "3"
-    assert client.get("/reports", params={"technician": "Tech 1", "limit": 5}).headers["X-Total-Count"] == "1"
+    # All three are on one instrument, whose lab manager is the last one set ("Tech 2").
+    filtered = client.get("/reports", params={"technician": "Tech 2", "limit": 1})
+    assert len(filtered.json()) == 1 and filtered.headers["X-Total-Count"] == "3"
+    assert client.get("/reports", params={"technician": "Tech 1", "limit": 5}).headers["X-Total-Count"] == "0"
 
 
 def test_limit_must_be_between_1_and_the_maximum(client, seeded):

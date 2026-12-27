@@ -13,17 +13,17 @@ test('review screen shows how long the extraction took', async ({ page }) => {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: TIMEOUT.flow });
 
-  await expect(page.getByTestId('extraction-time')).toHaveText(/^Extracted in (under 0\.1|\d+\.\d) s$/);
+  await expect(page.getByTestId('extraction-time')).toHaveText(/^Read in (under 0\.1|\d+\.\d) s$/);
 });
 
 test('review screen can go back to Classify', async ({ page }) => {
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await page.waitForSelector('[data-testid="field-list"]', { timeout: TIMEOUT.flow });
 
   await page.getByTestId('back-to-classify').click();

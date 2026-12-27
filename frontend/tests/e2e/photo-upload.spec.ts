@@ -56,7 +56,7 @@ test('one big photo goes up shrunk, as a JPEG', async ({ page }) => {
   const big = await png(page, 3200, 2400, '#fff');
   const { seen, done } = await captureUpload(page);
   await page.getByTestId('intake-file-input').setInputFiles({ name: 'form.png', mimeType: 'image/png', buffer: big });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await done;
   const body = seen.body.toString('latin1');
   expect(body).toContain('filename="form.jpg"');
@@ -75,7 +75,7 @@ test('several photos go up as one PDF and become one report', async ({ page }) =
   await page.getByTestId('intake-file-input').setInputFiles(files);
   await expect(page.locator('.dropzone .primary')).toHaveText('3 photos — one report');
   const { seen, done } = await captureUpload(page);
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   const response = await done;
   expect(response.status()).toBe(201);
   const body = seen.body.toString('latin1');
@@ -92,5 +92,5 @@ test('photos mixed with a PDF are refused with the reason', async ({ page }) => 
     { name: 'b.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') },
   ]);
   await expect(page.getByRole('alert')).toContainText('Drop one PDF');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeDisabled();
 });

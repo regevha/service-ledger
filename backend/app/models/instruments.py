@@ -28,6 +28,9 @@ from .enums import (
 if TYPE_CHECKING:
     from .reports import Report
 
+# The tag on instruments.lab_manager (migration 0032 writes the same text).
+LAB_MANAGER_COMMENT = "Possibly sensitive: a person's name (issue #450)"
+
 
 class InstrumentType(Base):
     """A kind of instrument ("Flow cytometer", "Electron microscope"). `key` is
@@ -108,7 +111,7 @@ class Place(Base):
     instruments' institution and room text, and every instrument links to one, but
     nothing reads it yet. Names are stored with spaces collapsed; a name is unique
     (ignoring case) among places of the same kind under the same parent.
-    Near-duplicates ("Bar Ilan" / "Bar-Ilan University") are never merged by guess."""
+    Near-duplicates ("Alpha" / "Alpha University") are never merged by guess."""
 
     __tablename__ = "places"
 
@@ -160,9 +163,16 @@ class Instrument(Base):
     )
     manufacturer_record: Mapped["Manufacturer | None"] = relationship()
     # Free text: the company that sells and services this unit locally when that
-    # is not the maker ("Rhenium", "almog diagnostic"); NULL when there is none or
+    # is not the maker ("Omega Distribution", "sigma diagnostics"); NULL when there is none or
     # it is not recorded. Optional, unlike the manufacturer.
     distributor: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Free text: the instrument's current lab manager, as an editor typed it (stored
+    # trimmed, blank as NULL by the API); NULL means none. No history, no lookup
+    # table, no index (docs/features/lab-manager/DATA_MODEL.md). Tagged as possibly sensitive (a person's name,
+    # issue #450): the column comment shows it in the database, and info["sensitive"] lets code find such columns.
+    lab_manager: Mapped[str | None] = mapped_column(
+        String, nullable=True, comment=LAB_MANAGER_COMMENT, info={"sensitive": True}
+    )
     serial_number: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     # Where the unit is: the most specific place known (a room, else a faculty, else
     # the institution). The place record is the only copy; `institution` and

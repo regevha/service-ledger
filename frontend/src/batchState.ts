@@ -39,7 +39,7 @@ export const STATE_LABEL: Record<BatchState, string> = {
   identifying: 'Identifying',
   reading: 'Reading fields',
   ready: 'Ready to check',
-  approved: 'Approved',
+  approved: 'Finalized',
   duplicate: 'Already on file',
   attention: 'Needs you',
   failed: 'Failed',

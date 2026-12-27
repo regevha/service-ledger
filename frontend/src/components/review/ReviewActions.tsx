@@ -1,4 +1,4 @@
-/** The buttons under the field list: Next, Save corrections, Save & finalize, Edit, Cancel. */
+/** The buttons under the field list: Next, Save corrections, Save & finalize, or Edit on a finalized report. */
 export function ReviewActions({
   readOnly,
   flaggedCount,
@@ -6,21 +6,45 @@ export function ReviewActions({
   confirmingEdit,
   onNext: goToNextFlagged,
   onAskEdit,
-  onCancelEdit,
   onSave,
   onRequestFinalize,
+  onReread,
+  rereadBlocked = null,
 }: {
   readOnly: boolean;
   flaggedCount: number;
-  busy: 'save' | 'finalize' | null;
+  busy: 'save' | 'finalize' | 'reopen' | null;
   confirmingEdit: boolean;
   onNext: () => void;
   onAskEdit?: () => void;
-  onCancelEdit?: () => void;
   onSave: () => void;
   onRequestFinalize?: () => void;
+  /** "Re-read this document". Undefined hides it. */
+  onReread?: () => void;
+  /** Why it cannot be pressed now (unsaved edits); shown beside the button. */
+  rereadBlocked?: string | null;
 }) {
   return (
+    <>
+    {onReread && (
+      <div className="reread-start-row">
+        <button
+          type="button"
+          className="btn"
+          data-testid="reread-start"
+          onClick={onReread}
+          disabled={busy !== null || rereadBlocked !== null}
+          aria-describedby={rereadBlocked ? 'reread-blocked' : undefined}
+        >
+          Re-read this document
+        </button>
+        {rereadBlocked && (
+          <span className="hint-text" id="reread-blocked">
+            {rereadBlocked}
+          </span>
+        )}
+      </div>
+    )}
     <div className="review-actions" aria-busy={busy !== null}>
       <div className="review-actions-status">
         {readOnly ? (
@@ -47,17 +71,12 @@ export function ReviewActions({
       <div className="review-actions-buttons">
         {readOnly ? (
           onAskEdit && (
-            <button className="btn" onClick={onAskEdit} aria-expanded={confirmingEdit}>
-              Edit
+            <button className="btn" onClick={onAskEdit} aria-expanded={confirmingEdit} disabled={busy !== null}>
+              {busy === 'reopen' ? 'Reopening…' : 'Edit'}
             </button>
           )
         ) : (
           <>
-            {onCancelEdit && (
-              <button className="btn review-cancel-edit" onClick={onCancelEdit} disabled={busy !== null}>
-                Cancel
-              </button>
-            )}
             <button className="btn" onClick={onSave} disabled={busy !== null}>
               {busy === 'save' ? 'Saving…' : 'Save corrections'}
             </button>
@@ -70,5 +89,6 @@ export function ReviewActions({
         )}
       </div>
     </div>
+    </>
   );
 }

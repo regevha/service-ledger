@@ -62,7 +62,7 @@ test('dark: analytics', async ({ page, request }) => {
 for (const [part, ready] of [
   ['Instruments', '[data-testid="instrument-row"]'],
   ['Models', '#models-section'],
-  ['Makers', '#makers-section'],
+  ['Manufacturers', '#makers-section'],
   ['Places', '#places-section'],
 ] as const) {
   test(`dark: instruments tab: ${part.toLowerCase()}`, async ({ page, request }) => {

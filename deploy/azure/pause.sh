@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Stops paying for the apps and the database between test rounds without
 # deleting anything. Stops the API and the worker, then the database, unless
-# you add --keep-db. Undo with resume.sh.
+# you add --keep-db. If email intake is set up, the poller job's schedule is held
+# (both ways) so it does not run against stopped apps or a stopped database.
+# Undo with resume.sh.
 #
 # Usage:   ./deploy/azure/pause.sh <name>              apps and the database
 #          ./deploy/azure/pause.sh <name> --keep-db    apps only, database stays up
@@ -27,9 +29,10 @@ esac
 RG="rg-$NAME"
 SUB_SHORT="$(az account show --query id -o tsv | tr -d '-' | cut -c1-6)"
 PG="pg-${NAME}-${SUB_SHORT}"
-APPS=("api-$NAME" "worker-$NAME")
+APPS=("api-$NAME")  # the worker app is added below when there is one
 # shellcheck source=_apps.sh
 source "$HERE/_apps.sh"
+mapfile -t APPS < <(deployed_apps)
 
 for app in "${APPS[@]}"; do
   az containerapp show -g "$RG" -n "$app" -o none 2>/dev/null || { echo "$app not found in $RG. Is '$NAME' deployed?" >&2; exit 1; }
@@ -45,6 +48,11 @@ for app in "${APPS[@]}"; do
   if wait_app_status "$app" Stopped; then echo "   $app: stopped"; else FAILED=1; fi
 done
 [[ "$FAILED" == "0" ]] || echo "   Check in the portal (the app's Overview page) and run this again." >&2
+
+if poller_exists; then
+  echo "== Holding the email poller"
+  hold_poller || { FAILED=1; echo "   Run this again to hold the poller." >&2; }
+fi
 
 if [[ "$WITH_DB" == "1" ]]; then
   echo "== Stopping the database $PG"

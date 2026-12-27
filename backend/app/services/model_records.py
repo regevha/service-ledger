@@ -96,7 +96,7 @@ def model_detail(db: Session, model_id: uuid.UUID) -> schemas.InstrumentModelDet
                 report_count=len(done),
                 maintenance_due_date=unit.maintenance_due_date,
                 maintenance_state=unit.maintenance_state,
-                repair_count=sum(1 for r in done if r.template and r.template.report_type == models.ReportType.repair),
+                repair_count=sum(1 for r in done if r.applied_template and r.applied_template.report_type == models.ReportType.repair),
                 draft_count=len(own) - len(done),
             )
         )

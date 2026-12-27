@@ -1,29 +1,38 @@
-import type { RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
-/** Asks before a finalized report is opened for changes. */
-export function EditConfirm({ onEdit, onClose }: { onEdit: () => void; onClose: () => void }) {
+/**
+ * Asks before a finalized report is reopened (back to in review) for changes. It opens in the page just above the
+ * sticky action bar, so it scrolls itself to the middle of the window first (as the finalize prompt does) and then
+ * focuses Reopen; focus alone scrolled it only to the window's bottom edge, under the bar (issue #538).
+ */
+export function EditConfirm({ onReopen, onClose, thenReread = false }: { onReopen: () => void; onClose: () => void; thenReread?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reopenRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    reopenRef.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <div
       className="banner banner-warn"
       id="edit-confirm"
       role="alertdialog"
-      aria-label="Edit a finalized report"
+      aria-label="Reopen a finalized report"
+      ref={ref}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <span>This report is finalized. Changes you save replace the finalized values.</span>{' '}
-      <button
-        type="button"
-        className="btn small"
-        autoFocus
-        onClick={() => {
-          onEdit();
-        }}
-      >
-        Edit anyway
-      </button>
-      <button type="button" className="btn small" onClick={() => onClose()}>
-        Cancel
-      </button>
+      <div>
+        {thenReread ? 'Reopen this report to re-read it? ' : 'Reopen this report? '}It goes back to In review and leaves the finalized counts until you finalize it
+        again.{thenReread ? ' Nothing else changes until you apply a new reading.' : ''}
+      </div>
+      <div className="banner-actions">
+        <button type="button" className="btn small primary" ref={reopenRef} onClick={onReopen}>
+          {thenReread ? 'Reopen and re-read' : 'Reopen'}
+        </button>
+        <button type="button" className="btn small" onClick={() => onClose()}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }
@@ -33,7 +42,7 @@ export function FinalizeConfirm({
   flaggedCount, busy, confirmRef, onReview, onFinalizeAnyway, onClose,
 }: {
   flaggedCount: number;
-  busy: 'save' | 'finalize' | null;
+  busy: 'save' | 'finalize' | 'reopen' | null;
   confirmRef: RefObject<HTMLDivElement | null>;
   onReview: () => void;
   onFinalizeAnyway: () => void;

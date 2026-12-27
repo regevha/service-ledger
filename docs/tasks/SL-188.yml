@@ -1,0 +1,27 @@
+id: SL-188
+title: Instrument Trend opens on the work dates, with the table under the chart and no switch (issue #449)
+owner: frontend-dev
+branch: SL-188-trend-defaults
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/InstrumentTrendChart.tsx
+- frontend/src/components/WorkTimeline.tsx
+- frontend/src/styles/04-instrument-detail.css
+- frontend/tests/e2e/helpers/ui.ts
+- frontend/tests/e2e/instrument-trend.spec.ts
+- frontend/tests/e2e/downtime-charts.spec.ts
+- frontend/tests/e2e/phone-layout.spec.ts
+- docs/tasks/SL-188.yml
+read_first:
+- issue #449
+- frontend/src/components/InstrumentTrendChart.tsx (InstrumentTrendSection, TrendLineChart)
+- frontend/src/components/WorkTimeline.tsx
+mode: direct
+ui: true
+acceptance: []
+# Issue #449, owner's pick on 2026-12-15 ("#449, then RP screens"). The Trend picker opens on "Work dates
+# (timeline)" on every instrument; the field charts and the timeline show the chart and, just below it, the table,
+# with no Table | Chart switch. The model and analytics charts keep their switch (TrendViewSwitch stays).
+# 04-instrument-detail.css is also in SL-182 (#537), which merges first; the lines differ.

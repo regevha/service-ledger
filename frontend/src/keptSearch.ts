@@ -1,3 +1,4 @@
+import { formatDate } from './dates';
 import type { ReportFilters, ReportSearchPart } from './api';
 import { numberConditionText } from './numberCondition';
 
@@ -123,7 +124,8 @@ export function conditionsOf(search: KeptSearch): ReportSearchPart[] {
       parts.push({ key, label: numberConditionText(criteria) || FALLBACK_LABEL[key] });
       continue;
     }
-    parts.push({ key, label: key.endsWith('_id') ? FALLBACK_LABEL[key] : `${FALLBACK_LABEL[key]}: ${criteria[key]}` });
+    const value = key === 'date_from' || key === 'date_to' ? formatDate(criteria[key]) : criteria[key];
+    parts.push({ key, label: key.endsWith('_id') ? FALLBACK_LABEL[key] : `${FALLBACK_LABEL[key]}: ${value}` });
   }
   return parts;
 }
