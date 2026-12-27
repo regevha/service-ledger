@@ -42,7 +42,10 @@ export function ConfirmClassificationScreen({
   // Say which reads were uncertain, and outline those rows, instead of a general "check it".
   const threshold = classificationConfidenceThreshold;
   const modelUnsure = classification.instrument.confidence < threshold;
-  const unitUnsure = !pickInstrumentId || match === 'model_conflict';
+  // A serial match counts as "matched" only when the serial itself was a confident read.
+  const serialSure = !!serial && serial.confidence >= threshold;
+  const matchedBySerial = match === 'matched' && serialSure;
+  const unitUnsure = !pickInstrumentId || match === 'model_conflict' || (match === 'matched' && !serialSure);
   const typeUnsure = classification.report_type.confidence < threshold;
   const reasons = [
     typeUnsure ? 'The report type was not clear on the document.' : '',
@@ -112,23 +115,29 @@ export function ConfirmClassificationScreen({
           />
         </div>
         <div className="read-value">{serial ? serial.value : '—'}</div>
-        <div className="field-note">{SERIAL_MATCH_NOTE[match]}</div>
+        <div className="field-note">
+          {match === 'matched' && !serialSure
+            ? 'The serial was not read confidently enough to be sure of the unit. Check it below.'
+            : SERIAL_MATCH_NOTE[match]}
+        </div>
       </div>
 
       <div className={`class-row${unitUnsure || modelUnsure ? ' uncertain' : ''}`} data-testid="class-row">
         <div className="crow-top">
           <span className="clabel">Instrument</span>
           <ConfidenceBadge
-            confidence={pickInstrumentId && match !== 'model_conflict' ? 1 : 0}
+            confidence={pickInstrumentId && match !== 'model_conflict' && !(match === 'matched' && !serialSure) ? 1 : 0}
             threshold={classificationConfidenceThreshold}
             label={
               !pickInstrumentId
                 ? 'choose one'
                 : match === 'model_conflict'
                   ? 'check this'
-                  : match === 'matched'
+                  : matchedBySerial
                     ? 'matched by serial'
-                    : 'suggested'
+                    : match === 'matched'
+                      ? 'check the serial'
+                      : 'suggested'
             }
           />
         </div>
@@ -189,7 +198,7 @@ export function ConfirmClassificationScreen({
 
       <div className="cta-row">
         <button className="btn primary" disabled={!pickInstrumentId || !pickReportType} onClick={onConfirm}>
-          Confirm &amp; continue to reading →
+          Confirm &amp; continue to review →
         </button>
       </div>
       </ScanSplit>

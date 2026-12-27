@@ -121,7 +121,8 @@ export function EmailIntakeScreen({ section, onHeldCount }: { section: string; o
   const [refresh, setRefresh] = useState(0);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const updateHeldCount = useCallback((count: number) => { setHeldCount(count); onHeldCount(count); }, [onHeldCount]);
-  const part = section === 'email/held' ? 'held' : section === 'email/log' ? 'log' : 'allowed';
+  // Held PDFs is the first tab and the default; `email/held` still opens it.
+  const part = section === 'email/allowed' ? 'allowed' : section === 'email/log' ? 'log' : 'held';
   const address = status?.intake_address;
   const automatic = status ? AUTOMATIC_STATUS[status.automatic_status] : null;
   const manual = status?.manual_check;
@@ -217,7 +218,7 @@ export function EmailIntakeScreen({ section, onHeldCount }: { section: string; o
     {statusFailed && <p className="banner banner-warn" role="alert">Could not refresh mailbox status.</p>}
     {(status?.enabled || statusFailed) && <div className="ei-management">
       <nav className="ei-subnav" aria-label="Email intake">
-        {[['allowed', 'email', 'Allowed senders'], ['held', 'email/held', 'Held PDFs'], ['log', 'email/log', 'Email log']].map(([id, route, label]) =>
+        {[['held', 'email', 'Held PDFs'], ['allowed', 'email/allowed', 'Allowed senders'], ['log', 'email/log', 'Email log']].map(([id, route, label]) =>
           <a key={id} href={`#/admin/${route}`} aria-current={part === id ? 'page' : undefined}>
             {label}{id === 'held' && !!heldCount && <span className="ei-tab-count">{heldCount}</span>}
           </a>)}

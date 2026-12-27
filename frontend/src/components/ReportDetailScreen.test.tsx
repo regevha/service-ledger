@@ -135,3 +135,41 @@ describe('ReportDetailScreen: a report uploaded in the app and not read yet', ()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
   });
 });
+
+describe('ReportDetailScreen: Re-read this document', () => {
+  beforeAll(() => {
+    // jsdom has no ResizeObserver; text fields watch their width.
+    window.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  });
+  const read = (extra: Partial<Report> = {}) =>
+    report({ status: 'in_review', template_id: 'tpl-1', applied_template: TEMPLATE, extracted_fields: { notes: 'Invented note' }, ...extra });
+
+  it('a report in review offers it, and it is on while nothing is unsaved', async () => {
+    renderScreen(read());
+    const button = (await screen.findByTestId('reread-start')) as HTMLButtonElement;
+    expect(button.textContent).toBe('Re-read this document');
+    expect(button.disabled).toBe(false);
+  });
+
+  it('unsaved edits switch it off and say why', async () => {
+    renderScreen(read());
+    const box = (await screen.findByTestId('field-list')).querySelector('[data-field="notes"] textarea, [data-field="notes"] input')!;
+    fireEvent.change(box, { target: { value: 'Changed by hand' } });
+    expect((screen.getByTestId('reread-start') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Save your changes first.')).toBeTruthy();
+  });
+
+  it('a finalized report asks the Edit confirmation first, which names the re-read', async () => {
+    renderScreen(read({ status: 'finalized' }));
+    fireEvent.click(await screen.findByTestId('reread-start'));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Reopen a finalized report' });
+    expect(confirm.textContent).toMatch(/Reopen this report to re-read it/);
+    expect(screen.getByRole('button', { name: 'Reopen and re-read' })).toBeTruthy();
+  });
+
+  it('a report not read yet has no button', async () => {
+    renderScreen(report({ status: 'classified', template_id: 'tpl-1', applied_template: TEMPLATE }));
+    await screen.findByTestId('unread-note');
+    expect(screen.queryByTestId('reread-start')).toBeNull();
+  });
+});

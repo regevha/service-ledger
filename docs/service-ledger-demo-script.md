@@ -52,7 +52,7 @@ This is the case worth slowing down for: a real ambiguity in the source document
 3. Click **Upload & classify**.
 4. Four rows appear this time, before extraction runs: the model and the serial number the document shows (read-only, each with its own badge), then the **Instrument** unit it resolves to, then the report type:
    - **Instrument model** — green badge, "demo value" (a live key shows "96% confident"). The sample has no serial, so the **Serial number** row says "not found" and the unit below is only "suggested".
-   - **Report type** — amber badge, "demo value" (a live key shows "58% needs review").
+   - **Report type** — amber badge, "demo value" (a live key shows "58% confident · review").
    - *Say:* "This filename reproduces a real document from the spec — an actual BD Care EU work order. The serial number is a clean read, so the instrument guess is confident. But repair, preventive maintenance and installation reports share almost the same layout on this vendor's forms, so which one this is is a genuinely harder call — and the system says so instead of picking one silently."
 5. Click **Confirm & continue**. (Note in passing: this is the same button that would let you *override* an incorrect confident guess — it's not only for the low-confidence case.)
 6. Extraction runs against the resolved template. On the review screen, point at three fields:

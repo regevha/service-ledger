@@ -5,7 +5,7 @@ import { useEffect, useRef, type RefObject } from 'react';
  * sticky action bar, so it scrolls itself to the middle of the window first (as the finalize prompt does) and then
  * focuses Reopen; focus alone scrolled it only to the window's bottom edge, under the bar (issue #538).
  */
-export function EditConfirm({ onReopen, onClose }: { onReopen: () => void; onClose: () => void }) {
+export function EditConfirm({ onReopen, onClose, thenReread = false }: { onReopen: () => void; onClose: () => void; thenReread?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const reopenRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -21,10 +21,13 @@ export function EditConfirm({ onReopen, onClose }: { onReopen: () => void; onClo
       ref={ref}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <div>Reopen this report? It goes back to In review and leaves the finalized counts until you finalize it again.</div>
+      <div>
+        {thenReread ? 'Reopen this report to re-read it? ' : 'Reopen this report? '}It goes back to In review and leaves the finalized counts until you finalize it
+        again.{thenReread ? ' Nothing else changes until you apply a new reading.' : ''}
+      </div>
       <div className="banner-actions">
         <button type="button" className="btn small primary" ref={reopenRef} onClick={onReopen}>
-          Reopen
+          {thenReread ? 'Reopen and re-read' : 'Reopen'}
         </button>
         <button type="button" className="btn small" onClick={() => onClose()}>
           Cancel

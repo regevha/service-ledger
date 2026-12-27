@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import models, schemas
 from app.services.read_compare import blank as _blank
 from app.services.read_compare import is_free_text, same_value
+from app.services.reread import not_a_preview_filter
 
 GOAL = 0.99
 BANDS = (("below_0.70", 0.0), ("0.70_to_0.85", 0.70), ("0.85_and_up", 0.85))
@@ -55,6 +56,7 @@ def _latest_reads(db: Session, report_ids: list[uuid.UUID]) -> dict[uuid.UUID, m
             models.Attachment.report_id.in_(report_ids),
             models.ExtractionJob.kind == models.ExtractionJobKind.extract,
             models.ExtractionJob.status == models.ExtractionJobStatus.succeeded,
+            not_a_preview_filter(),  # a re-read preview never became `original_fields`
         )
         .order_by(models.ExtractionJob.completed_at.asc())
     ).all()

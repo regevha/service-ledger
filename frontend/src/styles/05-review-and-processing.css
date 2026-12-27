@@ -34,6 +34,7 @@
   position: sticky;
   top: 12px;
   height: calc(100vh - 24px);
+  height: calc(100dvh - 24px);
   min-height: 420px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -82,16 +83,25 @@
 .review-actions {
   position: sticky;
   bottom: 0;
-  z-index: 5;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
   margin-top: 16px;
-  padding: 12px 0;
+  /* Room for the home indicator on an iPad or iPhone. */
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  /* Solid all the way across: the shadows fill exactly the space beside the bar (18px gap to the scan on the
+     left, 20px card padding on the right; 14px on phones), where form fields showed through. */
   background: var(--surface);
+  box-shadow: -18px 0 0 var(--surface), 20px 0 0 var(--surface);
   border-top: 1px solid var(--border);
+}
+@media (max-width: 620px) {
+  .review-actions {
+    box-shadow: -14px 0 0 var(--surface), 14px 0 0 var(--surface);
+  }
 }
 .review-actions-status {
   display: flex;
@@ -190,8 +200,10 @@
   color: var(--crit);
   border-color: var(--crit);
 }
-.btn.danger:hover:not(:disabled) {
-  background: var(--crit-soft);
+@media (hover: hover) {
+  .btn.danger:hover:not(:disabled) {
+    background: var(--crit-soft);
+  }
 }
 /* Pressed: fills solid red, like the confirming button it leads to. */
 .btn.danger:active:not(:disabled) {
@@ -204,9 +216,11 @@
   border-color: var(--crit);
   color: var(--on-crit);
 }
-.btn.danger.solid:hover:not(:disabled) {
-  background: var(--crit);
-  filter: brightness(1.08);
+@media (hover: hover) {
+  .btn.danger.solid:hover:not(:disabled) {
+    background: var(--crit);
+    filter: brightness(1.08);
+  }
 }
 .btn.danger:disabled {
   color: var(--text-faint);
@@ -245,6 +259,37 @@
   border-radius: 8px;
   box-shadow: 0 6px 18px var(--shadow-color);
 }
+.row-menu-backdrop {
+  display: none;
+}
+/* Touch screens (iPad, phones): the menu is a bottom sheet, so it is never clipped by a narrow row
+   or a scrolling container and never covers the next row. `fixed` escapes overflow clipping. */
+@media (pointer: coarse) {
+  .row-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+    background: rgba(0, 0, 0, 0.35);
+  }
+  /* Two classes: styles/06 sets .row-menu-list z-index later in the cascade and would otherwise win. */
+  .row-menu .row-menu-list {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    min-width: 0;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    border-radius: 14px 14px 0 0;
+    border-width: 1px 0 0;
+  }
+  .row-menu .row-menu-item {
+    font-size: 1rem;
+    padding: 14px 16px;
+  }
+}
 .row-menu-item {
   font-family: var(--font-ui);
   font-size: 0.8rem;
@@ -256,7 +301,11 @@
   color: var(--text);
   cursor: pointer;
 }
-.row-menu-item:hover:not(:disabled),
+@media (hover: hover) {
+  .row-menu-item:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}
 .row-menu-item:focus-visible {
   background: var(--surface-2);
 }
@@ -297,6 +346,19 @@
 .schema-field-preview {
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+/* The accept level of an inferred field, set under its checkbox. */
+.schema-field-accept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+}
+.schema-field-accept input {
+  width: 8rem;
+}
+.schema-field-accept .hint-text {
+  flex: 1 1 14rem;
 }
 
 /* ---------- Required fields ---------- */
@@ -342,9 +404,11 @@
   color: var(--text-muted);
   cursor: pointer;
 }
-.date-input-pick:hover {
-  background: var(--surface-2);
-  color: var(--text);
+@media (hover: hover) {
+  .date-input-pick:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
 }
 /* The browser's own picker, opened from the button; the box itself stays hidden. */
 .date-input-native {
@@ -448,8 +512,10 @@
     text-align: left;
     cursor: pointer;
   }
-  .review-rail-item:hover {
-    background: var(--surface-2);
+  @media (hover: hover) {
+    .review-rail-item:hover {
+      background: var(--surface-2);
+    }
   }
   .review-rail-item.flagged {
     background: var(--flag-soft);

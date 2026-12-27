@@ -65,6 +65,8 @@ export function ReviewScreen({
   onChangeInstrument,
   onBack,
   photos,
+  onReread,
+  rereadBlocked = null,
 }: {
   template: ReportTemplate;
   fields: Record<string, unknown>;
@@ -116,7 +118,8 @@ export function ReviewScreen({
   // A finalized report opens read-only: its fields can't be typed into until Edit is pressed and the
   // confirm's Reopen moves it back to in review (onEdit).
   readOnly?: boolean;
-  onEdit?: () => void;
+  // May return a promise that resolves to false when the report could not be reopened.
+  onEdit?: () => void | Promise<boolean | void>;
   // On a phone the report screen's "⋯" menu carries these two links instead.
   linksInMenu?: boolean;
   // How long reading the document into these fields took, in seconds. Null or undefined: nothing to say.
@@ -139,12 +142,18 @@ export function ReviewScreen({
    * outside the fields' fieldset, so `readOnly` does not disable the thumbnails of a finalized report.
    */
   photos?: ReactNode;
+  /** "Re-read this document" (saved reports only). Undefined hides the button. */
+  onReread?: () => void;
+  /** Why re-reading is not possible right now (unsaved edits); the button stays visible but disabled. */
+  rereadBlocked?: string | null;
 }) {
   // A low-confidence field stays flagged until the technician explicitly marks it checked.
   // Editing the value does not count: they may have typed over it without looking at the scan.
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
   // A finalized report is the record; reopening it for changes asks first.
   const [confirmingEdit, setConfirmingEdit] = useState(false);
+  // The confirm was opened by "Re-read this document" on a finalized report: after Reopen the re-read starts.
+  const [rereadAfterEdit, setRereadAfterEdit] = useState(false);
   const markChecked = (name: string) => {
     setChecked((prev) => new Set(prev).add(name));
     // The button disappears once the field is checked; keep the keyboard where it was, on the field.
@@ -156,12 +165,21 @@ export function ReviewScreen({
   const personFields = new Set(template.field_schema.fields.filter((f) => f.filled_by_person).map((f) => f.name));
   // Fields that may be left empty (root cause): empty is a fine answer, not a doubt.
   const optionalFields = new Set(template.field_schema.fields.filter((f) => f.optional).map((f) => f.name));
+  // Fields the model infers (not printed on the form): each may be accepted from its own level.
+  const inferredLevels = new Map(
+    template.field_schema.fields.filter((f) => f.inferred_by_model).map((f) => [f.name, f.accept_level ?? fieldConfidenceThreshold]),
+  );
   const isFlagged = (name: string) => {
     if (checked.has(name)) return false;
     if (personFields.has(name) && !readOnly) return true;
     if (optionalFields.has(name) && isEmptyValue(fields[name])) return false;
     const confidence = fieldConfidences[name];
-    return confidence !== undefined && confidence < fieldConfidenceThreshold;
+    // No confidence known (a saved report): nothing to judge by.
+    if (confidence === undefined) return false;
+    const level = inferredLevels.get(name);
+    // An inferred field with no value is no reading, however sure the model said it was.
+    if (level !== undefined && isEmptyValue(fields[name])) return true;
+    return confidence < (level ?? fieldConfidenceThreshold);
   };
   const reportDateConfidence = fieldConfidences.report_date;
   const reportDateFlagged = isFlagged('report_date');
@@ -360,7 +378,7 @@ export function ReviewScreen({
           onMarkChecked={() => markChecked('report_date')}
         />
         {downtime && onDowntimeChange && (
-          <DowntimeFields value={downtime} onChange={onDowntimeChange} days={downtimeDays} saved={downtimeSaved} readOnly={readOnly} />
+          <DowntimeFields value={downtime} onChange={onDowntimeChange} days={downtimeDays} saved={downtimeSaved} readOnly={readOnly} serviceDate={reportDate} />
         )}
         {template.field_schema.fields.map((field, i) => (
           <ReviewField
@@ -384,7 +402,18 @@ export function ReviewScreen({
       </fieldset>
 
       {confirmingEdit && onEdit && readOnly && (
-        <EditConfirm onReopen={() => { setConfirmingEdit(false); onEdit(); }} onClose={() => setConfirmingEdit(false)} />
+        <EditConfirm
+          thenReread={rereadAfterEdit}
+          onReopen={() => {
+            setConfirmingEdit(false);
+            const then = rereadAfterEdit;
+            setRereadAfterEdit(false);
+            void Promise.resolve(onEdit()).then((ok) => {
+              if (then && ok !== false) onReread?.();
+            });
+          }}
+          onClose={() => { setConfirmingEdit(false); setRereadAfterEdit(false); }}
+        />
       )}
 
       {showFinalizeConfirm && (
@@ -404,7 +433,9 @@ export function ReviewScreen({
         busy={busy}
         confirmingEdit={confirmingEdit}
         onNext={goToNextFlagged}
-        onAskEdit={onEdit ? () => setConfirmingEdit(true) : undefined}
+        onAskEdit={onEdit ? () => { setRereadAfterEdit(false); setConfirmingEdit(true); } : undefined}
+        onReread={onReread ? (readOnly && onEdit ? () => { setRereadAfterEdit(true); setConfirmingEdit(true); } : onReread) : undefined}
+        rereadBlocked={rereadBlocked}
         onSave={onSave}
         onRequestFinalize={onFinalize ? requestFinalize : undefined}
       />

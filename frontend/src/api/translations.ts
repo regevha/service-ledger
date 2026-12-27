@@ -29,10 +29,11 @@ export interface Translation {
 
 // Enqueues a translate job (202); poll it with pollExtractionJob. `includePages`
 // asks for pages that would be skipped as QC printouts to be translated too.
-export function translateAttachment(attachmentId: string, includePages: number[] = []): Promise<ExtractionJob> {
+// `reread` is a re-read of a report in review: the new translation waits for review while the accepted one stays in force.
+export function translateAttachment(attachmentId: string, includePages: number[] = [], opts: { reread?: boolean } = {}): Promise<ExtractionJob> {
   return apiFetch(`/attachments/${attachmentId}/translate`, {
     method: 'POST',
-    body: JSON.stringify({ include_pages: includePages }),
+    body: JSON.stringify({ include_pages: includePages, ...(opts.reread ? { reread: true } : {}) }),
   });
 }
 

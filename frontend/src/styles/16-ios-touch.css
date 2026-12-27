@@ -1,0 +1,29 @@
+/* iPhone and iPad rules (#644). Loaded last, so it wins over the rules of single screens. */
+
+/* iOS Safari zooms the whole page when a typing control with a font under 16px gets focus, and keeps it zoomed.
+   On any touch screen, at any width, typing controls are therefore 16px. !important because many screens set a
+   smaller size with a more specific selector. */
+@media (any-pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']):not([type='range']):not([type='button']):not([type='submit']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* index.html sets viewport-fit=cover, so the page reaches under the notch in landscape: keep content clear of it.
+   From 621px only: the phone layout has no side padding on the shell, and phones that narrow are in portrait. */
+@media (min-width: 621px) {
+  .wrap {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+}
+
+/* The row menu's bottom sheet spans the whole width, so it needs the same side room. */
+@media (pointer: coarse) {
+  .row-menu .row-menu-list {
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+}

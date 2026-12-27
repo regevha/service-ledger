@@ -313,7 +313,8 @@ export function IntakeFlow({
   });
 
   // Which unit the report is on and how it was found, shown under the Review heading during intake.
-  const matchedBySerial = classification?.serial_match === 'matched';
+  const matchedBySerial =
+    classification?.serial_match === 'matched' && (classification.instrument_serial?.confidence ?? 0) >= classificationConfidenceThreshold;
   const reviewInstrumentLine = (() => {
     const unit = report?.instrument_id ? instruments.find((inst) => inst.id === report.instrument_id) : undefined;
     if (!unit) return undefined;

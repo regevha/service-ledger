@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { FieldSchemaEditor } from './FieldSchemaEditor';
+import { fieldToPayload, templateProblems } from './fieldSchema';
 import { type TemplateField } from '../../api';
 
 afterEach(cleanup);
@@ -181,5 +182,43 @@ describe('ItemSchemaEditor: undo a removed table column', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Add column' }));
     expect(columnNames()).toEqual(['column_1']);
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('FieldSchemaEditor: inferred by the model', () => {
+  const one: TemplateField[] = [{ name: 'fault_category', type: 'text', unit: null, notes: null, filled_by_person: true }];
+  const inferred = () => screen.getByRole('checkbox', { name: /Inferred by the model/ });
+  const person = () => screen.getByRole('checkbox', { name: /Filled in by a person/ });
+  const level = () => screen.queryByRole('spinbutton', { name: /Accept from/ });
+
+  it('is not combined with "Filled in by a person", and only then asks for a level', () => {
+    const { onChange } = renderEditor(one);
+    expect(level()).toBeNull();
+    fireEvent.click(inferred());
+    expect(lastValue(onChange)[0]).toMatchObject({ inferred_by_model: true });
+    expect(lastValue(onChange)[0].filled_by_person).toBeUndefined();
+    fireEvent.change(level()!, { target: { value: '60' } });
+    expect(lastValue(onChange)[0].accept_level).toBe(0.6);
+    fireEvent.click(person());
+    expect(lastValue(onChange)[0]).toMatchObject({ filled_by_person: true });
+    expect(lastValue(onChange)[0].inferred_by_model).toBeUndefined();
+    expect(lastValue(onChange)[0].accept_level).toBeUndefined();
+    expect(level()).toBeNull();
+  });
+
+  it('changing the type keeps the setting and the level', () => {
+    const { onChange } = renderEditor([{ ...one[0], filled_by_person: undefined, inferred_by_model: true, accept_level: 0.6 }]);
+    fireEvent.change(screen.getByLabelText('Field type'), { target: { value: 'boolean' } });
+    expect(lastValue(onChange)[0]).toMatchObject({ type: 'boolean', inferred_by_model: true, accept_level: 0.6 });
+  });
+
+  it('sends the level only for an inferred field, and names a level out of range', () => {
+    const base: TemplateField = { name: 'a', type: 'text', unit: null, notes: null };
+    expect(fieldToPayload({ ...base, inferred_by_model: true, accept_level: 0.6 })).toMatchObject({ inferred_by_model: true, accept_level: 0.6 });
+    expect(fieldToPayload({ ...base, accept_level: 0.6 })).not.toHaveProperty('accept_level');
+    expect(fieldToPayload({ ...base, inferred_by_model: true })).not.toHaveProperty('accept_level');
+    expect(templateProblems([{ ...base, inferred_by_model: true, accept_level: 1.2 }])[0]).toMatch(/accept level/);
+    expect(templateProblems([{ ...base, inferred_by_model: true, accept_level: 0 }])[0]).toMatch(/accept level/);
+    expect(templateProblems([{ ...base, inferred_by_model: true, accept_level: 1 }])).toEqual([]);
   });
 });

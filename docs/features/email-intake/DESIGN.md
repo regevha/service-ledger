@@ -10,8 +10,8 @@ This brief was written from the code and the documents. I did not run the app fo
 
 | What | Where | Task |
 |---|---|---|
-| Allowed addresses with a team or role and receipt preference | Admin > Email intake > Allowed senders, `#/admin/email` | SL-76 |
-| PDFs held for review | Admin > Email intake > Held PDFs, `#/admin/email/held` | SL-84 |
+| Allowed addresses with a team or role and receipt preference | Admin > Email intake > Allowed senders, `#/admin/email/allowed` | SL-76 |
+| PDFs held for review | Admin > Email intake > Held PDFs, `#/admin/email` (the default tab) | SL-84 |
 | Email log and mailbox health | Admin > Email intake > Email log, `#/admin/email/log`; the Mailbox panel sits above all three views | SL-84 |
 | Source line ("Received by email" or "Uploaded in the app") | Report page (drafts and read reports) and the top of the Continue flow | SL-81 |
 | "By email" marker | Reports list rows, phone cards and the "Not read yet" group | SL-81 |
@@ -34,12 +34,12 @@ Below the Mailbox panel, three links switch the view. The current link is underl
 
 | Label | Route | Shows |
 |---|---|---|
-| Allowed senders | `#/admin/email` | 4 |
-| Held PDFs | `#/admin/email/held` | 5. A badge appears when files are waiting |
+| Held PDFs (first, default) | `#/admin/email` (`#/admin/email/held` also opens it) | 5 |
+| Allowed senders | `#/admin/email/allowed` | 4. A badge on Held PDFs appears when files are waiting |
 | Email log | `#/admin/email/log` | 6 |
 
 - These are links between pages (they change the address, the Back button works, each can be bookmarked), not tabs. Do not use `role="tab"`.
-- `AdminScreen` today matches the section by exact name (`SECTIONS.find(s => s === section)`). It must treat `email`, `email/held` and `email/log` as the Email intake section. An unknown `email/...` route shows Allowed senders.
+- `AdminScreen` today matches the section by exact name (`SECTIONS.find(s => s === section)`). It must treat `email`, `email/held`, `email/allowed` and `email/log` as the Email intake section. An unknown `email/...` route shows Held PDFs.
 - The page title is **Email intake**. Each view has its own heading: **Allowed senders**, **PDFs to review**, and **Email log**.
 
 ### 1.3 Mailbox (all three views)
@@ -155,7 +155,7 @@ All pass 4.5:1. The light `--input-border` gap (1.9:1, SL-57) applies here as ev
 - Today Admin is open to everyone past the shared password (PLAN Open question A). Every control in this brief is shown.
 - After SL-42 (editor and read-only roles): a read-only person sees the lists without Add, Change, Remove, Load as draft and Delete, and one `hint-text` under the `h2`: "You can look at this list. Only editors can change it." If the GET routes become editor-only (CCR-E01) and a read-only person opens the section, show `banner banner-info`: "Only editors can see email intake." and nothing else.
 
-## 4. Allowed senders (`#/admin/email`, SL-76)
+## 4. Allowed senders (`#/admin/email/allowed`, SL-76)
 
 ### 4.1 Add a sender
 
@@ -172,7 +172,7 @@ The table is ordered by email address and shows the address, team or role, recei
 - **Remove** asks for confirmation. New mail from the address is dropped. Existing reports stay available.
 - Legacy whole-domain entries grant no access. Replace any intended domain-wide access with individual allowed addresses.
 
-## 5. PDFs to review (`#/admin/email/held`, SL-84)
+## 5. PDFs to review (`#/admin/email`, SL-84)
 
 ### 5.1 Queue
 

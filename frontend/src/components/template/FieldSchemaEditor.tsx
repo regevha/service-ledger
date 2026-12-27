@@ -18,7 +18,7 @@ export function FieldSchemaEditor({ fields, onChange }: { fields: TemplateField[
   // field ended up in that same screen position instead of following the
   // row the user was actually typing into. fieldKeys is a locally-invented,
   // per-row identity — never sent to the backend (fieldToPayload only ever
-  // reads name/type/unit/notes/options/item_schema/filled_by_person off a field) — kept in
+  // reads name/type/unit/notes/options/item_schema/the review settings off a field) — kept in
   // lockstep with `fields` by this component's own add/remove/move handlers,
   // the only things that ever change its length or order.
   const [fieldKeys, setFieldKeys] = useState<number[]>(() => fields.map((_, i) => i));
@@ -58,7 +58,7 @@ export function FieldSchemaEditor({ fields, onChange }: { fields: TemplateField[
   }
   function changeType(i: number, type: FieldType) {
     const current = fields[i];
-    emitInPlace(fields.map((f, j) => (i === j ? { ...defaultFieldFor(type), name: current.name, unit: current.unit, notes: current.notes, filled_by_person: current.filled_by_person, optional: current.optional, source: current.source } : f)));
+    emitInPlace(fields.map((f, j) => (i === j ? { ...defaultFieldFor(type), name: current.name, unit: current.unit, notes: current.notes, filled_by_person: current.filled_by_person, inferred_by_model: current.inferred_by_model, accept_level: current.accept_level, optional: current.optional, source: current.source } : f)));
   }
   function removeField(i: number) {
     const next = fields.filter((_, j) => j !== i);
@@ -180,10 +180,45 @@ export function FieldSchemaEditor({ fields, onChange }: { fields: TemplateField[
               <input
                 type="checkbox"
                 checked={Boolean(field.filled_by_person)}
-                onChange={(e) => updateField(i, { filled_by_person: e.target.checked || undefined })}
+                onChange={(e) =>
+                  updateField(i, e.target.checked ? { filled_by_person: true, inferred_by_model: undefined, accept_level: undefined } : { filled_by_person: undefined })
+                }
               />
-              Filled in by a person: not on the form, so the reading is only a suggestion and Review always asks to check it
+              Filled in by a person: not on the form and the technician supplies it, so Review always asks to check it
             </label>
+            <label className="schema-field-check">
+              <input
+                type="checkbox"
+                checked={Boolean(field.inferred_by_model)}
+                onChange={(e) =>
+                  updateField(
+                    i,
+                    e.target.checked ? { inferred_by_model: true, filled_by_person: undefined } : { inferred_by_model: undefined, accept_level: undefined },
+                  )
+                }
+              />
+              Inferred by the model: not on the form, the model proposes a value and you can correct it
+            </label>
+            {field.inferred_by_model && (
+              <div className="schema-field-accept">
+                <label className="schema-field-input">
+                  <span className="schema-field-caption">Accept from, % confident (optional)</span>
+                  <input
+                    type="number"
+                    className="text-input"
+                    inputMode="numeric"
+                    min={1}
+                    max={100}
+                    aria-describedby={`schema-accept-hint-${fieldKeys[i] ?? i}`}
+                    value={field.accept_level == null ? '' : Math.round(field.accept_level * 10000) / 100}
+                    onChange={(e) => updateField(i, { accept_level: e.target.value === '' ? undefined : Number(e.target.value) / 100 })}
+                  />
+                </label>
+                <span className="hint-text" id={`schema-accept-hint-${fieldKeys[i] ?? i}`}>
+                  Below this, Review asks to check the value. Leave empty to use the usual level.
+                </span>
+              </div>
+            )}
             <label className="schema-field-check">
               <input
                 type="checkbox"

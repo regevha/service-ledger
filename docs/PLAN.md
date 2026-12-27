@@ -83,10 +83,11 @@ Rebuilt by the audit of 2026-11-14; head re-checked 2026-12-12 on `main` @ 5b6c4
 |---|---|---|---|
 | 0031 | `0031_report_photos` | SL-163 (report photos) | merged (report photos wave 1) |
 | 0032 | `0032_instrument_lab_manager` | SL-177 (lab manager) | lab manager wave 1 (next migration) |
-| 0033 | `0033_drop_report_technician_name` (destructive, owner's yes on the PR) | SL-181 (lab manager) | lab manager wave 4 |
-| 0034 | `0034_users` | SL-38 | C |
-| 0035 | `0035_audit_events` (pending CCR-03) | SL-44 | C |
-| 0036 | `0036_sign_in_failures` (pending CCR-05) | SL-49 | C |
+| 0033 | `0033_inferred_by_model` | SL-222 (#645) | next migration |
+| 0034 | `0034_drop_report_technician_name` (destructive, owner's yes on the PR) | SL-181 (lab manager) | lab manager wave 4 |
+| 0035 | `0035_users` | SL-38 | C |
+| 0036 | `0036_audit_events` (pending CCR-03) | SL-44 | C |
+| 0037 | `0037_sign_in_failures` (pending CCR-05) | SL-49 | C |
 
 The task rows of SL-38, SL-44 and SL-49 below still name their old numbers (0018 to 0020); this ledger wins.
 
@@ -398,7 +399,7 @@ Issue #450. The owner settled all six questions on 2026-12-15 ("keep it simple a
 | SL-179 | Lab manager on the instrument editor and page, read-only on review, name boxes removed from intake | frontend-dev | 1 | | AC-01, AC-02, AC-05, AC-06 | todo |
 | SL-178 | Lab manager read from the instrument on the server: API, filters, CSV, PDF, generated types, tests | backend-dev | 2 | SL-177 | AC-01, AC-03 to AC-11 | todo |
 | SL-180 | Browser tests; e2e markers no longer use the per-report name | e2e-tester | 3 | SL-178, SL-179 | AC-01 to AC-08 | todo |
-| SL-181 | Drop `reports.technician_name` (migration 0033), **destructive: merges only after the owner's yes on its PR** | db-engineer | 4 | SL-180 | AC-13 | todo |
+| SL-181 | Drop `reports.technician_name` (migration 0034), **destructive: merges only after the owner's yes on its PR** | db-engineer | 4 | SL-180 | AC-13 | todo |
 
 Order: SL-177 and SL-179 run in parallel (disjoint files; the frontend builds against API.md). SL-177 merges on its own (adds a nullable column; nothing reads it yet). SL-178 starts after SL-177 is merged. SL-178, SL-179 and SL-180 ship in **one PR** on SL-180's branch, because the e2e specs use the per-report name as their marker and neither half passes the e2e suite alone (as SL-172 shipped in SL-173's PR); SL-180.yml therefore also lists SL-178's and SL-179's files, and SL-180 runs only after both are committed, so no two running tasks share a file. The real-app look for SL-179 happens on that branch. SL-181 comes last, after that PR is merged, and its PR waits for the owner's yes. Two migrations instead of one so that the destructive drop is a small PR of its own and never holds up the feature; the migration rules (one per wave, one open migration PR) hold. Specs: `docs/tasks/SL-177.yml` to `SL-181.yml`.
 
@@ -469,6 +470,57 @@ Conventions: setting `REPEAT_REPAIR_WINDOW_DAYS` (`Settings.repeat_repair_window
 ### Waits for the new UI
 
 The instrument page's "Repeat repairs" notice and the "Repeat repair" mark in its report history (AC-02 to AC-04), the two report-page lines (AC-06, AC-07), the model page's repeat-repairs line, per-unit column and not-checked note (AC-09 to AC-11), the relabel of the "repeat fault" tag to "recurring on one unit" in `frontend/src/components/ModelReliabilitySection.tsx` (AC-12), and the Home card with its "see all" link (AC-13 to AC-15). The review-screen hint (AC-19) is `later` in the brief and not planned. The lead files one issue for these.
+
+### Contract change requests
+
+| Date | From | Change | Status |
+|---|---|---|---|
+
+## iOS review, fault category accept level, re-read compare (issues #644, #645, #643)
+
+Planned 2026-12-21 from the three issue specs; the owner decisions in them are fixed. Acceptance IDs: `AC-644-n`, `AC-645-n` and `AC-643-n` are the numbered acceptance criteria of each issue (for #645 they are numbered below). Contracts for #643: [API](features/reread-compare/API.md), [data model](features/reread-compare/DATA_MODEL.md). #644 and #645 have no feature folder: #644 changes no API, and #645's only contract change (two optional keys on a template field) is written under its conventions below.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-220 | iOS Playwright coverage: iPad projects (Chromium on every PR, WebKit in the scheduled job), rotation and iOS layout tests for iPhone and iPad | e2e-tester | 1 | | AC-644-1 (test), AC-644-2, AC-644-3 (tests), AC-644-4 (test) | todo |
+| SL-221 | iOS layout fixes: rotation, `100vh`, 16px form controls, hover guard, `viewport-fit` | frontend-dev | 2 | SL-220 | AC-644-1, AC-644-3, AC-644-4, AC-644-5, AC-644-6 | todo |
+| SL-222 | Template field "inferred by the model" with an accept level: schema, seed, data migration 0033 for existing templates and report snapshots, generated API types, tests | db-engineer | 1 | | AC-645-1 (data), AC-645-4, AC-645-6, AC-645-8 | todo |
+| SL-223 | Review uses the accept level ("not sure" badge, no forced flag, no finalize prompt); template editor checkbox and accept level; e2e specs updated | frontend-dev | 3 | SL-221, SL-222 | AC-645-1 to AC-645-5, AC-645-7 | todo |
+| SL-224 | Re-read API: translate `reread`, extract `preview`, apply endpoint, translation-in-force rules, Accuracy ignores previews, tests, generated API types | backend-dev | 2 | SL-222 | AC-643-2, AC-643-4 (server), AC-643-5, AC-643-7, AC-643-8 (API) | todo |
+| SL-225 | "Re-read this document" on Review: Edit confirm on finalized, translation review, comparison view, apply and cancel; Vitest and e2e | frontend-dev | 4 | SL-223, SL-224 | AC-643-1 to AC-643-6, AC-643-8 (screen) | todo |
+
+**PRs and merge order.** Four PRs, merged in this order: (A) #644 = SL-220 + SL-221 on SL-221's branch; (B) #645 = SL-222 + SL-223 on SL-223's branch; (C) SL-224; (D) SL-225. A and B are pairs because neither half passes CI alone: SL-220's tests fail until SL-221's fixes are in, and SL-222's seed change breaks `person-fields.spec.ts` and the review specs until SL-223 updates them (as SL-178 to SL-180 shipped in one PR). So SL-221.yml also lists SL-220's files, SL-223.yml lists SL-222's, and the second task of a pair starts from the first one's commit, on its own branch made from it.
+
+**Waves.** W1: SL-220 and SL-222 (disjoint; one migration). W2: SL-221 and SL-224 (disjoint; SL-224's worktree starts from SL-222's commit so its `api-schema.ts` already holds SL-222's change; its PR is stacked on PR B and retargeted to `main` after B merges). W3: SL-223 (after SL-221: both touch `05-review-and-processing.css` and the visual baselines). W4: SL-225 (after SL-223 and SL-224: `ReviewScreen.tsx`, `App.css`, `api/types.ts`). #645 and #643 both change `ReviewScreen.tsx`, so they never run at the same time.
+
+**How the WebKit tests run and are observed (SL-220, SL-221).** Only Chromium is installed in the agents' sandbox, so agents run the Chromium projects (`chromium`, `phone`, the new `ipad`) locally and cannot run WebKit. WebKit runs in CI's `webkit` job, which runs only on the schedule and on "Run workflow" (`workflow_dispatch`). The lead pushes SL-220's branch and starts "Run workflow" on it to observe the WebKit results before the fixes (the rotation reproduction, AC-644-1), and again on SL-221's branch after them; both run links go in PR A. The `webkit` job's command must also run the new `ipad-webkit` project: a one-line change to `.github/workflows/test.yml`, which is devops' area. It is in SL-220's `files_touched`; the lead has `devops` (or `chore`, with the exact line) make it on SL-220's branch, or allows SL-220 to make it and says so in the PR.
+
+**Needs a real device (stays unverified in CI; the owner checks on an iPad and an iPhone after PR A):** rotation in Safari and in Home Screen mode (if WebKit emulation does not reproduce the bug, AC-644-1's reproduction is recorded as "not reproducible in emulation" and the fix is judged on the device); safe-area padding with `viewport-fit=cover` (notch, home indicator, landscape side insets); the real Safari focus zoom on a small input; a hover style sticking after a tap; the visible-height difference behind `100vh` (emulation gives `100vh` equal to the window height, so tests check the CSS rules, not the pixels).
+
+### Conventions
+
+- **iOS (#644):** new CSS goes in `frontend/src/styles/16-ios-touch.css` (imported from `App.css`); every `:hover` rule sits inside `@media (hover: hover)`; full-height rules use `100dvh` with a `100vh` line before it as the fallback; on touch screens `input`, `select` and `textarea` are at least 16px. Playwright tags: `@ipad` (new projects `ipad`: Chromium, iPad-sized touch viewport, runs on every PR; `ipad-webkit`: WebKit `iPad Pro 11` profile, scheduled job only, behind `E2E_WEBKIT=1` like `phone-webkit`); iPhone checks keep `@phone`, so they run in `phone` and `phone-webkit`. The desktop `chromium` project ignores `@ipad`.
+- **Template field (#645):** two new optional keys on a field of `field_schema.fields` and on `TemplateFieldIn`: `inferred_by_model: bool = false` and `accept_level: float | null = null` (a fraction, `0 < accept_level <= 1`). Stored only when set (like `filled_by_person` and `optional`). Validation (422): `inferred_by_model` and `filled_by_person` both true; `accept_level` without `inferred_by_model`; `accept_level` out of range. Template import uses the same schema, so it validates the same way. Review rule for an inferred field: level = `accept_level` or the global `field_confidence_threshold` (0.70); confidence below the level, or a known confidence with an empty value (unless `optional`), is flagged; from the level up to the global threshold the field is accepted and shows a "not sure" badge (warn colour, no "review", no Mark as checked); at or above the global threshold it shows as a normal confident reading. With no confidence known (a saved report) it is not flagged, like any other field. Fault category in both repair templates: `inferred_by_model: true`, `accept_level: 0.6`, no `filled_by_person`. Serial number: unchanged.
+- **Migration (#645):** `0033_inferred_by_model` (`down_revision = "0032_instrument_lab_manager"`), data only, modelled on `0005_filled_by_person`: in `report_templates.field_schema` of repair templates and in `reports.template_snapshot` whose `report_type` is `repair`, a field named `fault_category` with `filled_by_person: true` loses that key and gets `inferred_by_model: true, accept_level: 0.6`; the downgrade reverses exactly that. Its own round-trip test (`backend/tests/test_migration_inferred_by_model.py`, like `test_migration_lab_manager.py`). No existing test hard-codes the Alembic head (checked: `test_migration_lab_manager.py` upgrades to `head`, `test_migration_email_intake.py` reads the head from the script directory), so none needs a change.
+- **Re-read (#643):** as in its [API](features/reread-compare/API.md). New CSS in `frontend/src/styles/17-reread-compare.css`. Each re-read is one translation job (only when an accepted translation is in force) plus one extraction job, within the daily cap.
+
+### AC-645 numbering (from the issue)
+
+AC-645-1 three bands (below 60%, 60 to 70%, 70% and above); AC-645-2 finalizing with an unsure category does not prompt; AC-645-3 a finalized report reopened with Edit does not force-flag fault category; AC-645-4 serial number unchanged; AC-645-5 Accuracy figure unchanged (an edit still counts as a correction); AC-645-6 existing databases get the template update; AC-645-7 template editor: new checkbox, optional accept level shown when ticked, clearer wording on "filled by a person" (owner decision 7); AC-645-8 the two settings are never combined on one field (owner decision 1).
+
+### Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D-1 | `viewport-fit=cover` is added to the viewport meta (AC-644-5), together with safe-area side padding on the shell in landscape, because the CSS already uses `env(safe-area-inset-*)` and those paddings do nothing without it. If the device check shows content under the notch or the home indicator that cannot be padded simply, SL-221 leaves it out and records why here. | architect (assumed) |
+| D-2 | PR #257 (open since 2026-11-09: 16px controls on phones, `phone-input-size.spec.ts`) is taken over: SL-220 ports its spec and SL-221 its CSS idea (to touch screens of any width, iPad included). The lead closes #257 when PR A merges. Its `phone-small` project is not part of this plan. | architect (assumed) |
+| D-3 | The #645 migration also updates the template snapshot of existing repair reports (the flag is review behaviour, not the field list; without it AC-645-3 fails on every existing report). | architect (assumed) |
+| D-4 | "No reading" (owner decision 4) means a known confidence with an empty value; a field with no confidence at all (saved reports carry none) is not flagged, so AC-645-3 holds. | architect (assumed) |
+| D-5 | #643 keeps the preview on its job (`extraction_jobs.params`), so no migration; preview jobs are left out of the Accuracy reading. | architect |
+| D-6 | #643: a new translation accepted during a re-read takes effect when accepted (AC-643-4, "reviewed as today"); Cancel after that keeps it and drops only the field choices. The owner answered "start now, as you recommend" on 2026-12-21, i.e. this option. | owner |
+| D-7 | #643: "in review" means status `extracted` or `in_review`; the re-read button is disabled while the screen has unsaved edits ("Save your changes first"); "both agree" uses the review screen's existing value comparison; the service date is one of the compared fields; the translation step runs only when an accepted translation is in force. | architect (assumed) |
+| D-8 | Unfixed #644 findings are listed by SL-220 and SL-221 under `Requests:`; the lead files each as an issue labelled `behavior` or `ui` (AC-644-6). | architect |
+| D-9 | Ledger: 0033 is reserved for SL-181 in the migration ledger above. This plan takes 0033 for SL-222 because it merges first; the lead moves SL-181 to 0034 and the later rows up by one (the architect does not edit that section). | architect |
 
 ### Contract change requests
 

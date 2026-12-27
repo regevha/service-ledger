@@ -1,0 +1,26 @@
+id: SL-218
+title: "iPad UI fixes B: Admin side menu on tablets (#616), one New report entry (#625)"
+owner: lead
+branch: SL-218-admin-and-nav
+wave: R2
+depends_on: []
+migration: false
+mode: direct
+ui: true
+files_touched:
+  - frontend/src/App.tsx
+  - frontend/src/styles/01-shell-forms-intake.css
+  - frontend/src/styles/06-filters-lists-responsive.css
+  - frontend/src/components/email/emailIntake.css
+  - frontend/tests/e2e/csv-export.spec.ts
+  - frontend/tests/e2e/topbar-more-menu.spec.ts
+  - docs/tasks/SL-218.yml
+  - docs/tasks/SL-218.md
+acceptance: [SL-218]
+# Plan: project doc "claude/plan-ui-fixes-ipad-2026-12-19.md". Owner decision: keep the New report tab, drop the button.
+#
+# Acceptance (testable):
+#   1. #625 The top bar has no "+ New report" button at any width; the New report tab stays.
+#   2. #616 At 900px and narrower the Admin section list is a row above the content, so tables get the full width;
+#      the Email intake table headers and buttons do not break inside a word.
+#   3. tsc, oxlint and vitest green; CI e2e green.
