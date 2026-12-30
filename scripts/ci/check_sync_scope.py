@@ -39,6 +39,72 @@ def check(cond: bool, what: str) -> None:
         raise SystemExit(1)
 
 
+def main_repo_test() -> None:
+    """main() against a real git repo in a temp dir, run in this process so that coverage sees it."""
+    import contextlib
+    import io
+    import os
+    import tempfile
+    from unittest import mock
+
+    def run(*argv: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["check_sync_scope.py", *argv]), contextlib.redirect_stdout(out):
+            rc = main()
+        return rc, out.getvalue()
+
+    def sh(*args: str) -> None:
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args)
+
+    def commit(path: str, text: str) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(text)
+        sh("add", "-A")
+        sh("commit", "-q", "-m", path)
+
+    here = os.getcwd()
+    with tempfile.TemporaryDirectory() as d:
+        os.chdir(d)
+        try:
+            sh("init", "-q", "-b", "main")
+            commit("README.md", "x\n")
+            rc, out = run("feature-x", "no-such-ref")
+            check(rc == 0 and "not a team-sync-* branch" in out, f"other branches pass without reading git: {out}")
+            rc, out = run("team-sync-T1-x", "main")
+            check(rc == 1 and "cannot read a valid" in out, f"no list on base fails: {out}")
+            commit(str(SYNC_FILES), "docs/*\n")
+            rc, out = run("team-sync-T1-x", "main")
+            check(rc == 1 and "globs are not supported" in out, f"glob in the base list fails: {out}")
+            commit(str(SYNC_FILES), "CLAUDE.md\ndocs/team/SYNC_FILES\n")
+            sh("checkout", "-q", "-b", "team-sync-T1-x")
+            commit("CLAUDE.md", "rules\n")
+            rc, out = run("team-sync-T1-x", "main")
+            check(rc == 0 and "1 changed file(s), all listed" in out, f"listed change passes: {out}")
+            # the base moves on after the branch point: its new files are not the branch's changes
+            sh("checkout", "-q", "main")
+            commit("base-only.txt", "x\n")
+            sh("checkout", "-q", "team-sync-T1-x")
+            rc, out = run("team-sync-T1-x", "main")
+            check(rc == 0 and "1 changed file(s), all listed" in out, f"base moved on: {out}")
+            # a rename from an unlisted path to a listed one: the old path still counts
+            sh("checkout", "-q", "-b", "team-sync-T2-x", "main")
+            sh("mv", "README.md", "CLAUDE.md")
+            sh("commit", "-q", "-m", "rename")
+            rc, out = run("team-sync-T2-x", "main")
+            check(rc == 1 and "'README.md'" in out, f"rename out of an unlisted path fails: {out}")
+            sh("checkout", "-q", "team-sync-T1-x")
+            # the branch adds its own line to the list: the base list still decides
+            commit(str(SYNC_FILES), "CLAUDE.md\ndocs/team/SYNC_FILES\nother.txt\n")
+            commit("other.txt", "x\n")
+            rc, out = run("team-sync-T1-x", "main")
+            check(rc == 1 and "'other.txt'" in out and "'CLAUDE.md'" not in out, f"unlisted change fails: {out}")
+        finally:
+            os.chdir(here)
+    for argv in ((), ("team-sync-T1-x",), ("a", "b", "c")):
+        rc, out = run(*argv)
+        check(rc == 2 and "Usage" in out, f"wrong arguments: {argv}")
+
+
 def self_test() -> int:
     pats = load_patterns("# c\nCLAUDE.md  # x\n\n.claude/agents/\ndocs/team/SYNC_FILES\n")
     check(pats == ["CLAUDE.md", ".claude/agents/", "docs/team/SYNC_FILES"], "parse")
@@ -64,6 +130,7 @@ def self_test() -> int:
         check(False, "globs rejected")
     except ValueError:
         pass
+    main_repo_test()
     print("self-test ok")
     return 0
 
