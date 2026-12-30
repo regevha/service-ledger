@@ -19,18 +19,22 @@ there is no built-in default, so a copy of this script can never lock another re
 
 Hook entry points (Claude Code passes the hook's JSON on stdin):
   hook-session-start          record this session's ID; print the lock status into context
-  hook-pre-bash               block pushes, PR creation and merges unless this session holds the lock
+  hook-pre-bash               block force-pushes and remote branch deletion always; block pushes, PR
+                              creation and merges unless this session holds the lock
   hook-heartbeat              refresh the heartbeat at most every HEARTBEAT_EVERY_MINUTES
   hook-session-end            release the lock if this session holds it
 
 If GitHub cannot be reached, the hooks warn and let the command through, so a
 network problem never locks a session out; the lead must then check by hand.
+The force-push and branch deletion block needs no GitHub and no session ID, so it still applies then.
+It reads the command text: it is a pattern list, not a sandbox (known limits in docs/team/lead.md).
 """
 from __future__ import annotations
 
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -66,6 +70,128 @@ GUARDED = [
     # GraphQL pull request mutations
     re.compile(r"\bgh\s+api\b.*\b(createPullRequest|mergePullRequest|markPullRequestReadyForReview|mergeBranch|createCommitOnBranch|updateRef|createRef)\b"),
 ]
+
+
+# Commands no agent may run, lock or no lock (user decision, T244): force-push and remote branch deletion.
+_PUNCT = "();<>|&`\n"
+_GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"}
+_PUSH_VALUE_OPTS = {"--repo", "--receive-pack", "--exec", "--push-option"}
+# git accepts any unambiguous abbreviation of a long option, so these are matched by prefix
+_FORCE_LONG = ("--force", "--force-with-lease", "--mirror")
+_DELETE_LONG = ("--delete", "--prune")
+FORCE, DELETE = "force-push", "remote branch deletion"
+
+
+def _segments(command: str) -> list[list[str]]:
+    """The command as a list of simple commands, each a list of words with quotes removed."""
+    command = command.replace("\\\n", "")  # backslash line continuation
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=_PUNCT)
+        lex.whitespace = " \t\r"
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:  # unbalanced quotes (often an apostrophe in a heredoc): split plainly
+        tokens = []
+        for line in command.split("\n"):
+            tokens += [w.strip("\"'") for w in re.sub(r"([;|&()`])", r" \1 ", line).split()] + ["\n"]
+    segments: list[list[str]] = [[]]
+    skip = False
+    for t in tokens:
+        if t and all(c in _PUNCT for c in t):
+            if ("<" in t or ">" in t) and "(" not in t:
+                skip = True  # a redirection: drop its target, the command goes on
+            else:
+                segments.append([])
+                skip = False
+        elif skip:
+            skip = False
+        else:
+            segments[-1].append(t)
+    return [seg for seg in segments if seg]
+
+
+def _push_problem(args: list[str]) -> str | None:
+    """What `git push` / `git send-pack` arguments would do that is not allowed."""
+    options = True
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if options and a == "--":
+            options = False
+        elif options and a.startswith("--"):
+            name = a.split("=", 1)[0]
+            if any(o.startswith(name) for o in _FORCE_LONG):
+                return FORCE
+            if any(o.startswith(name) for o in _DELETE_LONG):
+                return DELETE
+            if name in _PUSH_VALUE_OPTS and "=" not in a:
+                i += 1
+        elif options and a.startswith("-") and len(a) > 1:
+            flags, has_o, value = a[1:].partition("o")  # -o takes a value, attached or next
+            if "f" in flags:
+                return FORCE
+            if "d" in flags:
+                return DELETE
+            if has_o and not value:
+                i += 1
+        elif a.startswith("+"):
+            return FORCE
+        elif a.startswith(":") and len(a) > 1:
+            return DELETE
+    return None
+
+
+def _git_problem(args: list[str]) -> str | None:
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in _GIT_VALUE_OPTS else 1
+    if i < len(args) and args[i] in ("push", "send-pack"):
+        return _push_problem(args[i + 1:])
+    return None
+
+
+def _gh_problem(args: list[str]) -> str | None:
+    if "pr" in args and ("merge" in args or "close" in args):
+        for a in args:
+            if a.split("=", 1)[0] == "--delete-branch" or re.match(r"-[msr]*d", a):
+                return DELETE
+    if "api" not in args:
+        return None
+    text = " ".join(args)
+    if re.search(r"\bdeleteRef\b", text):
+        return DELETE
+    if re.search(r"\bupdateRefs?\b", text) and re.search(r"\bforce\b", text):
+        return FORCE
+    if "git/refs" in text:
+        if re.search(r"(^|\s)(-[A-Za-z]*X|--method)[\s=]*DELETE\b", text, _I):
+            return DELETE
+        if re.search(r"(^|\s|-[fF]=?|--(raw-)?field=)force=true\b", text):
+            return FORCE
+    return None
+
+
+def destructive(command: str, depth: int = 0) -> str | None:
+    """FORCE or DELETE if the command would force-push or delete a remote branch, else None."""
+    for words in _segments(command):
+        for i, word in enumerate(words):
+            prog, args = word.rsplit("/", 1)[-1], words[i + 1:]
+            found = None
+            if prog == "git":
+                found = _git_problem(args)
+            elif prog == "gh":
+                found = _gh_problem(args)
+            elif depth < 3 and prog == "eval":
+                found = destructive(" ".join(args), depth + 1)
+            elif depth < 3 and prog in ("bash", "sh", "zsh"):
+                for j, a in enumerate(args[:-1]):
+                    if re.fullmatch(r"-[a-z]*c", a):
+                        found = destructive(args[j + 1], depth + 1)
+                        break
+            if found:
+                return found
+    return None
 
 
 class GitHubError(RuntimeError):
@@ -349,6 +475,13 @@ def hook_pre_bash() -> int:
     command = (data.get("tool_input") or {}).get("command", "")
     if not isinstance(command, str):
         return 0
+    problem = destructive(command)
+    if problem:  # before any lock check: the lock holder may not do this either
+        print(f"[lead-lock] BLOCKED: {problem}. Agents never force-push or delete remote branches, "
+              "with or without the lead lock. If it is really needed, ask the user to run it "
+              "themselves; do not work around this. To update a pushed branch, merge the base into "
+              "it and push normally.", file=sys.stderr)
+        return 2
     sid = data.get("session_id")
     if sid and "lead_lock.py" in command:
         # The command that follows runs in THIS session. Several sessions can share one clone and
@@ -553,6 +686,18 @@ def enforcement_tests(check) -> None:
         run(hook_pre_bash)
         check((tmp / "session-id").read_text() == "A", "pre-bash binds the session id for lead_lock.py commands")
 
+    # --- pre-bash: force-push and remote deletion are refused whatever the lock says
+    offline = _FakeGitHub(lock_of("A"))
+    offline.down = True
+    for label, fake, sid in (("lock holder", _FakeGitHub(lock_of("A")), "A"),
+                             ("no lock", _FakeGitHub({}), "A"),
+                             ("GitHub unreachable", offline, "A"),
+                             ("no session_id", _FakeGitHub({}), None)):
+        for command in ("git push --force origin T1-x", "git push origin --delete T1-x"):
+            with world(fake, bash(command, sid)):
+                rc, text = run(hook_pre_bash)
+                check(rc == 2 and "the user" in text, f"pre-bash: {label} is blocked for: {command}")
+
     # --- acquire / release
     os.environ["LEAD_SESSION_ID"] = "A"
     try:
@@ -725,6 +870,53 @@ def self_test() -> int:
         check(any(p.search(c) for p in GUARDED), f"should be guarded: {c}")
     for c in allowed:
         check(not any(p.search(c) for p in GUARDED), f"should NOT be guarded: {c}")
+
+    # force-push and remote branch deletion: never allowed
+    forced = [
+        "git push --force", "git push -f origin x", "git push origin x -f", "git push -uf origin x",
+        "git push -fu origin x", "git push --force-with-lease", "git push --force-with-lease=x:abc origin x",
+        "git push --forc origin x", "git push --mirror", "git push origin +x", "git push origin +HEAD:main",
+        "git push origin '+x:y'", 'git push "--force" origin x', "git -C /tmp/wt push --force",
+        "git -c a.b=c --no-pager push -f", "/usr/bin/git push -f", "sudo git push -f",
+        "git send-pack --force origin x", "git status && git push -f", "git status; git push -f",
+        "git status\ngit push -f", "git push origin x \\\n  --force", "(git push -f)",
+        "git push origin x 2>&1 --force", "git push -o ci.skip -f", "git push -- origin +x",
+        "bash -c 'git push --force'", 'sh -ec "git push -f"', "eval 'git push -f'",
+        "echo \"it's\ngit push -f", "echo `git push -f`", "echo $(git push -f)",
+        "gh api repos/o/r/git/refs/heads/x -X PATCH -f sha=abc -F force=true",
+        "gh api graphql -f query='mutation { updateRef(input: {force: true}) { clientMutationId } }'",
+        "gh api repos/o/r/git/refs/heads/x -X PATCH -f sha=abc --field=force=true",
+        "gh api repos/o/r/git/refs/heads/x -X PATCH -f sha=abc -F=force=true",
+    ]
+    deletions = [
+        "git push origin --delete x", "git push --delete origin x", "git push -d origin x",
+        "git push --del origin x", "git push origin :x", "git push origin :refs/heads/x",
+        "git push origin ':x'", "git push --prune origin", "ls && git push origin :x",
+        "gh api -X DELETE repos/o/r/git/refs/heads/x", "gh api repos/o/r/git/refs/heads/x -XDELETE",
+        "gh api repos/o/r/git/refs/heads/x --method DELETE", "gh api --method=delete repos/o/r/git/refs/heads/x",
+        "gh api graphql -f query='mutation { deleteRef(input: {refId: 1}) { clientMutationId } }'",
+        "gh api graphql -f query='mutation {\n  deleteRef(input: {refId: 1}) { clientMutationId }\n}'",
+        "gh pr merge 5 --squash --delete-branch", "gh pr merge 5 -d", "gh -R o/r pr merge 5 -sd",
+        "gh pr close 5 --delete-branch", "gh pr close 5 -d",
+    ]
+    ordinary = [
+        "git push", "git push origin T1-x", "git push -u origin T1-x", "git push origin HEAD:T1-x",
+        "git push --follow-tags", "git push --tags", "git push --dry-run", "git push --no-verify",
+        "git push --no-force-with-lease", "git push --porcelain --progress", "git push -o fd origin x",
+        "git push --push-option=-f origin x", "git push origin x && rm -f /tmp/y",
+        "git push origin x; git branch -d x", "git push origin x | tail -f log", "git push origin x > -f",
+        "git commit -m 'block git push --force'", 'echo "git push --delete x"', "git log --grep='push -f'",
+        "git fetch --prune", "git fetch -f origin", "git branch -D x", "git push origin x\nrm -f y",
+        "gh pr merge 5 --squash", "gh pr close 5", "gh api repos/o/r/git/refs/heads/x", "gh api repos/o/r/contents/f -X DELETE",
+        "gh api repos/o/r/git/refs/heads/x -X PATCH -f sha=abc -F force=false",
+        "gh api repos/o/r/issues/1/labels/x -X DELETE", "gh pr create --title 'delete -d'",
+    ]
+    for c in forced:
+        check(destructive(c) == FORCE, f"should be refused as a force-push: {c!r}")
+    for c in deletions:
+        check(destructive(c) == DELETE, f"should be refused as a remote deletion: {c!r}")
+    for c in ordinary:
+        check(destructive(c) is None, f"should NOT be refused: {c!r}")
 
     # the settings check
     good = {"hooks": {ev: [{"matcher": "Bash", "hooks": [{"type": "command",
