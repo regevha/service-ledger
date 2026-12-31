@@ -311,13 +311,52 @@ def test_xlsx_that_unpacks_past_the_limit_is_refused_before_openpyxl_opens_it(mo
     body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 2 * 1024 * 1024)
     assert len(body) < 100_000  # highly compressed
 
-    def never(*_args, **_kwargs):
-        raise AssertionError("openpyxl must not open it")
-
-    monkeypatch.setattr(svc.openpyxl, "load_workbook", never)
+    opened: list[object] = []
+    monkeypatch.setattr(svc.openpyxl, "load_workbook", lambda *args, **kwargs: opened.append(args))
     with pytest.raises(svc.UnsupportedFileError, match=r"\.xlsx or \.csv") as error:
         read_reservations(body)
+    assert opened == []  # refused before openpyxl was asked to open it
     assert "a" * 20 not in str(error.value)
+
+
+def test_xlsx_whose_non_sheet_parts_unpack_past_their_limit_is_refused(monkeypatch):
+    """openpyxl loads every part but the worksheets whole (the shared strings above all), so those parts have their
+    own, lower limit, under the total one."""
+    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+    body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 2 * 1024 * 1024)
+    assert 2 * 1024 * 1024 < svc.MAX_XLSX_UNPACKED_BYTES
+    opened: list[object] = []
+    monkeypatch.setattr(svc.openpyxl, "load_workbook", lambda *args, **kwargs: opened.append(args))
+    with pytest.raises(svc.UnsupportedFileError):
+        read_reservations(body)
+    assert opened == []
+
+
+def test_a_large_worksheet_does_not_count_toward_the_non_sheet_limit(monkeypatch):
+    """Worksheets are streamed, so a sheet bigger than the non-sheet limit is still read."""
+    rows = [reservation(id=f"TST-R{n:05d}") for n in range(400)]
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, rows))
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        sheet_size = archive.getinfo("xl/worksheets/sheet1.xml").file_size
+        other_size = sum(i.file_size for i in archive.infolist() if i.filename != "xl/worksheets/sheet1.xml")
+    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", other_size + 1)
+    assert sheet_size > other_size + 1
+    assert len(read_reservations(body)) == 400
+
+
+def test_xlsx_without_a_content_types_list_is_refused():
+    import zipfile
+
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(body)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            if info.filename != "[Content_Types].xml":
+                target.writestr(info, source.read(info))
+    with pytest.raises(svc.UnsupportedFileError):
+        read_reservations(out.getvalue())
 
 
 def test_xlsx_under_the_unpacked_limit_is_read(monkeypatch):

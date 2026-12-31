@@ -39,7 +39,9 @@ def table_text(table: str) -> str:
 
 
 @pytest.mark.parametrize("kind", ["csv", "xlsx"])
-def test_dropped_columns_are_never_stored_returned_or_logged(client, caplog, kind):
+def test_dropped_columns_are_never_stored_returned_or_logged(client, caplog, kind, monkeypatch, tmp_path):
+    # Its own storage folder: the default one is shared by every test worker, so another file's uploads would show.
+    monkeypatch.setattr(get_settings(), "attachment_storage_dir", str(tmp_path / "attachments"))
     caplog.set_level(logging.DEBUG)
     unit = add_instrument("TST-S001", name="Invented Cytometer A")
     rows = [reservation(id="TST-R1", asset="TST-A001"), reservation(id="TST-R2", asset="TST-A002", status="")]
