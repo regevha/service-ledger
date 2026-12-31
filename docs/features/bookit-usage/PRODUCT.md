@@ -1,6 +1,6 @@
 # BookitLab usage upload: product brief
 
-Status: draft, product questions open (one at a time, see Open questions). No building yet.
+Status: product questions decided 2026-12-31 (see Changes); ready for the architect. No building until the user says so.
 Owner: lead (product-manager role). Date: 2026-12-31. Task: SL-233.
 
 ## Problem and users
@@ -37,7 +37,8 @@ Users:
 
 ### US-2 Match BookitLab instruments to Service Ledger instruments (must)
 - AC-04 (must): Each Service Ledger instrument can carry its BookitLab Asset ID. A reservation belongs to the instrument with that Asset ID.
-- AC-05 (must): Reservations whose Asset ID matches no instrument are kept and listed as unmatched by BookitLab instrument name, so they count once the match is set. How the match is first set is Q1.
+- AC-05 (must): Reservations whose Asset ID matches no instrument are kept and listed as unmatched by BookitLab instrument name, so they count once the match is set.
+- AC-05a (must): An editor uploads BookitLab's instrument list export (the "Sheet1" layout) once. Service Ledger suggests a match for each BookitLab instrument, by serial number against `Brand barcode number` first and by name second, and lists the rest as unmatched. A person confirms or changes each suggestion; only then is the Asset ID stored on the instrument. Nothing is matched without a confirmation (Q1).
 
 ### US-3 See usage next to repairs (must)
 - AC-06 (must): Per instrument: hours of use per month, and the date range the uploaded data covers.
@@ -55,14 +56,15 @@ Users:
 | R-1 | Source is the BookitLab reservation export; the instrument list export (the "Sheet1" layout) may be used only to set matches (Q1). | assumed |
 | R-2 | Kept per reservation: BookitLab ID, Asset ID / EquipmentId, Instrument Name, Service Group, Start Time, End Time, Status, Cancelled Before, Number of Usages, Duration (H), Last Modified At. | assumed |
 | R-3 | People, groups, budgets, remarks and billing columns are never stored (AC-09, AC-10). Instrument list columns naming people (Instrument expert/s, Contact person/s) are never read. | decided (user, 2026-12-30: "only instrument, times and hours") |
-| R-4 | Which `Status` values count as use, and whether hours come from `Duration (H)` or from logged usages: Q2. | open |
+| R-4 | A reservation counts as use unless its `Status` is a cancelled, rejected or no-show value; hours are `Duration (H)`. The status values that do not count live in one setting, and the upload answer lists any status value it has not seen before, so the list can be corrected (Q2). | decided (coordinator, under the user's standing instruction, 2026-12-31) |
 | R-5 | Times are read as Israel time (the BookitLab export has no time zone). | assumed |
 | R-6 | Only editors upload; read-only users can see the figures (when per-user sign-in exists; today everyone behind the shared password). | assumed |
 
-## Open questions (asked one at a time)
-- Q1: How is each BookitLab instrument first matched to a Service Ledger instrument? Recommendation: upload the instrument list export once; Service Ledger proposes matches by serial number or name and a person confirms each, after which the Asset ID is stored on the instrument.
-- Q2: Which reservations count as use (for example only completed ones, not cancelled or no-show), and are hours taken from `Duration (H)`?
-- Q3: Which figure matters most first: hours per month per instrument, repairs per 100 hours per model, or booked hours lost to repairs?
+## Open questions
+None. Q1 to Q3 were decided on 2026-12-31 (see Changes).
 
 ## Changes
 - 2026-12-31: First draft from the user's picks of 2026-12-30 and the export headings sent on 2026-12-31 (headings only, no data).
+- 2026-12-31: Q1 decided by the coordinator under the user's standing instruction of 2026-12-16 (the coordinator answers the lead's questions with a recommendation, the lead continues, both logged): suggest, then confirm. A one-time instrument list upload suggests matches by serial number first and name second; a person confirms each; the BookitLab Asset ID is stored on the instrument (AC-05a). That needs a new nullable column on instruments; the migration comes to the coordinator or the user before merging.
+- 2026-12-31: Q2 decided by the lead under the same instruction: every reservation counts as use except cancelled, rejected or no-show statuses, kept in one setting; hours from `Duration (H)`; unknown status values are reported by the upload (R-4).
+- 2026-12-31: Q3 decided by the lead under the same instruction: build order is hours per month per instrument (AC-06) first, then repairs per 100 hours per model (AC-07), then booked hours inside a repair's downtime (AC-08). All three stay must.
