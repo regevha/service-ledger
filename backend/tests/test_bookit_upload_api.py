@@ -18,6 +18,7 @@ from tests.test_bookit_import import (
     csv_bytes,
     listed,
     reservation,
+    with_padding_member,
     xlsx_bytes,
 )
 
@@ -231,6 +232,14 @@ def test_422_without_a_file_field_or_with_an_empty_file(client):
 )
 def test_415_for_a_file_that_is_not_xlsx_or_csv(client, body):
     response = upload(client, body)
+    assert response.status_code == 415 and ".csv" in response.json()["detail"]
+    _nothing_stored()
+
+
+def test_415_for_an_xlsx_that_unpacks_past_the_limit(client, monkeypatch):
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
+    body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 2 * 1024 * 1024)
+    response = upload(client, body, "invented.xlsx")
     assert response.status_code == 415 and ".csv" in response.json()["detail"]
     _nothing_stored()
 

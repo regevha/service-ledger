@@ -292,6 +292,61 @@ def test_xlsx_too_many_rows(monkeypatch):
         read_reservations(body)
 
 
+def with_padding_member(body: bytes, unpacked_bytes: int, extra_members: int = 0) -> bytes:
+    """The workbook plus a highly compressed padding member of one repeated character (and empty members)."""
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(body)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            target.writestr(info, source.read(info))
+        target.writestr("xl/invented-padding.xml", "a" * unpacked_bytes)
+        for n in range(extra_members):
+            target.writestr(f"xl/invented-{n}.xml", "")
+    return out.getvalue()
+
+
+def test_xlsx_that_unpacks_past_the_limit_is_refused_before_openpyxl_opens_it(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
+    body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 2 * 1024 * 1024)
+    assert len(body) < 100_000  # highly compressed
+
+    def never(*_args, **_kwargs):
+        raise AssertionError("openpyxl must not open it")
+
+    monkeypatch.setattr(svc.openpyxl, "load_workbook", never)
+    with pytest.raises(svc.UnsupportedFileError, match=r"\.xlsx or \.csv") as error:
+        read_reservations(body)
+    assert "a" * 20 not in str(error.value)
+
+
+def test_xlsx_under_the_unpacked_limit_is_read(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
+    body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 100_000)
+    assert len(read_reservations(body)) == 1
+
+
+def test_xlsx_with_too_many_members_is_refused(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_XLSX_MEMBERS", 20)
+    body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 10, extra_members=20)
+    with pytest.raises(svc.UnsupportedFileError):
+        read_reservations(body)
+
+
+def test_xlsx_empty_rows_count_toward_the_row_limit(monkeypatch):
+    """A cell far down the sheet makes openpyxl yield every empty row above it; those rows count as read."""
+    monkeypatch.setattr(svc, "MAX_ROWS", 5)
+    monkeypatch.setattr(svc, "XLSX_EMPTY_ROWS_MARGIN", 10)
+    workbook = openpyxl.load_workbook(io.BytesIO(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))))
+    workbook.active.cell(row=100_000, column=30, value="invented")  # outside the allowlisted columns
+    out = io.BytesIO()
+    workbook.save(out)
+    with pytest.raises(InvalidError, match="Split the export"):
+        read_reservations(out.getvalue())
+    monkeypatch.setattr(svc, "XLSX_EMPTY_ROWS_MARGIN", 100_000)
+    assert len(read_reservations(out.getvalue())) == 1  # within the margin the empty rows are only dropped
+
+
 def test_xlsx_a_broken_sheet_inside_a_readable_zip_is_unsupported(monkeypatch):
     body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
 

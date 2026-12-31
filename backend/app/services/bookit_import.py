@@ -20,6 +20,7 @@ import io
 import logging
 import re
 import uuid
+import zipfile
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -58,6 +59,14 @@ logger = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 50_000
 MAX_UPLOAD_LABEL = "10 MB"
+# An .xlsx is a zip: refused (415) before openpyxl opens it when its members would unpack to more than this, or
+# when it has more members than this (a small, highly compressed body must not unpack to gigabytes).
+MAX_XLSX_UNPACKED_BYTES = 200 * 1024 * 1024
+MAX_XLSX_MEMBERS = 1000
+# An .xlsx sheet yields a row for every row number up to its last row, empty or not, so a few written cells far
+# down a sheet can mean millions of empty rows. Every row read counts: past MAX_ROWS plus this margin the file is
+# refused with the too-many-rows answer (422).
+XLSX_EMPTY_ROWS_MARGIN = 10_000
 # The heading row is the first non-empty row within this many rows.
 HEADING_SEARCH_ROWS = 10
 # The upload answer lists at most this many invalid rows.
@@ -188,10 +197,12 @@ def _sniff_delimiter(text: str) -> str:
     return ","
 
 
-def _take(values: Iterable[RawRow]) -> list[RawRow]:
-    """Drops entirely empty rows and stops past MAX_ROWS data rows."""
+def _take(values: Iterable[RawRow], max_read: int | None = None) -> list[RawRow]:
+    """Drops entirely empty rows and stops past MAX_ROWS data rows, or past max_read rows read (empty or not)."""
     rows: list[RawRow] = []
-    for row in values:
+    for read, row in enumerate(values, 1):
+        if max_read is not None and read > max_read:
+            raise InvalidError(TOO_MANY_ROWS)
         if all(_blank(value) for value in row[1].values()):
             continue
         rows.append(row)
@@ -252,7 +263,21 @@ def _xlsx_rows(sheet: Any, heading_row: int, columns: Mapping[str, int]) -> Iter
         yield number, {key: (cells[offset] if offset < len(cells) else None) for key, offset in offsets.items()}
 
 
+def _check_unpacked_size(body: bytes) -> None:
+    """Refuses (415) a zip whose members would unpack to more than MAX_XLSX_UNPACKED_BYTES, or that has more than
+    MAX_XLSX_MEMBERS members, before anything unpacks it. Sizes come from the zip's directory; zipfile stops a
+    member at its listed size, so a directory that understates a size cannot unpack more than it lists."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            members = archive.infolist()
+    except Exception:  # not a readable zip: the parser's text is never passed on
+        raise UnsupportedFileError(ACCEPTED_FORMATS) from None
+    if len(members) > MAX_XLSX_MEMBERS or sum(member.file_size for member in members) > MAX_XLSX_UNPACKED_BYTES:
+        raise UnsupportedFileError(ACCEPTED_FORMATS)
+
+
 def _read_xlsx(body: bytes, needed: Mapping[str, str], kept: Mapping[str, str]) -> list[RawRow]:
+    _check_unpacked_size(body)
     try:
         workbook = openpyxl.load_workbook(io.BytesIO(body), read_only=True, data_only=True)
     except Exception:  # an unreadable zip or workbook: the parser's text is never passed on
@@ -268,7 +293,8 @@ def _read_xlsx(body: bytes, needed: Mapping[str, str], kept: Mapping[str, str]) 
             positions = _heading_positions(heading[1])
             missing = _missing_headings(positions, needed)
             if not missing:
-                return _take(_xlsx_rows(sheet, heading[0], _columns(positions, needed, kept)))
+                rows = _xlsx_rows(sheet, heading[0], _columns(positions, needed, kept))
+                return _take(rows, max_read=MAX_ROWS + XLSX_EMPTY_ROWS_MARGIN)
             first_sheet_missing = missing if first_sheet_missing is None else first_sheet_missing
         if not first_sheet_missing:
             raise InvalidError(NO_HEADING_ROW)
