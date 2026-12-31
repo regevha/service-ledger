@@ -35,7 +35,7 @@ A data row is **invalid** (counted under `skipped_invalid`, with its reason and 
 
 ### Instrument list allowlist (AC-05a)
 
-Needed: `Asset ID` and the BookitLab name, under the heading `Instrument Name` (also accepted: `Name`, `Instrument`). Read when present: `Brand barcode number`. Nothing else is read. The heading names of the "Sheet1" layout are assumed (only `Brand barcode number` is in the brief): the lead confirms them with the owner's heading row before SL-237 starts and corrects this paragraph if they differ (plan D-12).
+Needed: `Bookitlab Asset ID` and the BookitLab name under the heading `Name` (the owner's heading row of 2026-12-31). Read when present: `Brand barcode number`. Nothing else is read; in particular `Instrument expert/s` and `Contact person/s for Instrument` are never read (R-3). Headings are matched after trimming and ignoring case (plan D-12).
 
 ## Endpoints
 
