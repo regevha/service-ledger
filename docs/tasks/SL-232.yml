@@ -1,0 +1,15 @@
+id: SL-232
+title: Apply the backend minor and patch dependency updates
+owner: backend-dev
+branch: SL-232-backend-deps
+wave: 2
+depends_on: [SL-231]
+migration: false
+files_touched:
+  - backend/requirements.txt
+  - backend/mypy-baseline.txt
+mode: direct
+ui: false
+acceptance: []
+# User decision (2026-12-31): yes. The nine upgrades of Dependabot PR 657, in our own PR, after SL-231
+# (numpy 2.5 needs Python 3.12). The type-error baseline may only go down.

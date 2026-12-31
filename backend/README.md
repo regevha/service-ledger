@@ -36,7 +36,7 @@ Settings come from environment variables only: `DATABASE_URL`, `ATTACHMENT_STORA
 - `SHARED_PASSWORD`: one password in front of everything (HTTP Basic, any user name; at least 12 characters or the app refuses to start; empty means no password, as in development). `/health` stays open. It keeps strangers out; it does not identify people, and there is no lockout, so use a long one. Wrong attempts are logged.
 - `FRONTEND_DIST_DIR`: the folder with the built page. The image sets it to `/app/web`; the API then serves the page at `/` (API routes win over files of the same name) and refuses to start if the folder has no `index.html`. Unset in development, where the Vite server serves the page.
 
-Mount a folder at `/data` so uploaded files survive a restart; the API and the worker must share it. The process runs as user id 10001, so the mounted folder must be writable by it. The base image can be changed with `--build-arg BASE_IMAGE=...` (default `python:3.11-slim`, the version the CI uses). `requirements.txt` also lists the test tools, so the image carries them; splitting them out is a later tidy-up.
+Mount a folder at `/data` so uploaded files survive a restart; the API and the worker must share it. The process runs as user id 10001, so the mounted folder must be writable by it. The base image can be changed with `--build-arg BASE_IMAGE=...` (default `python:3.12-slim`, the version the CI uses). `requirements.txt` also lists the test tools, so the image carries them; splitting them out is a later tidy-up.
 
 ## Troubleshooting: the trace log and the Claude debug log
 
@@ -132,7 +132,7 @@ frontend/
 
 ## Type checking
 
-mypy is configured in `mypy.ini` (Python 3.11, not strict). It is not in `requirements.txt`; CI installs the
+mypy is configured in `mypy.ini` (Python 3.12, not strict). It is not in `requirements.txt`; CI installs the
 version pinned in the "Mypy" step of `.github/workflows/test.yml`. From `backend/`:
 
 ```
