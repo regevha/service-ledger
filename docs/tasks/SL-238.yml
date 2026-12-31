@@ -15,7 +15,6 @@ files_touched:
 - backend/tests/test_bookit_usage_figures_api.py
 - backend/tests/test_downtime.py
 - docs/features/bookit-usage/DEMO.md
-- docs/features/bookit-usage/demo/*.csv
 - docs/tasks/SL-238.yml
 - docs/tasks/SL-238.md
 read_first:
@@ -39,7 +38,6 @@ acceptance: [AC-06, AC-07, AC-08]
 # overlap per D-11 (am/pm halves, a reservation crossing the window edge, a zero-length one, not-counted statuses
 # in not_counted_hours, partly_covered, each reason). Tests with invented data only; fixed dates.
 # DEMO.md: WSL steps (fetch, check out, alembic upgrade head, seed_templates, python -m app.seed_bookit_usage_demo,
-# start the API), then curl examples for each endpoint and what the seed shows on each; plus two small invented
-# sample files in docs/features/bookit-usage/demo/ (a reservation export with every heading, person columns blank,
-# and an instrument list with Asset ID, Instrument Name, Brand barcode number) to try the uploads.
+# start the API), then curl examples for each endpoint and what the seed shows on each, using the invented sample
+# files that SL-239 adds in docs/features/bookit-usage/demo/ (do not change them) to try the uploads.
 # Regenerate api-schema.ts (npm run codegen) and commit it.
