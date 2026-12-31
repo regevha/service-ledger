@@ -1,0 +1,52 @@
+id: SL-236
+title: 'BookitLab usage data: migration 0034 (instruments.bookit_asset_id, table bookit_reservations), models, demo seed'
+owner: db-engineer
+branch: SL-236-bookit-usage-data
+wave: 1
+depends_on: []
+migration: true
+files_touched:
+- backend/alembic/versions/0034_bookit_usage.py
+- backend/app/models/bookit.py
+- backend/app/models/instruments.py
+- backend/app/models/__init__.py
+- backend/app/seed_bookit_usage_demo.py
+- backend/tests/test_migration_bookit_usage.py
+- backend/tests/test_bookit_models.py
+- backend/tests/test_seed_bookit_usage_demo.py
+- docs/features/bookit-usage/DATA_MODEL.md
+- docs/tasks/SL-236.yml
+- docs/tasks/SL-236.md
+read_first:
+- docs/features/bookit-usage/DATA_MODEL.md (all of it; it is short)
+- docs/PLAN.md#bookitlab-usage-upload (task rows; Decisions D-3, D-6, D-8)
+- backend/app/models/instruments.py (the Instrument class and _uuid_pk)
+- backend/app/models/__init__.py
+- backend/alembic/versions/0032_instrument_lab_manager.py (pattern: add a nullable column to instruments)
+- backend/alembic/versions/0033_inferred_by_model.py (revision id only: the down revision)
+- backend/tests/test_migration_lab_manager.py (pattern for the migration test)
+- backend/app/seed_repeat_repair_demo.py and backend/tests/test_seed_repeat_repair_demo.py (pattern for a by-hand, idempotent demo seed)
+mode: team
+ui: false
+acceptance: [AC-04, AC-05, AC-09]
+# Migration 0034_bookit_usage (down revision 0033_inferred_by_model), exactly as DATA_MODEL.md: column
+# instruments.bookit_asset_id String(64) NULL, unique uq_instruments_bookit_asset_id, no default, no backfill;
+# table bookit_reservations with the listed columns, unique uq_bookit_reservations_bookit_id, index on asset_id,
+# index ix_bookit_reservations_instrument_start (instrument_id, start_at), FK instrument_id -> instruments.id
+# ON DELETE SET NULL, check constraints end_at >= start_at and duration_hours >= 0. Times without zone (D-8).
+# Model BookitReservation in models/bookit.py; Instrument.bookit_asset_id; no relationship collection on Instrument.
+# No column for Booked By, User Group, AD Group, BudgetID, Remarks or Acc.Service (AC-09).
+# Migration test: upgrade, downgrade, upgrade on a fresh database; existing instruments keep every value and get
+# NULL; downgrade removes the table and column; alembic check is clean. Model tests: unique asset ID on two
+# instruments fails; two NULLs are fine; deleting an instrument sets its reservations' instrument_id to NULL; the
+# check constraints refuse end before start and negative hours.
+# Demo seed app/seed_bookit_usage_demo.py (python -m app.seed_bookit_usage_demo, by hand, never on startup or
+# in deploy scripts; needs seed_templates for the repair template, else adds nothing): model "Invented Usage Model"
+# by "Invented Maker"; instruments TST-U001 (asset TST-A001), TST-U002 (asset TST-A002), TST-U003 (no asset ID);
+# about six months of reservations (fixed dates) on TST-A001 and TST-A002 with statuses Approved, Completed,
+# Cancelled and No Show, plus a few on unmatched asset TST-A099; finalized repairs with fault and service dates,
+# at least 3 on the model inside the covered months (so repairs per 100 hours shows), one on TST-U001 whose
+# downtime overlaps bookings. instrument_id set from the asset IDs. A second run adds nothing (find rows by
+# bookit_id and by instrument, date and placeholder file name). Invented values only; no lab manager, technician
+# or any person, group, budget or remark. Test: second run adds nothing; the counts per asset and status; no
+# person data. No new package: stop and report if one seems needed.
