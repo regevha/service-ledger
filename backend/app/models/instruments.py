@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -143,6 +144,7 @@ class Instrument(Base):
     plain string rather than a native enum so adding a type needs no migration."""
 
     __tablename__ = "instruments"
+    __table_args__ = (UniqueConstraint("bookit_asset_id", name="uq_instruments_bookit_asset_id"),)
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     name: Mapped[str] = mapped_column(String, nullable=False)
@@ -174,6 +176,9 @@ class Instrument(Base):
         String, nullable=True, comment=LAB_MANAGER_COMMENT, info={"sensitive": True}
     )
     serial_number: Mapped[str] = mapped_column(String, nullable=False, unique=True)
+    # BookitLab's `Asset ID` for this unit, stored trimmed; NULL = not matched (docs/features/bookit-usage/).
+    # Set or cleared only by a person confirming a match, never by an upload. Unique; many NULLs are fine.
+    bookit_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Where the unit is: the most specific place known (a room, else a faculty, else
     # the institution). The place record is the only copy; `institution` and
     # `location` (the room) below are read from it, and writing them finds or
