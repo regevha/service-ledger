@@ -1,0 +1,68 @@
+# BookitLab usage upload: product brief
+
+Status: draft, product questions open (one at a time, see Open questions). No building yet.
+Owner: lead (product-manager role). Date: 2026-12-31. Task: SL-233.
+
+## Problem and users
+
+The user picked this direction on 2026-12-30 ("Bookit link"), confirmed that the labs book instruments in **BookitLab** (bookit-lab.com), and chose a **usage file upload** for the first version, with BookitLab's API later ("Usage file upload").
+
+Service Ledger knows each instrument's repairs, downtime and parts, but not how much the instrument is used. Usage lives in BookitLab, where most users book instrument time. Without it, a model that fails twice a year cannot be told apart from one that fails twice a year while running four times the hours, and nobody can see how many booked hours a repair took away.
+
+Users:
+- **Lab manager** (core facility manager): uploads a BookitLab usage export now and then, and reads usage next to repairs for their instruments.
+- **Anyone comparing models**: reads failures per hour of use on the model page, not only failures per year.
+
+## Goals
+
+- An editor uploads a BookitLab reservation export (the "Sheet2" layout the user sent on 2026-12-31) and Service Ledger keeps the hours each instrument was booked and used.
+- Each instrument shows its hours of use per month next to its repairs and downtime.
+- The model page adds repairs per 100 hours of use.
+- A repair's downtime shows how many booked hours fell inside it.
+
+## Non-goals (not in the first version)
+
+- BookitLab's API or webhooks (later, once the facility has API access).
+- Writing anything back to BookitLab, such as blocking bookings while an instrument is under repair.
+- Who booked, which group, which budget, prices or billing. These columns are dropped on reading and never stored (US-4).
+- Screens: the endpoints come first; the screens go to the external UI developer, as for the other recent features.
+- Keeping the uploaded file. It holds people's names, so only the kept columns are stored (R-3).
+
+## User stories and acceptance criteria
+
+### US-1 Upload a usage export (must)
+- AC-01 (must): An editor can upload a BookitLab reservation export as `.xlsx` or `.csv` with the headings `ID, Instrument Name, Service Group, Start Time, End Time, Status, Record Date, Cancelled Before (hh:mm:ss), Booked By, User Group, Remarks, Number of Usages, Last Modified At, Acc.Service, Duration (H), BudgetID, EquipmentId, AD Group, Booked By, Asset ID, Service Group ID`. Column order does not matter; a missing needed column refuses the file with a message that names it.
+- AC-02 (must): Uploading the same reservation again (same BookitLab `ID`) updates it when `Last Modified At` is newer and otherwise leaves it as it is. Overlapping exports never double-count.
+- AC-03 (must): The upload answers with counts: rows read, added, updated, skipped, and rows whose instrument is not matched (US-2), without naming any person.
+
+### US-2 Match BookitLab instruments to Service Ledger instruments (must)
+- AC-04 (must): Each Service Ledger instrument can carry its BookitLab Asset ID. A reservation belongs to the instrument with that Asset ID.
+- AC-05 (must): Reservations whose Asset ID matches no instrument are kept and listed as unmatched by BookitLab instrument name, so they count once the match is set. How the match is first set is Q1.
+
+### US-3 See usage next to repairs (must)
+- AC-06 (must): Per instrument: hours of use per month, and the date range the uploaded data covers.
+- AC-07 (must): Per model (Reliability): repairs per 100 hours of use over the period the data covers, withheld below the existing minimum sample, with a note when some instruments have no usage data.
+- AC-08 (must): Per repair: booked hours that fell inside its downtime (fault noticed to service ended), when both are known.
+
+### US-4 Privacy (must)
+- AC-09 (must): `Booked By` (both columns), `User Group`, `AD Group`, `BudgetID`, `Remarks` and `Acc.Service` are dropped while reading and never stored, logged or returned. A test proves an upload with these filled in stores none of them.
+- AC-10 (must): The uploaded file itself is not kept after reading.
+
+## Product rules
+
+| ID | Rule | State |
+| --- | --- | --- |
+| R-1 | Source is the BookitLab reservation export; the instrument list export (the "Sheet1" layout) may be used only to set matches (Q1). | assumed |
+| R-2 | Kept per reservation: BookitLab ID, Asset ID / EquipmentId, Instrument Name, Service Group, Start Time, End Time, Status, Cancelled Before, Number of Usages, Duration (H), Last Modified At. | assumed |
+| R-3 | People, groups, budgets, remarks and billing columns are never stored (AC-09, AC-10). Instrument list columns naming people (Instrument expert/s, Contact person/s) are never read. | decided (user, 2026-12-30: "only instrument, times and hours") |
+| R-4 | Which `Status` values count as use, and whether hours come from `Duration (H)` or from logged usages: Q2. | open |
+| R-5 | Times are read as Israel time (the BookitLab export has no time zone). | assumed |
+| R-6 | Only editors upload; read-only users can see the figures (when per-user sign-in exists; today everyone behind the shared password). | assumed |
+
+## Open questions (asked one at a time)
+- Q1: How is each BookitLab instrument first matched to a Service Ledger instrument? Recommendation: upload the instrument list export once; Service Ledger proposes matches by serial number or name and a person confirms each, after which the Asset ID is stored on the instrument.
+- Q2: Which reservations count as use (for example only completed ones, not cancelled or no-show), and are hours taken from `Duration (H)`?
+- Q3: Which figure matters most first: hours per month per instrument, repairs per 100 hours per model, or booked hours lost to repairs?
+
+## Changes
+- 2026-12-31: First draft from the user's picks of 2026-12-30 and the export headings sent on 2026-12-31 (headings only, no data).
