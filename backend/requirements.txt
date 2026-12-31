@@ -19,3 +19,5 @@ Pillow==13.0.0  # PNG encoding for those page renders (also a reportlab dependen
 playwright==1.66.1  # headless Chromium renders a PDF copy of an HTML report (services/html_pdf.py); the image runs `playwright install --with-deps chromium`
 opencv-python-headless==5.1.0.95  # server face check of report photos (services/photo_faces.py, cv2.FaceDetectorYN with the YuNet model in app/assets/face-detector/); headless: no GUI libraries needed in the image
 numpy==2.5.5  # image arrays for the face check (needed by opencv-python-headless; pinned because photo_faces.py uses it directly)
+openpyxl==3.1.5  # reads uploaded BookitLab .xlsx exports in read-only mode (services/bookit_import.py, SL-237)
+defusedxml==0.7.1  # safe XML parsing; openpyxl uses it automatically for uploaded .xlsx files
