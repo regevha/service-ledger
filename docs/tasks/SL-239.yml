@@ -1,0 +1,30 @@
+id: SL-239
+title: 'BookitLab usage: invented sample export files to try the uploads (reservations and instrument list, .xlsx and .csv)'
+owner: lead
+branch: SL-239-bookit-sample-files
+wave: 2
+depends_on: [SL-235]
+migration: false
+files_touched:
+- docs/features/bookit-usage/demo/make_samples.py
+- docs/features/bookit-usage/demo/bookitlab-export.xlsx
+- docs/features/bookit-usage/demo/reservations.csv
+- docs/features/bookit-usage/demo/instrument-list.csv
+- docs/features/bookit-usage/demo/README.md
+- docs/tasks/SL-239.yml
+- docs/tasks/SL-239.md
+read_first:
+- docs/features/bookit-usage/API.md (Reading the files; the two allowlists)
+- docs/tasks/SL-236.md (the demo seed's instruments and assets)
+mode: direct
+ui: false
+acceptance: [AC-01, AC-05a, AC-09]
+# Direct change, asked by the owner on 2026-12-31 ("generate test data for bookitlab export files").
+# Invented rows under the exact headings of the owner's BookitLab export (both sheets, every column, in order;
+# headings only came from the owner, no data). One generator script (stdlib csv + openpyxl) writes all files, so
+# they can be regenerated. Instrument list: assets matching the demo seed (TST-A001 by serial, TST-A002 by name),
+# one suggested by serial for TST-U003, one with no match (TST-A099). Reservations in December 2026 on those
+# assets: Completed, Approved, Cancelled, Rejected, No Show, one status not seen before, one unmatched asset, one
+# invalid row (end before start), a duration as H:MM. People, group, budget, remark and billing columns hold
+# obvious placeholders ("Invented Booker 1") so an upload shows they are dropped; no real name anywhere.
+# Check: the generator runs and is reproducible (same bytes for the CSVs); the headings equal the owner's.
