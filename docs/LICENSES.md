@@ -174,7 +174,7 @@ No package reports an unknown, GPL, LGPL, AGPL, SSPL or non-commercial licence.
 
 ## How to repeat this check
 
-Run from the repository root, with `backend/.venv` and `frontend/node_modules` installed. Commands used on 2026-12-14 (Python 3.11.18, Node 22.23.5):
+Run from the repository root, with `backend/.venv` and `frontend/node_modules` installed. Commands used on 2026-12-14 (Python 3.11.18, Node 22.23.5; the venv paths below now say 3.12):
 
 ```sh
 # Python: licence fields of every installed package (License-Expression, License, classifiers)
