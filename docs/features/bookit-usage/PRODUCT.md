@@ -53,7 +53,7 @@ Users:
 
 | ID | Rule | State |
 | --- | --- | --- |
-| R-1 | Source is the BookitLab reservation export; the instrument list export (the "Sheet1" layout) is used only to set matches (AC-05a). | decided (Q1, 2026-12-31) |
+| R-1 | Source is the BookitLab reservation export; the instrument list export (the "Sheet1" layout) is used only to set matches (AC-05a). | decided (Q1, user, 2026-12-31) |
 | R-2 | Kept per reservation: BookitLab ID, Asset ID (used for matching, AC-04), EquipmentId (kept for reference only), Instrument Name, Service Group, Service Group ID, Start Time, End Time, Record Date, Status, Cancelled Before, Number of Usages, Duration (H), Last Modified At. | assumed |
 | R-3 | People, groups, budgets, remarks and billing columns are never stored (AC-09, AC-10). Instrument list columns naming people (Instrument expert/s, Contact person/s) are never read. | decided (user, 2026-12-30: "only instrument, times and hours") |
 | R-4 | A reservation counts as use unless its `Status` is a cancelled, rejected or no-show value; hours are `Duration (H)`. The status values that do not count live in one setting, and the upload answer lists any status value it has not seen before, so the list can be corrected (Q2). | decided (lead, under the user's standing instruction, 2026-12-31) |
@@ -68,3 +68,4 @@ None. Q1 to Q3 were decided on 2026-12-31 (see Changes).
 - 2026-12-31: Q1 decided by the coordinator under the user's standing instruction of 2026-12-16 (the coordinator answers the lead's questions with a recommendation, the lead continues, both logged): suggest, then confirm. A one-time instrument list upload suggests matches by serial number first and name second; a person confirms each; the BookitLab Asset ID is stored on the instrument (AC-05a). That needs a new nullable column on instruments; the migration comes to the coordinator or the user before merging.
 - 2026-12-31: Q2 decided by the lead under the same instruction: every reservation counts as use except cancelled, rejected or no-show statuses, kept in one setting; hours from `Duration (H)`; unknown status values are reported by the upload (R-4).
 - 2026-12-31: Q3 decided by the lead under the same instruction: build order is hours per month per instrument (AC-06) first, then repairs per 100 hours per model (AC-07), then booked hours inside a repair's downtime (AC-08). All three stay must.
+- 2026-12-31: The user confirmed Q1 in their own words: "Ok, fine with option 1".
