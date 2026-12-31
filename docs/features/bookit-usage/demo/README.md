@@ -9,7 +9,7 @@ Invented files under the exact headings of a BookitLab export, to try the usage 
 | `reservations.csv` | The reservations alone (all 21 headings, `Booked By` twice), times written day first (`DD/MM/YYYY HH:MM`). |
 
 ## The instruments
-They match the demo seed (`python -m app.seed_bookit_usage_demo`):
+They fit the demo seed (`python -m app.seed_bookit_usage_demo`). The seed already links TST-A001 to TST-U001 and TST-A002 to TST-U002, so after the seed those two show as already matched; the last column is what a database without those links suggests:
 
 | BookitLab asset | Name in BookitLab | Brand barcode number | Expected suggestion |
 | --- | --- | --- | --- |
@@ -19,4 +19,4 @@ They match the demo seed (`python -m app.seed_bookit_usage_demo`):
 | TST-A099 | Invented Unmatched Unit | TST-X999 | no match |
 
 ## The reservations (December 2026)
-14 rows: 6 Completed and 2 Approved (counted as use), 1 Cancelled, 1 Rejected and 1 No Show (not counted), 1 with a status the app has not seen before (`Waiting for approval`, listed by the upload), 2 on the unmatched asset TST-A099, 1 invalid row (ends before it starts), and 1 duration written as `2:15`. The people, group, budget, remark and billing columns hold placeholders such as `Invented Booker 1`, so an upload shows that they are dropped and never stored.
+14 rows: 8 Completed (one of them the invalid row) and 2 Approved (counted as use), 1 Cancelled, 1 Rejected and 1 No Show (not counted), 1 with a status the app has not seen before (`Waiting for approval`, listed by the upload), 2 on the unmatched asset TST-A099, 1 invalid row (ends before it starts), and 1 duration written as `2:15`. The people, group, budget, remark and billing columns hold placeholders such as `Invented Booker 1`, so an upload shows that they are dropped and never stored. The `.xlsx` holds the same 14 reservations, so uploading it after `reservations.csv` finds every valid row unchanged.
