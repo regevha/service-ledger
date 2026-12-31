@@ -132,7 +132,7 @@ frontend/
 
 ## Type checking
 
-mypy is configured in `mypy.ini` (Python 3.11, not strict). It is not in `requirements.txt`; CI installs the
+mypy is configured in `mypy.ini` (Python 3.12, not strict). It is not in `requirements.txt`; CI installs the
 version pinned in the "Mypy" step of `.github/workflows/test.yml`. From `backend/`:
 
 ```
