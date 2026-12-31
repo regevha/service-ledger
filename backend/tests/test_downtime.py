@@ -9,7 +9,12 @@ from datetime import date
 import pytest
 
 from app import models
-from app.services.downtime import half_day_slots, order_problem, working_days
+from app.services.downtime import (
+    downtime_span,
+    half_day_slots,
+    order_problem,
+    working_days,
+)
 
 TUE_8, THU_10, FRI_11, SAT_12, SUN_13 = (date(2026, 12, d) for d in (8, 10, 11, 12, 13))
 
@@ -49,6 +54,25 @@ def test_end_before_start_counts_nothing_and_is_a_problem():
     assert order_problem(TUE_8, "pm", TUE_8, "am")
     assert order_problem(TUE_8, "am", TUE_8, "am") is None
     assert order_problem(None, None, TUE_8, "pm") is None
+
+
+def _repair(*, fault=None, fault_half=None, end_half=None, report_date=None, report_type="repair"):
+    """An unsaved report whose template snapshot says `report_type`."""
+    snapshot = {"instrument_type": "flow_cytometer", "report_type": report_type, "model": None, "field_schema": {}}
+    return models.Report(template_id=uuid.uuid4(), template_snapshot=snapshot, report_date=report_date,
+                         fault_noticed_date=fault, fault_noticed_half=fault_half, service_end_half=end_half)
+
+
+def test_downtime_span_is_the_public_name_of_the_span_rule():
+    """SL-238: downtime_span gives the same span, with the same known-or-unknown rule, as the report's downtime."""
+    assert downtime_span(_repair(fault=THU_10, report_date=SUN_13)) == (THU_10, "am", SUN_13, "pm")
+    assert downtime_span(_repair(fault=THU_10, fault_half="pm", end_half="am", report_date=SUN_13)) == (
+        THU_10, "pm", SUN_13, "am"
+    )
+    assert downtime_span(_repair(fault=None, report_date=SUN_13)) is None
+    assert downtime_span(_repair(fault=SUN_13, report_date=THU_10)) is None
+    assert downtime_span(_repair(fault=date(26, 12, 10), report_date=SUN_13)) is None  # a mistyped year
+    assert downtime_span(_repair(fault=THU_10, report_date=SUN_13, report_type="preventive_maintenance")) is None
 
 
 # ---------- the API ----------

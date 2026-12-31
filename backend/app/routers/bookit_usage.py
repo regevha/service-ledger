@@ -1,10 +1,11 @@
 """BookitLab usage endpoints (docs/features/bookit-usage/API.md): the reservation export upload, the instrument
-list suggestions, confirming and clearing matches, and the matches and unmatched lists. Logic lives in
-services/bookit_import.py; nothing calls BookitLab, an outside service or Claude.
+list suggestions, confirming and clearing matches, the matches and unmatched lists, and the usage figures. Logic
+lives in services/bookit_import.py and services/bookit_usage.py (figures); nothing calls BookitLab, an outside
+service or Claude.
 
 Behind the same sign-in as the rest of the app. Editors only (R-6): the write endpoints are listed in
 EDITOR_ONLY_PATHS so the planned per-user sign-in can guard them; there are no roles today, so nothing is refused
-for a role (plan D-9).
+for a role (plan D-9). The figures endpoints only read, so they are not in EDITOR_ONLY_PATHS.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from app import schemas
 from app.config import get_settings
 from app.db import get_db
 from app.services import bookit_import as svc
+from app.services import bookit_usage as usage
 
 router = APIRouter(tags=["bookit-usage"])
 
@@ -173,3 +175,39 @@ def clear_bookit_match(instrument_id: uuid.UUID, db: Session = Depends(get_db)) 
 def list_bookit_unmatched(db: Session = Depends(get_db)) -> list[schemas.UnmatchedAssetOut]:
     """Reservations whose Asset ID matches no instrument, one row per Asset ID, most counted hours first."""
     return svc.list_unmatched(db, _not_counted())
+
+
+# --- Usage figures (AC-06 to AC-08): read only -----------------------------------------------------------------
+
+
+@router.get(
+    "/instruments/{instrument_id}/usage",
+    response_model=schemas.InstrumentUsageOut,
+    responses={404: {"description": "Unknown instrument."}},
+)
+def get_instrument_usage(instrument_id: uuid.UUID, db: Session = Depends(get_db)) -> schemas.InstrumentUsageOut:
+    """Hours of use per month (AC-06), every month the uploaded reservations cover, next to the instrument's
+    repairs and downtime days in each month. A reservation's hours go to the month it starts in."""
+    return usage.instrument_usage(db, instrument_id, _not_counted())
+
+
+@router.get(
+    "/instrument-models/{model_id}/usage-reliability",
+    response_model=schemas.ModelUsageReliabilityOut,
+    responses={404: {"description": "Unknown model."}},
+)
+def get_model_usage_reliability(model_id: uuid.UUID, db: Session = Depends(get_db)) -> schemas.ModelUsageReliabilityOut:
+    """Repairs per 100 hours of use for the model (AC-07), over each instrument's covered period; withheld below
+    the minimum number of repairs or with no hours, and the instruments without usage data listed."""
+    return usage.model_usage_reliability(db, model_id, _not_counted())
+
+
+@router.get(
+    "/reports/{report_id}/booked-hours",
+    response_model=schemas.ReportBookedHoursOut,
+    responses={404: {"description": "Unknown report."}},
+)
+def get_report_booked_hours(report_id: uuid.UUID, db: Session = Depends(get_db)) -> schemas.ReportBookedHoursOut:
+    """Booked hours that fell inside the repair's downtime (AC-08), for any report; `known` is false, with a
+    reason, when they cannot be worked out."""
+    return usage.report_booked_hours(db, report_id, _not_counted())
