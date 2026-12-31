@@ -22,7 +22,7 @@ the real Claude API for classification/extraction.
 ```
 backend/    FastAPI + Postgres API, background worker, Alembic migrations, tests
 frontend/   React + TypeScript + Vite app, Playwright e2e tests
-docs/       Architecture spec, technical design doc, build tracker, demo script + demo HTML mockups
+docs/       Architecture spec, technical design doc, demo script + demo HTML mockups
 ```
 
 Each half has its own README with full setup and run instructions:
@@ -102,15 +102,14 @@ a failing order with `pytest -p randomly --randomly-seed=<seed>` or
 `pytest` shuffles every run unless you pass `-p no:randomly`.
 
 An opt-in live-Claude smoke test (`frontend/tests/e2e-live/`) and a
-CLI-driven demo script (`docs/service-ledger-demo-script.md`) are also
+presenter's demo script (`docs/demo-script.md`) are also
 available — see `frontend/README.md` and that script for details.
 
 ## Docs
 
 - [`docs/service-ledger-spec.html`](docs/service-ledger-spec.html) — SL-ARCH-001, the architecture/product spec.
 - [`docs/service-ledger-tdd.html`](docs/service-ledger-tdd.html) — SL-TDD-001, the technical design doc (modules, request lifecycles, API surface).
-- [`docs/service-ledger-tracker.html`](docs/service-ledger-tracker.html) — build tracker against the spec.
-- [`docs/service-ledger-demo-script.md`](docs/service-ledger-demo-script.md) — a presenter's walkthrough of the app end to end.
+- [`docs/demo-script.md`](docs/demo-script.md) — a presenter's walkthrough of the app end to end.
 - [`docs/PLAN.md`](docs/PLAN.md) — the hardening plan: waves, migration order and decisions.
 - `docs/*-demo.html` — standalone UI mockups the real screens were built against.
 
