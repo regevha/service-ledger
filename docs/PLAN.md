@@ -526,3 +526,56 @@ AC-645-1 three bands (below 60%, 60 to 70%, 70% and above); AC-645-2 finalizing 
 
 | Date | From | Change | Status |
 |---|---|---|---|
+
+## BookitLab usage upload
+
+The December 31 [product brief](features/bookit-usage/PRODUCT.md) (task SL-233) is the source of the acceptance criteria. Contracts: [API](features/bookit-usage/API.md) and [data model](features/bookit-usage/DATA_MODEL.md). Backend only; planned 2026-12-31 (spec SL-234) after the owner said "Start building".
+
+| ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
+|---|---|---|---|---|---|---|
+| SL-235 | New packages `openpyxl` and `defusedxml` for reading `.xlsx` uploads | lead (direct) | 1 | | AC-01 (`.xlsx`) | todo |
+| SL-236 | Migration 0034 (`instruments.bookit_asset_id`, table `bookit_reservations`), models, invented-data demo seed, tests | db-engineer | 1 | | AC-04, AC-05 (data), AC-09 (no column for dropped data) | todo |
+| SL-237 | Reading the files, reservation upload, instrument list suggestions, confirm and clear matches, matches and unmatched lists, not-counted status setting, router, generated API types, tests | backend-dev | 2 | SL-235, SL-236 | AC-01 to AC-05, AC-05a, AC-09, AC-10 | todo |
+| SL-238 | Figures: hours per month per instrument, repairs per 100 hours per model, booked hours inside a repair's downtime; `DEMO.md` with invented sample files; generated API types, tests | backend-dev | 3 | SL-237 | AC-06, AC-07, AC-08 | todo |
+
+Order: W1 runs SL-235 and SL-236 in parallel (disjoint files; one migration). SL-237 starts from both merged. SL-238 follows SL-237: both change the new router, its schemas and `api-schema.ts`. Each task writes and runs its own tests with invented data only (`TST-` serials and asset IDs, `Invented ...` names); no separate tester task. Specs: `docs/tasks/SL-235.yml` to `SL-238.yml`. Migration 0034 needs the coordinator's (or the owner's) approval before SL-236 merges: it adds a column and a table, alters no existing row, and is reversible.
+
+Conventions: setting `BOOKIT_NOT_COUNTED_STATUSES` (`Settings.bookit_not_counted_statuses`), default `Cancelled,Canceled,Rejected,No Show,No-Show,NoShow`, comma separated, compared trimmed and ignoring case, documented in `backend/.env.example`; no deploy script change. Constants `MAX_UPLOAD_BYTES = 10 MB` and `MAX_ROWS = 50_000` in `backend/app/services/bookit_import.py`. Modules: `models/bookit.py`, `services/bookit_import.py` (reading, upload, suggestions, matches; SL-237), `services/bookit_usage.py` (figures; SL-238), `schemas/bookit_usage.py`, `routers/bookit_usage.py`. Service functions take the not-counted statuses (and, for figures, nothing time-dependent) as arguments; the router passes the setting.
+
+### Privacy and security
+
+- **What comes in**: an editor's upload of a BookitLab export (`.xlsx` or `.csv`), at most 10 MB and 50 000 rows. Nothing leaves the app: no call to BookitLab, no outside service, no Claude call.
+- **Validated**: format by content (zip signature, else text), heading allowlist, per-cell parsing with row-level rejection; `.xlsx` read with openpyxl in read-only mode with `defusedxml` installed (safe XML parsing); body size capped while reading.
+- **Dropped at read time** (AC-09, R-3): every column outside the allowlist in API.md, including `Booked By` (both), `User Group`, `AD Group`, `BudgetID`, `Remarks`, `Acc.Service`, `Instrument expert/s`, `Contact person/s`. Never stored, logged or returned.
+- **Files not kept** (AC-10): parsed in memory, dropped at the end of the request.
+- **Logged**: upload kind, byte size and counts only. **Secrets**: none.
+
+### Decisions
+
+| # | Decision | By |
+|---|---|---|
+| D-1 | Backend first, no screens: every criterion is met at the API level. No file under `frontend/` changes except the generated `api-schema.ts`, which CI requires. | owner (brief non-goal, 2026-12-31; UI to the external developer, 2026-12-16) |
+| D-2 | `.xlsx` is read with `openpyxl` (read-only); `defusedxml` is added too, which openpyxl uses automatically, because the files are uploads. Both pinned in `backend/requirements.txt` as their own early task (SL-235). `.csv` needs no package. Old `.xls` is refused. | architect (new packages allowed: owner, 2026-12-16) |
+| D-3 | One migration, 0034: a nullable unique column with no default and no backfill, and a new table. No existing row changes; reversible. | architect; approval of the migration: coordinator or owner (owner rule, 2026-12-16) |
+| D-4 | Not stored: the files, the instrument list suggestions, the figures, any upload history (AC-05a, AC-10). | brief |
+| D-5 | New endpoints only, all in one new router `routers/bookit_usage.py`; existing responses (`InstrumentOut`, `/reliability`, `/reports/{id}`) do not change, so the Asset ID is read through `/bookit/matches`. | architect |
+| D-6 | `bookit_reservations.instrument_id` is a copy of the match, set on upload from the current matches and updated in the same transaction when a match is confirmed or cleared; `asset_id` stays the source. `ON DELETE SET NULL`, and no relationship collection on `Instrument`, so instrument loading and deleting are unchanged. | architect |
+| D-7 | AC-02 upsert: `INSERT ... ON CONFLICT (bookit_id) DO UPDATE WHERE` the incoming `Last Modified At` is newer; a blank incoming date never updates; a stored blank is updated by a dated row. Same `ID` twice in one file: the newest wins. Safe under two concurrent uploads. | architect |
+| D-8 | Times are stored without a time zone, as the Israel wall-clock time the export holds (R-5). Months, covered dates and downtime windows are all local, so no conversion and no `tzdata` dependency. Text dates are day first. | architect |
+| D-9 | Roles (R-6): none exist today, so nothing is refused for a role. The write endpoints are listed in `EDITOR_ONLY_PATHS` in the router for the later per-user sign-in. | architect |
+| D-10 | Hours per month (AC-06): a reservation's `Duration (H)` goes wholly to the month of its start. The covered range is from the earliest start to the latest end of the instrument's reservations, any status. | architect |
+| D-11 | Booked hours in downtime (AC-08): the window is the report's downtime span (same known rule as its downtime), in calendar time, from 00:00 or 12:00 of the fault date to 12:00 or 24:00 of the service date by half; a reservation adds its hours in proportion to its overlap. The answer also gives `not_counted_hours` (cancelled, rejected, no-show in the window), since those show what a repair took away; the lead may drop the field before SL-238 starts. | architect |
+| D-12 | Instrument list headings, checked by the lead against the owner's heading row (2026-12-31): `Bookitlab Asset ID`, `Name`, `Brand barcode number`; nothing else is read (people columns never). | architect, lead |
+| D-13 | "Status not seen before" (R-4): a status value that no reservation stored before the upload had. Every upload lists all its status values with counts and whether each counts, so the first upload shows the whole list. | architect |
+| D-14 | Limits: 10 MB body, 50 000 data rows. The size cap reuses the capped-body pattern of `routers/report_templates.py` in the new router, with its own limit, so `report_templates.py` is not touched. | architect |
+| D-15 | Repairs per 100 hours (AC-07): each instrument with usage counts its finalized repairs (Reliability filter) dated inside its own covered period, over its counted hours. Withheld below `MIN_REPAIRS` (3) or with no hours; the instruments without usage are listed as the note. | architect |
+| D-16 | Build order within SL-238 follows Q3: AC-06, then AC-07, then AC-08. | lead (Q3, 2026-12-31) |
+
+### Waits for the new UI
+
+The upload dialogs for the reservation export and the instrument list, with the counts and status values (AC-01 to AC-03); the match review screen with confirm, change and clear per suggestion, and the unmatched list (AC-04, AC-05, AC-05a); the instrument page's hours-per-month chart next to repairs and downtime (AC-06); the model page's repairs-per-100-hours figure and note (AC-07); the report page's booked-hours line (AC-08). The lead files one issue for these.
+
+### Contract change requests
+
+| Date | From | Change | Status |
+|---|---|---|---|

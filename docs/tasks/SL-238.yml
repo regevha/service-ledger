@@ -1,0 +1,45 @@
+id: SL-238
+title: 'BookitLab usage figures: hours per month per instrument, repairs per 100 hours per model, booked hours in a repair downtime, DEMO.md'
+owner: backend-dev
+branch: SL-238-bookit-usage-figures
+wave: 3
+depends_on: [SL-237]
+migration: false
+files_touched:
+- backend/app/services/bookit_usage.py
+- backend/app/services/downtime.py
+- backend/app/schemas/bookit_usage.py
+- backend/app/routers/bookit_usage.py
+- frontend/src/generated/api-schema.ts
+- backend/tests/test_bookit_usage_figures.py
+- backend/tests/test_bookit_usage_figures_api.py
+- backend/tests/test_downtime.py
+- docs/features/bookit-usage/DEMO.md
+- docs/features/bookit-usage/demo/*.csv
+- docs/tasks/SL-238.yml
+- docs/tasks/SL-238.md
+read_first:
+- docs/features/bookit-usage/API.md (Settings and constants; GET /instruments/{instrument_id}/usage, GET /instrument-models/{model_id}/usage-reliability, GET /reports/{report_id}/booked-hours)
+- docs/PLAN.md#bookitlab-usage-upload (Conventions; Decisions D-8, D-10, D-11, D-15, D-16)
+- docs/features/bookit-usage/PRODUCT.md (AC-06 to AC-08, R-4 only)
+- docs/tasks/SL-237.md
+- backend/app/services/bookit_import.py (how the not-counted statuses are compared)
+- backend/app/services/downtime.py (_span, report_slots, working_days)
+- backend/app/services/model_reliability.py (finalized_repairs_query, MIN_REPAIRS, _downtime_months)
+- backend/app/seed_bookit_usage_demo.py (for DEMO.md)
+mode: team
+ui: false
+acceptance: [AC-06, AC-07, AC-08]
+# Build in the order AC-06, AC-07, AC-08 (D-16). New service services/bookit_usage.py; the three endpoints join
+# the existing routers/bookit_usage.py and schemas/bookit_usage.py. downtime.py gets a public downtime_span(report)
+# returning _span's value (behaviour unchanged; existing downtime tests pass unchanged, add one for the new name).
+# AC-06: months from covers_from to covers_to with zero months, hours by start month (D-10), repairs by report_date
+# month, downtime_days from report_slots per month. AC-07: per instrument's own covered period (D-15), withheld
+# too_few_repairs below MIN_REPAIRS or no_usage; instruments without usage listed. AC-08: window and proportional
+# overlap per D-11 (am/pm halves, a reservation crossing the window edge, a zero-length one, not-counted statuses
+# in not_counted_hours, partly_covered, each reason). Tests with invented data only; fixed dates.
+# DEMO.md: WSL steps (fetch, check out, alembic upgrade head, seed_templates, python -m app.seed_bookit_usage_demo,
+# start the API), then curl examples for each endpoint and what the seed shows on each; plus two small invented
+# sample files in docs/features/bookit-usage/demo/ (a reservation export with every heading, person columns blank,
+# and an instrument list with Asset ID, Instrument Name, Brand barcode number) to try the uploads.
+# Regenerate api-schema.ts (npm run codegen) and commit it.

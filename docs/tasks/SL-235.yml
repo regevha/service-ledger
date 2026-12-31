@@ -1,0 +1,23 @@
+id: SL-235
+title: 'BookitLab usage: new packages openpyxl and defusedxml for reading .xlsx uploads'
+owner: lead
+branch: SL-235-bookit-xlsx-packages
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- backend/requirements.txt
+- docs/tasks/SL-235.yml
+- docs/tasks/SL-235.md
+read_first:
+- docs/PLAN.md#bookitlab-usage-upload (Decision D-2)
+- backend/requirements.txt
+mode: direct
+ui: false
+acceptance: [AC-01]
+# Direct change (a new package is its own early task; new packages allowed: owner, 2026-12-16).
+# Add two pinned lines with a short comment each, in the style of the existing lines:
+#   openpyxl==<current release>  # reads uploaded BookitLab .xlsx exports (services/bookit_import.py, read-only mode)
+#   defusedxml==<current release>  # safe XML parsing; openpyxl uses it automatically for uploaded .xlsx files
+# Check: pip install -r requirements.txt in a fresh venv; python -c "import openpyxl, defusedxml";
+# CI green (the full backend suite runs unchanged). No code uses the packages yet (SL-237 does).
