@@ -346,17 +346,105 @@ def test_a_large_worksheet_does_not_count_toward_the_non_sheet_limit(monkeypatch
     assert len(read_reservations(body)) == 400
 
 
-def test_xlsx_without_a_content_types_list_is_refused():
+def _rewritten(body: bytes, replace: dict[str, bytes | None] | None = None, add: dict[str, bytes] | None = None) -> bytes:
+    """The workbook with some members replaced (None drops one) and some added."""
     import zipfile
 
-    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
+    replace = replace or {}
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(body)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
         for info in source.infolist():
-            if info.filename != "[Content_Types].xml":
-                target.writestr(info, source.read(info))
+            if info.filename in replace:
+                if replace[info.filename] is not None:
+                    target.writestr(info.filename, replace[info.filename])
+                continue
+            target.writestr(info, source.read(info))
+        for name, data in (add or {}).items():
+            target.writestr(name, data)
+    return out.getvalue()
+
+
+def _content_types(body: bytes) -> str:
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        return archive.read("[Content_Types].xml").decode()
+
+
+def _refused_before_openpyxl(monkeypatch, body: bytes) -> None:
+    opened: list[object] = []
+    monkeypatch.setattr(svc.openpyxl, "load_workbook", lambda *args, **kwargs: opened.append(args))
     with pytest.raises(svc.UnsupportedFileError):
-        read_reservations(out.getvalue())
+        read_reservations(body)
+    assert opened == []
+
+
+def test_xlsx_without_a_content_types_list_is_refused(monkeypatch):
+    body = _rewritten(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), {"[Content_Types].xml": None})
+    _refused_before_openpyxl(monkeypatch, body)
+
+
+def test_xlsx_with_an_oversized_content_types_list_is_refused(monkeypatch):
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
+    types = _content_types(body).replace("</Types>", "<!--" + "x" * (svc.MAX_CONTENT_TYPES_BYTES + 1) + "--></Types>")
+    _refused_before_openpyxl(monkeypatch, _rewritten(body, {"[Content_Types].xml": types.encode()}))
+
+
+SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+
+
+@pytest.mark.parametrize("slash", ["/", ""])
+def test_shared_strings_also_declared_as_a_worksheet_still_count(monkeypatch, slash):
+    """A second declaration of the shared strings as a worksheet must not take them out of the count (openpyxl still
+    finds and loads them whole), with or without the leading slash."""
+    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
+    big = "<sst xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'>" + "<si><t>a</t></si>" * 150_000 + "</sst>"
+    types = _content_types(body).replace(
+        "</Types>", f'<Override PartName="{slash}xl/sharedStrings.xml" ContentType="{SHEET_TYPE}"/></Types>'
+    )
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        has_strings = "xl/sharedStrings.xml" in archive.namelist()
+    if not has_strings:  # declare the part as shared strings too, as a workbook with text would
+        strings_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"
+        types = types.replace("</Types>", f'<Override PartName="/xl/sharedStrings.xml" ContentType="{strings_type}"/></Types>')
+    replace: dict[str, bytes | None] = {"[Content_Types].xml": types.encode()}
+    add: dict[str, bytes] = {}
+    (replace if has_strings else add)["xl/sharedStrings.xml"] = big.encode()
+    _refused_before_openpyxl(monkeypatch, _rewritten(body, replace, add))
+
+
+def test_styles_declared_as_a_worksheet_still_count(monkeypatch):
+    """openpyxl reads xl/styles.xml by its fixed name and parses it whole, whatever it is declared as."""
+    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
+    types = _content_types(body).replace("</Types>", f'<Override PartName="/xl/styles.xml" ContentType="{SHEET_TYPE}"/></Types>')
+    big_styles = b"<styleSheet>" + b"<x/>" * 400_000 + b"</styleSheet>"
+    _refused_before_openpyxl(monkeypatch, _rewritten(body, {"[Content_Types].xml": types.encode(), "xl/styles.xml": big_styles}))
+
+
+def test_a_sheet_named_part_linked_as_a_chartsheet_still_counts(monkeypatch):
+    """A part with a worksheet name and type that the workbook links as a chartsheet is loaded whole by openpyxl."""
+    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(body)) as archive:
+        rels = archive.read("xl/_rels/workbook.xml.rels").decode()
+    rels = rels.replace(
+        "</Relationships>",
+        '<Relationship Id="rIdX" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" '
+        'Target="worksheets/sheet9.xml"/></Relationships>',
+    )
+    types = _content_types(body).replace("</Types>", f'<Override PartName="/xl/worksheets/sheet9.xml" ContentType="{SHEET_TYPE}"/></Types>')
+    body = _rewritten(
+        body,
+        {"[Content_Types].xml": types.encode(), "xl/_rels/workbook.xml.rels": rels.encode()},
+        {"xl/worksheets/sheet9.xml": b"<worksheet>" + b"<x/>" * 400_000 + b"</worksheet>"},
+    )
+    _refused_before_openpyxl(monkeypatch, body)
 
 
 def test_xlsx_under_the_unpacked_limit_is_read(monkeypatch):
