@@ -16,9 +16,9 @@ Users:
 ## Goals
 
 - An editor uploads a BookitLab reservation export (the "Sheet2" layout the user sent on 2026-12-31) and Service Ledger keeps the hours each instrument was booked and used.
-- Each instrument shows its hours of use per month next to its repairs and downtime.
-- The model page adds repairs per 100 hours of use.
-- A repair's downtime shows how many booked hours fell inside it.
+- The API returns each instrument's hours of use per month next to its repairs and downtime.
+- The API returns repairs per 100 hours of use per model, for the Reliability figures.
+- The API returns how many booked hours fell inside a repair's downtime.
 
 ## Non-goals (not in the first version)
 
@@ -31,7 +31,7 @@ Users:
 ## User stories and acceptance criteria
 
 ### US-1 Upload a usage export (must)
-- AC-01 (must): An editor can upload a BookitLab reservation export as `.xlsx` or `.csv` with the headings `ID, Instrument Name, Service Group, Start Time, End Time, Status, Record Date, Cancelled Before (hh:mm:ss), Booked By, User Group, Remarks, Number of Usages, Last Modified At, Acc.Service, Duration (H), BudgetID, EquipmentId, AD Group, Booked By, Asset ID, Service Group ID`. Column order does not matter; a missing needed column refuses the file with a message that names it.
+- AC-01 (must): An editor can upload a BookitLab reservation export as `.xlsx` or `.csv` with the headings `ID, Instrument Name, Service Group, Start Time, End Time, Status, Record Date, Cancelled Before (hh:mm:ss), Booked By, User Group, Remarks, Number of Usages, Last Modified At, Acc.Service, Duration (H), BudgetID, EquipmentId, AD Group, Booked By, Asset ID, Service Group ID`. Column order does not matter. The needed columns are `ID`, `Asset ID`, `Instrument Name`, `Start Time`, `End Time`, `Status`, `Duration (H)` and `Last Modified At`; a file missing one is refused with a message that names it. The other R-2 columns are kept when present.
 - AC-02 (must): Uploading the same reservation again (same BookitLab `ID`) updates it when `Last Modified At` is newer and otherwise leaves it as it is. Overlapping exports never double-count.
 - AC-03 (must): The upload answers with counts: rows read, added, updated, skipped, and rows whose instrument is not matched (US-2), without naming any person.
 
@@ -47,16 +47,16 @@ Users:
 
 ### US-4 Privacy (must)
 - AC-09 (must): `Booked By` (both columns), `User Group`, `AD Group`, `BudgetID`, `Remarks` and `Acc.Service` are dropped while reading and never stored, logged or returned. A test proves an upload with these filled in stores none of them.
-- AC-10 (must): The uploaded file itself is not kept after reading.
+- AC-10 (must): Neither uploaded file (the reservation export or the instrument list) is kept after reading.
 
 ## Product rules
 
 | ID | Rule | State |
 | --- | --- | --- |
-| R-1 | Source is the BookitLab reservation export; the instrument list export (the "Sheet1" layout) may be used only to set matches (Q1). | assumed |
-| R-2 | Kept per reservation: BookitLab ID, Asset ID / EquipmentId, Instrument Name, Service Group, Start Time, End Time, Status, Cancelled Before, Number of Usages, Duration (H), Last Modified At. | assumed |
+| R-1 | Source is the BookitLab reservation export; the instrument list export (the "Sheet1" layout) is used only to set matches (AC-05a). | decided (Q1, 2026-12-31) |
+| R-2 | Kept per reservation: BookitLab ID, Asset ID (used for matching, AC-04), EquipmentId (kept for reference only), Instrument Name, Service Group, Service Group ID, Start Time, End Time, Record Date, Status, Cancelled Before, Number of Usages, Duration (H), Last Modified At. | assumed |
 | R-3 | People, groups, budgets, remarks and billing columns are never stored (AC-09, AC-10). Instrument list columns naming people (Instrument expert/s, Contact person/s) are never read. | decided (user, 2026-12-30: "only instrument, times and hours") |
-| R-4 | A reservation counts as use unless its `Status` is a cancelled, rejected or no-show value; hours are `Duration (H)`. The status values that do not count live in one setting, and the upload answer lists any status value it has not seen before, so the list can be corrected (Q2). | decided (coordinator, under the user's standing instruction, 2026-12-31) |
+| R-4 | A reservation counts as use unless its `Status` is a cancelled, rejected or no-show value; hours are `Duration (H)`. The status values that do not count live in one setting, and the upload answer lists any status value it has not seen before, so the list can be corrected (Q2). | decided (lead, under the user's standing instruction, 2026-12-31) |
 | R-5 | Times are read as Israel time (the BookitLab export has no time zone). | assumed |
 | R-6 | Only editors upload; read-only users can see the figures (when per-user sign-in exists; today everyone behind the shared password). | assumed |
 
