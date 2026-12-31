@@ -1,6 +1,6 @@
 # Lint for the backend (the frontend's counterpart is oxlint, frontend/.oxlintrc.json).
 # Run from backend/:  ruff check .   (add --fix for the safe automatic fixes)
-target-version = "py311"  # the version CI runs (.github/workflows/test.yml)
+target-version = "py312"  # the version CI runs (.github/workflows/test.yml)
 
 [lint]
 select = [

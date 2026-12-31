@@ -10,7 +10,7 @@
 # ...); none is baked in. Build from the repository root:
 #   (cd frontend && VITE_API_BASE_URL= npm run build)
 #   docker build -f backend/Dockerfile -t service-ledger .
-ARG BASE_IMAGE=python:3.11-slim
+ARG BASE_IMAGE=python:3.12-slim
 FROM ${BASE_IMAGE}
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

@@ -20,7 +20,7 @@ The session is the **lead/orchestrator**: it delegates, keeps the plan current, 
 - Before approving a change to email intake, complete and record the [live Gmail acceptance check](../features/email-intake/DEMO.md#live-gmail-acceptance-check) outside CI.
 - Stopped mid-task means unfinished: redo, never partial credit. Exception: an agent stopped by its turn cap has its partial work checked and is resumed once, as in `lead.md` (owner decision, 2026-12-30). Fix loops: the default is one fix round (resume the owning agent with the blocking items; the reviewer verifies only those). A second or third fix loop happens only if the lead decides it; never more than 3 fix loops per task, then the lead asks the user (owner decision, #462). The limit of 6 agent runs per task in `lead.md` also applies: whichever comes first, the lead asks the user (owner decision, 2026-12-30).
 - PRs from Dependabot or from anyone other than the owner: the lead may read and report on them, but changes or merges nothing on them without the user's yes (owner decision, 2026-12-30).
-- Stack: Python 3.11, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16 in `backend/`; React, TypeScript, Vite in `frontend/`. CI (`.github/workflows/test.yml`) is the authority on commands.
+- Stack: Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, PostgreSQL 16 in `backend/`; React, TypeScript, Vite in `frontend/`. CI (`.github/workflows/test.yml`) is the authority on commands.
 
 ## Where ServiceLedger differs from `lead.md`
 `docs/team/lead.md` is synced from the core and decides workflow, waves, the by-risk reviewer rule, collision avoidance, the lead lock, communication and wave metrics. Besides the other sections of this file, these points differ here, and this repo's rule wins:

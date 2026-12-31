@@ -154,7 +154,7 @@ No package reports an unknown, GPL, LGPL, AGPL, SSPL or non-commercial licence.
 
 | Image | Used for | Licence | Issue |
 |---|---|---|---|
-| `python:3.11-slim` (`backend/Dockerfile`, `BASE_IMAGE` build argument) | base of the server image | Debian packages under their own licences (GPL, LGPL, BSD, MIT and others), CPython under PSF 2.0, Docker Official Image files under MIT | Problem 4: none while in-house. |
+| `python:3.12-slim` (`backend/Dockerfile`, `BASE_IMAGE` build argument) | base of the server image | Debian packages under their own licences (GPL, LGPL, BSD, MIT and others), CPython under PSF 2.0, Docker Official Image files under MIT | Problem 4: none while in-house. |
 | Packages added by `playwright install --with-deps chromium`, `libatomic1`, the two font packages | server image | Debian licences as above | Problem 4. |
 | `postgres:16` | CI service container only | PostgreSQL licence (permissive) | None. |
 
@@ -174,7 +174,7 @@ No package reports an unknown, GPL, LGPL, AGPL, SSPL or non-commercial licence.
 
 ## How to repeat this check
 
-Run from the repository root, with `backend/.venv` and `frontend/node_modules` installed. Commands used on 2026-12-14 (Python 3.11.18, Node 22.23.5):
+Run from the repository root, with `backend/.venv` and `frontend/node_modules` installed. Commands used on 2026-12-14 (Python 3.11.18, Node 22.23.5; the venv paths below now say 3.12):
 
 ```sh
 # Python: licence fields of every installed package (License-Expression, License, classifiers)
@@ -189,9 +189,9 @@ for d in sorted(m.distributions(), key=lambda d: d.metadata['Name'].lower()):
 # backend/requirements.txt with packaging.requirements.Requirement; the rest is dev-only)
 
 # Python: native libraries bundled in wheels, and their SBOMs and licence files
-ls -d backend/.venv/lib/python3.11/site-packages/*.libs
-ls backend/.venv/lib/python3.11/site-packages/*.dist-info/sboms
-grep -ao 'LGPL version [0-9.]* or later' backend/.venv/lib/python3.11/site-packages/opencv_python_headless.libs/libavcodec*
+ls -d backend/.venv/lib/python3.12/site-packages/*.libs
+ls backend/.venv/lib/python3.12/site-packages/*.dist-info/sboms
+grep -ao 'LGPL version [0-9.]* or later' backend/.venv/lib/python3.12/site-packages/opencv_python_headless.libs/libavcodec*
 backend/.venv/bin/python -I -c "from PIL import features; print(features.check('libimagequant'))"
 
 # npm: runtime versus dev from the lockfile's "dev"/"devOptional" flags, licence from each
