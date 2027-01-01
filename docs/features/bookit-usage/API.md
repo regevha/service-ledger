@@ -4,7 +4,7 @@ The [product brief](PRODUCT.md) is the source of the acceptance criteria (`AC-nn
 
 **No screens in this feature** (plan D-1): the API returns what the later screens show. **Existing endpoints do not change** (plan D-5): `InstrumentOut`, `/instrument-models/{id}/reliability`, `/reports/{id}` and the rest keep their responses.
 
-All endpoints live in one new router, `backend/app/routers/bookit_usage.py` (one include line in `main.py`), behind the same sign-in as the rest of the app (today the shared password). **Editors only** (R-6): the three upload endpoints and the two match endpoints are the write endpoints; the router lists them in one constant, `EDITOR_ONLY_PATHS`, so per-user sign-in can guard them later. Today there are no roles, so nothing is refused for a role (plan D-9).
+All endpoints live in one new router, `backend/app/routers/bookit_usage.py` (one include line in `main.py`), behind the same sign-in as the rest of the app (today the shared password). **Editors only** (R-6): the two upload endpoints (reservations, instrument-list suggestions) and the two match endpoints (PUT and DELETE) are the write endpoints; the router lists them in one constant, `EDITOR_ONLY_PATHS`, so per-user sign-in can guard them later. Today there are no roles, so nothing is refused for a role (plan D-9).
 
 ## Settings and constants
 
@@ -17,7 +17,7 @@ All endpoints live in one new router, `backend/app/routers/bookit_usage.py` (one
 
 ## Reading the files (AC-01, AC-09, AC-10, R-3, R-5)
 
-- **Format** by content: a body starting with the zip signature (`PK\x03\x04`) is read as `.xlsx` with `openpyxl` (`read_only=True`, `data_only=True`; plan D-2); anything else is read as `.csv`: UTF-8 (a BOM is dropped), else Windows-1255; delimiter `,`, `;` or tab, sniffed from the heading line. A file that is neither (unreadable zip, binary, undecodable) gets `415`. `.xls` (old Excel) is not read: `415` with "Save the export as .xlsx or .csv".
+- **Format** by content: a body starting with the zip signature (`PK\x03\x04`) is read as `.xlsx` with `openpyxl` (`read_only=True`, `data_only=True`; plan D-2); anything else is read as `.csv`: UTF-8 (a BOM is dropped), else Windows-1255; delimiter `,`, `;` or tab, sniffed from the heading line. A file that is neither (unreadable zip, binary, undecodable) gets `415`. `.xls` (old Excel) is not read: `415` with "Save the export as .xlsx or .csv". **For now only `.csv` is accepted** (owner decision 2027-01-01): a body with the zip signature gets `415` asking to save the export as `.csv`, before anything parses it, because a crafted `.xlsx` can make openpyxl use gigabytes of memory; the `.xlsx` reader stays in the code, switched off, until #681. A required `ID`, `Asset ID` or `Status` longer than 64 characters makes the row `missing_value`.
 - **Sheet**: in an `.xlsx`, the first worksheet whose heading row has every needed heading for that upload; if none has, `422` naming the headings missing from the first worksheet. So a workbook holding both the instrument list ("Sheet1") and the reservations ("Sheet2") works for both uploads.
 - **Heading row**: the first non-empty row within the first 10 rows. Headings are matched after trimming and collapsing spaces, ignoring case; column order does not matter (AC-01). A needed heading that appears twice gets `422` naming it. `Booked By` appears twice in the export; it is dropped, so that is fine.
 - **Allowlist reading** (AC-09, R-3): the reader takes only the columns of the allowlist below, by heading. Every other column (`Booked By` both times, `User Group`, `AD Group`, `BudgetID`, `Remarks`, `Acc.Service`, and in the instrument list `Instrument expert/s`, `Contact person/s` and anything else) is never copied out of the row, never stored, logged or returned. In an `.xlsx` the reader asks openpyxl only for the allowlisted column indexes.
@@ -108,7 +108,7 @@ An instrument suggested for two Asset IDs keeps only the serial suggestion; with
 
 Body `{"asset_id": "A-1017"}` (trimmed; 1 to 64 characters). Editors only. The person's confirmation: sets `instruments.bookit_asset_id` and, in the same transaction, sets `instrument_id` on every reservation with that `asset_id` and clears it on reservations of the instrument's previous Asset ID, if any (plan D-6). Setting the value it already has is a no-op `200`. The Asset ID need not appear in any reservation yet (the instrument list may come first).
 
-`200` → `MatchOut`: `{"instrument_id", "name", "serial_number", "asset_id", "reservations": 120, "hours": 310.5}` (`hours` counted per R-4).
+`200` → `MatchOut`: `{"instrument_id", "name", "serial_number", "asset_id", "reservations": 120, "hours": 310.5}` (`hours` counted per R-4; `reservations` counts every status). As built the schema is named `BookitMatchOut` (`MatchOut` was taken).
 Errors, in this order: `404` unknown instrument; `422` blank or too long; `409` the Asset ID is on another instrument: `{"detail": "…", "instrument_id": "<that instrument>"}` (clear that match first).
 
 ### `DELETE /bookit/matches/{instrument_id}` (AC-04)
@@ -123,7 +123,7 @@ Editors only. Clears the instrument's `bookit_asset_id` and the `instrument_id` 
 
 Reservations whose `asset_id` matches no instrument, one row per `asset_id`, most counted hours first:
 
-`200` → `list[UnmatchedAssetOut]`: `{"asset_id", "instrument_name", "reservations", "hours", "first_start", "last_end"}`. `instrument_name` is the name on that asset's reservation with the newest `last_modified_at` (else the latest `start_at`). `hours` counted per R-4.
+`200` → `list[UnmatchedAssetOut]`: `{"asset_id", "instrument_name", "reservations", "hours", "first_start", "last_end"}`. `instrument_name` is the name on that asset's reservation with the newest `last_modified_at` (else the latest `start_at`). `hours` counted per R-4; `reservations` counts every status.
 
 ### `GET /instruments/{instrument_id}/usage` (AC-06)
 
@@ -140,7 +140,7 @@ Hours of use per month next to repairs and downtime. A reservation counts as use
   "covers_to": "2026-12-30",     // date of the latest end_at
   "total_hours": 1450.25,
   "months": [                    // every month from covers_from to covers_to, oldest first, zero months included
-    {"month": "2026-01", "hours": 120.5, "reservations": 41, "repairs": 1, "downtime_days": 2.5}
+    {"month": "2026-01", "hours": 120.5, "reservations": 41, "repairs": 1, "downtime_days": 2.5}   // reservations here: only those that count as use (R-4)
   ]
 }
 ```
@@ -203,7 +203,7 @@ Downtime window (plan D-11): from the fault-noticed date at 00:00 (`am`) or 12:0
 |---|---|---|
 | `413` | body over `MAX_UPLOAD_BYTES` (checked on the declared length and while reading a chunked body, as the template upload does) | the limit |
 | `422` | no `file` field, or an empty file | the field |
-| `415` | not `.xlsx` or `.csv` (also `.xls`, an unreadable zip, undecodable text) | the accepted formats |
+| `415` | not `.csv` (for now also any `.xlsx`; also `.xls`, undecodable text) | the accepted formats, or for an `.xlsx` a message to save it as `.csv` |
 | `422` | no heading row, a needed heading missing (all of them listed), or a needed heading twice | the headings |
 | `422` | more than `MAX_ROWS` data rows (nothing stored) | the limit; "split the export" |
 | `200` | otherwise; invalid rows are skipped and counted, the rest stored | |
