@@ -38,9 +38,21 @@ JobKind = models.ExtractionJobKind
 _OPTED_OUT = "Email notifications turned off."
 _READ_REPORTS = (models.ReportStatus.extracted, models.ReportStatus.in_review, models.ReportStatus.finalized)
 
-_SERVICE = re.compile(r"\b(?:service report|field service|work order|service engineer|maintenance report|intervention report)\b", re.I)
-_INSTRUMENT = re.compile(r"\b(?:instrument|cytometer|serial number|equipment|installed product)\b", re.I)
-_OTHER = re.compile(r"\b(?:invoice|quotation|purchase order|curriculum vitae|resume|résumé)\b", re.I)
+_SERVICE = re.compile(
+    r"\b(?:service report|field service|work order|service engineer|maintenance report|intervention report)\b"
+    r"|קריאת\s*שירות|הזמנת\s*עבודה|דוח\s*שירות|דו[\"״]ח\s*(?:שירות|טכנאי)|דוח\s*תחזוקה|דוח\s*התערבות",
+    re.I,
+)
+_INSTRUMENT = re.compile(
+    r"\b(?:instrument|cytometer|serial number|equipment|installed product)\b"
+    r"|מכשיר|אנליזר|מספר\s*סידורי|מס[\"'׳.]?\s*סידורי|ציוד|מוצר\s*מותקן",
+    re.I,
+)
+_OTHER = re.compile(
+    r"\b(?:invoice|quotation|purchase order|curriculum vitae|resume|résumé)\b"
+    r"|חשבונית|הצעת\s*מחיר|הזמנת\s*רכש|קורות\s*חיים",
+    re.I,
+)
 _REPLY_REASONS = {
     "not_pdf": "Attach a PDF file.",
     "unsupported_type": "File type not supported. Send the report as a PDF.",
