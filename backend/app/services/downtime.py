@@ -83,6 +83,13 @@ def _span(report: models.Report) -> tuple[date, str, date, str] | None:
     return start, start_half, end, end_half
 
 
+def downtime_span(report: models.Report) -> tuple[date, str, date, str] | None:
+    """The start, start half, end and end half of a repair's downtime, or None when it is unknown: the same value
+    and rule as the report's downtime (see _span). Public for the booked hours in a downtime (BookitLab usage,
+    plan D-11)."""
+    return _span(report)
+
+
 def report_downtime(report: models.Report) -> float | None:
     """The report's downtime in working days, or None when it is unknown (see _span)."""
     span = _span(report)

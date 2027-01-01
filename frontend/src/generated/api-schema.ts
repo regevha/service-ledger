@@ -2007,6 +2007,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/instruments/{instrument_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instrument Usage
+         * @description Hours of use per month (AC-06), every month the uploaded reservations cover, next to the instrument's
+         *     repairs and downtime days in each month. A reservation's hours go to the month it starts in.
+         */
+        get: operations["get_instrument_usage_instruments__instrument_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/instrument-models/{model_id}/usage-reliability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Model Usage Reliability
+         * @description Repairs per 100 hours of use for the model (AC-07), over each instrument's covered period; withheld below
+         *     the minimum number of repairs or with no hours, and the instruments without usage data listed.
+         */
+        get: operations["get_model_usage_reliability_instrument_models__model_id__usage_reliability_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/{report_id}/booked-hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Report Booked Hours
+         * @description Booked hours that fell inside the repair's downtime (AC-08), for any report; `known` is false, with a
+         *     reason, when they cannot be worked out.
+         */
+        get: operations["get_report_booked_hours_reports__report_id__booked_hours_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/read-accuracy": {
         parameters: {
             query?: never;
@@ -3594,6 +3657,69 @@ export interface components {
             location?: string | null;
             status?: components["schemas"]["InstrumentStatus"] | null;
         };
+        /** InstrumentUsageMonthOut */
+        InstrumentUsageMonthOut: {
+            /**
+             * Month
+             * @description YYYY-MM.
+             */
+            month: string;
+            /**
+             * Hours
+             * @description Hours of the reservations that count as use (R-4) starting in this month (D-10).
+             */
+            hours: number;
+            /**
+             * Reservations
+             * @description Reservations that count as use (R-4) starting in this month.
+             */
+            reservations: number;
+            /**
+             * Repairs
+             * @description Finalized repair reports on this instrument with their report date in this month.
+             */
+            repairs: number;
+            /**
+             * Downtime Days
+             * @description Working days of the instrument's repair downtime that fall in this month (half days; a half day in two overlapping repairs counts once).
+             */
+            downtime_days: number;
+        };
+        /** InstrumentUsageOut */
+        InstrumentUsageOut: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /**
+             * Asset Id
+             * @description The instrument's BookitLab Asset ID; null when not matched.
+             */
+            asset_id: string | null;
+            /**
+             * Has Usage
+             * @description False when the instrument is not matched or has no reservations.
+             */
+            has_usage: boolean;
+            /**
+             * Covers From
+             * @description Date of the earliest start of its reservations (any status).
+             */
+            covers_from: string | null;
+            /**
+             * Covers To
+             * @description Date of the latest end of its reservations (any status).
+             */
+            covers_to: string | null;
+            /** Total Hours */
+            total_hours: number;
+            /**
+             * Months
+             * @description Every month from covers_from to covers_to, oldest first, zero months included; empty without usage.
+             */
+            months: components["schemas"]["InstrumentUsageMonthOut"][];
+        };
         /**
          * IntakeMessageOutcome
          * @description What happened to one email as a whole. Per-file results are in `IntakeFileOutcome`.
@@ -3917,6 +4043,58 @@ export interface components {
             repair_count: number;
             /** Mean Days Between Repairs */
             mean_days_between_repairs: number | null;
+        };
+        /** ModelUsageReliabilityOut */
+        ModelUsageReliabilityOut: {
+            /**
+             * Model Id
+             * Format: uuid
+             */
+            model_id: string;
+            /**
+             * Instruments
+             * @description Instruments of the model.
+             */
+            instruments: number;
+            /** Instruments With Usage */
+            instruments_with_usage: number;
+            /**
+             * Instruments Without Usage
+             * @description By name: the note (AC-07).
+             */
+            instruments_without_usage: components["schemas"]["UsageInstrumentOut"][];
+            /**
+             * Covers From
+             * @description Earliest covered date of the instruments with usage; null when none.
+             */
+            covers_from: string | null;
+            /**
+             * Covers To
+             * @description Latest covered date of the instruments with usage; null when none.
+             */
+            covers_to: string | null;
+            /**
+             * Hours
+             * @description Counted hours (R-4) of the instruments with usage.
+             */
+            hours: number;
+            /**
+             * Repairs
+             * @description Their finalized repairs (Reliability filter) dated inside each instrument's own covered period.
+             */
+            repairs: number;
+            /**
+             * Repairs Per 100 Hours
+             * @description Null when withheld.
+             */
+            repairs_per_100_hours: number | null;
+            /**
+             * Withheld
+             * @description no_usage: no counted hours; too_few_repairs: fewer than min_repairs repairs; null when shown.
+             */
+            withheld: ("too_few_repairs" | "no_usage") | null;
+            /** Min Repairs */
+            min_repairs: number;
         };
         /**
          * PageWordsOut
@@ -4347,6 +4525,51 @@ export interface components {
             days_between: number;
             /** Matched */
             matched: components["schemas"]["MatchOut"][];
+        };
+        /** ReportBookedHoursOut */
+        ReportBookedHoursOut: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /** Known */
+            known: boolean;
+            /**
+             * Reason
+             * @description Why the booked hours are not known; null when known.
+             */
+            reason: ("not_a_repair_or_no_downtime" | "no_instrument" | "no_usage" | "not_covered") | null;
+            /**
+             * Window From
+             * @description Start of the downtime window (fault date 00:00 or 12:00); null when the downtime is unknown.
+             */
+            window_from: string | null;
+            /**
+             * Window To
+             * @description End of the window, not included (service date 12:00, or the next day's 00:00); null when the downtime is unknown.
+             */
+            window_to: string | null;
+            /**
+             * Booked Hours
+             * @description Counted reservations' hours inside the window (R-4); null when not known.
+             */
+            booked_hours: number | null;
+            /**
+             * Booked Reservations
+             * @description Counted reservations inside the window; null when not known.
+             */
+            booked_reservations: number | null;
+            /**
+             * Not Counted Hours
+             * @description Hours of not-counted reservations (cancelled, rejected, no-show) inside the window; null when not known.
+             */
+            not_counted_hours: number | null;
+            /**
+             * Partly Covered
+             * @description True when the window starts before or ends after the instrument's covered period.
+             */
+            partly_covered: boolean;
         };
         /**
          * ReportCountByInstrumentOut
@@ -5293,6 +5516,18 @@ export interface components {
              * Format: date-time
              */
             last_end: string;
+        };
+        /** UsageInstrumentOut */
+        UsageInstrumentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Serial Number */
+            serial_number: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -9116,6 +9351,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnmatchedAssetOut"][];
+                };
+            };
+        };
+    };
+    get_instrument_usage_instruments__instrument_id__usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentUsageOut"];
+                };
+            };
+            /** @description Unknown instrument. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_model_usage_reliability_instrument_models__model_id__usage_reliability_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelUsageReliabilityOut"];
+                };
+            };
+            /** @description Unknown model. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_report_booked_hours_reports__report_id__booked_hours_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportBookedHoursOut"];
+                };
+            };
+            /** @description Unknown report. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
