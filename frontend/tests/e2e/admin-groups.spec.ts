@@ -180,7 +180,7 @@ test('About shows the app version and the build date, and copies them', async ({
   const about = page.getByTestId('admin-about');
   await expect(about).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(about.locator('h1.admin-title')).toHaveText('About');
-  // Set at build time; the dev server says "development".
+  // The commit the app runs from (or APP_VERSION); the dev server has no build date.
   await expect(page.getByTestId('about-version')).toHaveText(/\S/);
   await expect(page.getByTestId('about-build-date')).toHaveText(/\S/);
   await page.getByTestId('about-copy').click();
