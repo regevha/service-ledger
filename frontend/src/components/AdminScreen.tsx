@@ -1,77 +1,148 @@
-import { useEffect, useState } from 'react';
-import { countReports, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
+import { useEffect, useState, type ReactNode } from 'react';
+import { alwaysOnWarningHours, countReports, getWorkerStatus, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
-import { useTheme } from '../theme';
 import { DateInput } from './DateInput';
 import { AccuracyScreen } from './AccuracyScreen';
+import { getEmailIntakeStatus, listHeldFiles } from '../api/emailIntake';
+import { useAsyncEffect } from '../hooks/useAsyncEffect';
+import { EmailIntakeScreen } from './email/EmailIntakeScreen';
 import { FieldAliasManagerScreen } from './FieldAliasManager';
 import { TranslationReviewSettings } from './TranslationReviewSettings';
+import { AdminHelp } from './AdminHelp';
 import { ModelProviderSettings } from './ModelProviderSettings';
+import { AdminAbout } from './AdminAbout';
 
-type Section = 'export' | 'aliases' | 'appearance' | 'accuracy' | 'translation-review' | 'model-provider';
-const SECTIONS: Section[] = ['aliases', 'appearance', 'accuracy', 'translation-review', 'model-provider'];
+type Section = 'email' | 'translation-review' | 'accuracy' | 'templates' | 'instruments' | 'aliases' | 'export' | 'help' | 'about' | 'model-provider';
 
 /**
- * Admin: housekeeping that is not part of the daily flow. Data export (the CSV that used to sit on the
- * Reports list) and the field aliases manager. Visible to everyone. `section` is the part of the address
- * after #/admin/, so a section can be bookmarked.
+ * The Admin menu, in three groups in this order (owner, #675). Email intake comes first and is where Admin
+ * opens (owner, #566). BookitLab import will sit second in Intake once its screen is built (#683).
+ * Templates and Instruments live only here (no top-bar or bottom-bar tab of their own).
  */
-export function AdminScreen({ section, onSection, instruments }: { section: string; onSection: (s: string) => void; instruments: Instrument[] }) {
-  const current: Section = SECTIONS.find((s) => s === section) ?? 'export';
+const GROUPS: { id: string; label: string; items: { id: Section; label: string }[] }[] = [
+  {
+    id: 'intake',
+    label: 'Intake',
+    items: [
+      { id: 'email', label: 'Email intake' },
+      { id: 'translation-review', label: 'Translation review' },
+      { id: 'accuracy', label: 'Reading accuracy' },
+    ],
+  },
+  {
+    id: 'setup',
+    label: 'Setup',
+    items: [
+      { id: 'templates', label: 'Templates' },
+      { id: 'instruments', label: 'Instruments' },
+      { id: 'aliases', label: 'Field aliases' },
+      { id: 'model-provider', label: 'Model provider' },
+    ],
+  },
+  {
+    id: 'general',
+    label: 'General',
+    items: [
+      { id: 'export', label: 'Data export' },
+      { id: 'help', label: 'Help' },
+      { id: 'about', label: 'About' },
+    ],
+  },
+];
+const SECTIONS: Section[] = GROUPS.flatMap((g) => g.items.map((i) => i.id));
+
+/** The Admin section an address names: the part after #/admin/ up to the next slash. Unknown or empty opens Email intake. */
+function adminSectionOf(sub: string, providerEnabled: boolean): Section {
+  const first = sub.split('/')[0];
+  if (first === 'model-provider' && !providerEnabled) return 'email';
+  return SECTIONS.find((s) => s === first) ?? 'email';
+}
+
+/**
+ * Admin: housekeeping that is not part of the daily flow, in three groups (Intake, Setup, General). Visible to
+ * everyone. `section` is the part of the address after #/admin/, so a section can be bookmarked. The Templates
+ * and Instruments screens need the app's shared state, so App renders them and passes them in.
+ */
+export function AdminScreen({
+  section,
+  onSection,
+  instruments,
+  templatesScreen,
+  instrumentsScreen,
+  providerEnabled = false,
+}: {
+  section: string;
+  onSection: (s: string) => void;
+  instruments: Instrument[];
+  templatesScreen?: ReactNode;
+  instrumentsScreen?: ReactNode;
+  providerEnabled?: boolean;
+}) {
+  const [heldCount, setHeldCount] = useState<number | null>(null);
+  useAsyncEffect(async (isCancelled) => {
+    const status = await getEmailIntakeStatus();
+    if (!status.enabled || isCancelled()) return;
+    const files = await listHeldFiles();
+    if (!isCancelled()) setHeldCount(files.length);
+  }, [], '');
+  const [alwaysOnHours, setAlwaysOnHours] = useState<number | null>(null);
+  useAsyncEffect(async (isCancelled) => {
+    // A failed status call just means no notice: the Azure Monitor alert is the safety net, not this screen.
+    const hours = alwaysOnWarningHours(await getWorkerStatus().catch(() => null));
+    if (!isCancelled()) setAlwaysOnHours(hours);
+  }, [], '');
+  // Admin opens on Email intake (owner, #566); every other section has its own address, e.g. #/admin/export.
+  // An old address (the removed #/admin/appearance) opens Email intake too.
+  const current = adminSectionOf(section, providerEnabled);
   return (
-    <div className="admin-screen" data-testid="admin-screen">
+    <div className={`admin-screen${current === 'templates' || current === 'instruments' ? ' admin-screen-wide' : ''}`} data-testid="admin-screen">
       <nav className="admin-nav" aria-label="Admin sections">
-        <button type="button" className={`admin-nav-item ${current === 'export' ? 'active' : ''}`} aria-current={current === 'export' ? 'page' : undefined} onClick={() => onSection('')}>
-          Data export
-        </button>
-        <button type="button" className={`admin-nav-item ${current === 'accuracy' ? 'active' : ''}`} aria-current={current === 'accuracy' ? 'page' : undefined} onClick={() => onSection('accuracy')}>
-          Reading accuracy
-        </button>
-        <button type="button" className={`admin-nav-item ${current === 'aliases' ? 'active' : ''}`} aria-current={current === 'aliases' ? 'page' : undefined} onClick={() => onSection('aliases')}>
-          Field aliases
-        </button>
-        <button type="button" className={`admin-nav-item ${current === 'appearance' ? 'active' : ''}`} aria-current={current === 'appearance' ? 'page' : undefined} onClick={() => onSection('appearance')}>
-          Appearance
-        </button>
-        <button type="button" className={`admin-nav-item ${current === 'translation-review' ? 'active' : ''}`} aria-current={current === 'translation-review' ? 'page' : undefined} onClick={() => onSection('translation-review')}>
-          Translation review
-        </button>
-        <button type="button" className={current === 'model-provider' ? 'admin-nav-item active' : 'admin-nav-item'} aria-current={current === 'model-provider' ? 'page' : undefined} onClick={() => onSection('model-provider')}>
-          Model provider
-        </button>
+        {GROUPS.map((group) => (
+          <div key={group.id} className="admin-nav-group" role="group" aria-labelledby={`admin-group-${group.id}`} data-testid={`admin-group-${group.id}`}>
+            <h2 className="admin-nav-heading" id={`admin-group-${group.id}`}>{group.label}</h2>
+            {group.items.filter((item) => item.id !== 'model-provider' || providerEnabled).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`admin-nav-item ${current === item.id ? 'active' : ''}`}
+                data-testid={`admin-nav-${item.id}`}
+                aria-current={current === item.id ? 'page' : undefined}
+                onClick={() => onSection(item.id)}
+              >
+                {item.label}
+                {item.id === 'email' && heldCount ? <><span className="status-pill ei-count" aria-hidden="true">{heldCount}</span><span className="sr-only"> ({heldCount} files to check)</span></> : null}
+              </button>
+            ))}
+          </div>
+        ))}
       </nav>
       <div className="admin-body">
-        {current === 'aliases' ? (
-          <FieldAliasManagerScreen onBack={() => onSection('')} />
-        ) : current === 'appearance' ? (
-          <Appearance />
+        {alwaysOnHours !== null && (
+          <div className="banner banner-crit" role="status" data-testid="always-on-worker-notice">
+            The always-on worker has been running for {alwaysOnHours} {alwaysOnHours === 1 ? 'hour' : 'hours'}. It bills continuously. Switch to the on-demand worker (<code>WORKER_MODE=job</code>) unless this is intended.
+          </div>
+        )}
+        {current === 'email' ? (
+          <EmailIntakeScreen section={section} onHeldCount={setHeldCount} />
         ) : current === 'translation-review' ? (
           <TranslationReviewSettings />
-        ) : current === 'model-provider' ? (
-          <ModelProviderSettings />
         ) : current === 'accuracy' ? (
           <AccuracyScreen />
+        ) : current === 'templates' ? (
+          templatesScreen
+        ) : current === 'instruments' ? (
+          instrumentsScreen
+        ) : current === 'aliases' ? (
+          <FieldAliasManagerScreen />
+        ) : current === 'model-provider' ? (
+          <ModelProviderSettings />
+        ) : current === 'help' ? (
+          <AdminHelp onSection={onSection} providerEnabled={providerEnabled} />
+        ) : current === 'about' ? (
+          <AdminAbout />
         ) : (
           <DataExport instruments={instruments} />
         )}
-      </div>
-    </div>
-  );
-}
-
-/** Light or dark. The first personal setting; kept in this browser only. */
-function Appearance() {
-  const [theme, setTheme] = useTheme();
-  return (
-    <div className="appearance" data-testid="appearance">
-      <h2>Appearance</h2>
-      <p className="hint-text">Choose light or dark. The choice is kept in this browser.</p>
-      <div className="theme-choice" role="radiogroup" aria-label="Colour mode">
-        {(['light', 'dark'] as const).map((t) => (
-          <button key={t} type="button" role="radio" aria-checked={theme === t} className={`btn${theme === t ? ' primary' : ''}`} onClick={() => setTheme(t)}>
-            {t === 'light' ? 'Light' : 'Dark'}
-          </button>
-        ))}
       </div>
     </div>
   );

@@ -7,7 +7,9 @@ counts); run it by hand against a development database:
 
     python -m app.seed_accuracy_demo
 
-Idempotent: keyed on the technician name prefix, so a second run does nothing.
+Idempotent: keyed on the file name of the placeholder attachment every report of this seed gets (a value it already
+writes), so a second run does nothing. It writes no technician name. The instruments that get its reports get an
+invented lab manager where none is set (`seed_demo_reports.give_demo_lab_managers`).
 """
 from __future__ import annotations
 
@@ -30,12 +32,14 @@ from app.models import (
     Translation,
     TranslationStatus,
 )
+from app.seed_demo_reports import give_demo_lab_managers
 from app.seed_trend_demo import _make_placeholder_pdf
 from app.services.templates import resolve_template
 
 settings = get_settings()
 
-PREFIX = "Demo accuracy"
+# The attachment file name every report of this seed gets; finding one means the seed already ran.
+PLACEHOLDER_NAME = "accuracy_demo.pdf"
 WEEKS = 10
 PER_WEEK = 8
 
@@ -77,7 +81,7 @@ def _value(field: dict, rng: random.Random):
 
 
 def seed(db: Session) -> int:
-    if db.query(Report).filter(Report.technician_name.like(f"{PREFIX}%")).first():
+    if db.query(Attachment.id).filter(Attachment.original_filename == PLACEHOLDER_NAME).first():
         return 0
     instruments = db.query(Instrument).order_by(Instrument.name).all()
     if not instruments:
@@ -85,6 +89,7 @@ def seed(db: Session) -> int:
     rng = random.Random(7)
     today = date.today()
     made = 0
+    used: list[Instrument] = []
     for week in range(WEEKS):
         # Earlier weeks miss more: from about 1 field in 4 down to about 1 in 100.
         miss_rate = 0.25 * (1 - week / (WEEKS - 1)) ** 1.5 + 0.01
@@ -120,7 +125,6 @@ def seed(db: Session) -> int:
                 status=ReportStatus.finalized,
                 original_fields=original,
                 extracted_fields=kept,
-                technician_name=f"{PREFIX} {week}-{i}",
                 report_date=finalized.date() - timedelta(days=1),
                 created_at=finalized - timedelta(hours=2),
                 finalized_at=finalized,
@@ -129,7 +133,7 @@ def seed(db: Session) -> int:
             db.flush()
             folder = settings.attachment_storage_path / str(report.id)
             folder.mkdir(parents=True, exist_ok=True)
-            pdf = folder / "accuracy_demo.pdf"
+            pdf = folder / PLACEHOLDER_NAME
             pdf.write_bytes(_make_placeholder_pdf(["Demo seed data - reading accuracy", "", "Synthetic report, see backend/app/seed_accuracy_demo.py."]))
             attachment = Attachment(report_id=report.id, file_path=str(pdf), original_filename=pdf.name, file_type="application/pdf", page_count=1)
             db.add(attachment)
@@ -160,7 +164,9 @@ def seed(db: Session) -> int:
                         accepted_at=finalized,
                     )
                 )
+            used.append(instrument)
             made += 1
+    give_demo_lab_managers(used)
     db.commit()
     return made
 

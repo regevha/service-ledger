@@ -244,11 +244,11 @@ def hash_prompt(texts: list, tools: list) -> str:
     return hashlib.sha256(material.encode()).hexdigest()[:12]
 
 
-def prompt_fingerprint(template: ReportTemplate) -> dict:
+def prompt_fingerprint(template: ReportTemplate, model: str | None = None) -> dict:
     """What a job records in `params` so accuracy can be compared per prompt: the hash of the text prompt
-    (without the optional box-location block) and the model name."""
+    (without the optional box-location block) and the model that read it, as the worker got it from the
+    response itself (None when the response named no model; read_accuracy shows that as unknown)."""
     tool, prompt = _extract_prompt(template.field_schema.get("fields", []), False)
-    model = settings.codex_document_model if settings.model_provider == "codex" and settings.model_calls_enabled else settings.anthropic_model
     return {"prompt_hash": hash_prompt([prompt], [tool]), "model": model}
 
 
@@ -262,7 +262,7 @@ def _live_extract(attachment: Attachment, template: ReportTemplate) -> Extractio
     tool, prompt = _extract_prompt(fields, with_boxes)
 
     response = call_claude_tool(
-        client=_get_client(),
+        make_client=_get_client,
         request_kwargs=dict(
             model=settings.anthropic_model,
             max_tokens=settings.extract_max_tokens,
@@ -284,6 +284,7 @@ def _live_extract(attachment: Attachment, template: ReportTemplate) -> Extractio
         verb="extract",
         gerund="extracting",
         noun="extraction",
+        task="extract",
     )
 
     raise_if_truncated(response, error_cls=ExtractionError, noun="extraction")
@@ -336,7 +337,7 @@ def _live_extract(attachment: Attachment, template: ReportTemplate) -> Extractio
 
 
 # Real values from the BD Care EU Work Order Service Report used throughout
-# the spec (Case 03191457 / WO-04587090, LSRFortessa S/N R647794E6092),
+# the spec (Case 02000003 / WO-91000001, LSRFortessa S/N R900002A0092),
 # already surfaced in repair-review-demo.html.
 _SAMPLE_REPAIR_VALUES = {
     "fault_description": "No see events",

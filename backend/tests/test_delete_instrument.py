@@ -106,7 +106,7 @@ def test_reports_of_other_instruments_and_other_units_of_the_model_are_untouched
     sibling = _new_instrument(client, "DEL-B")  # same model
     _report_on(client, doomed["id"])
     keep, keep_attachment = _report_on(client, sibling["id"])
-    unattached = client.post("/reports", json={"technician_name": "no instrument"}).json()
+    unattached = client.post("/reports", json={}).json()
 
     assert client.delete(f"/instruments/{doomed['id']}").status_code == 204
 

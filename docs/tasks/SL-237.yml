@@ -1,0 +1,49 @@
+id: SL-237
+title: 'BookitLab upload and matching: file reading, reservation upload, instrument list suggestions, matches, unmatched list, setting, router'
+owner: backend-dev
+branch: SL-237-bookit-upload-matching
+wave: 2
+depends_on: [SL-235, SL-236]
+migration: false
+files_touched:
+- backend/app/services/bookit_import.py
+- backend/app/schemas/bookit_usage.py
+- backend/app/schemas/__init__.py
+- backend/app/routers/bookit_usage.py
+- backend/app/main.py
+- backend/app/config.py
+- backend/.env.example
+- frontend/src/generated/api-schema.ts
+- backend/tests/test_bookit_import.py
+- backend/tests/test_bookit_upload_api.py
+- backend/tests/test_bookit_matches_api.py
+- backend/tests/test_bookit_privacy.py
+- backend/tests/test_config_defaults.py
+- docs/tasks/SL-237.yml
+- docs/tasks/SL-237.md
+read_first:
+- docs/features/bookit-usage/API.md (Settings and constants; Reading the files; the endpoints from POST /bookit/reservations/upload to GET /bookit/unmatched; Errors; Privacy)
+- docs/PLAN.md#bookitlab-usage-upload (Conventions; Privacy and security; Decisions D-2, D-5 to D-9, D-12 to D-14)
+- docs/features/bookit-usage/PRODUCT.md (AC-01 to AC-05a, AC-09, AC-10, R-2 to R-4 only)
+- docs/tasks/SL-236.md (the models and the seed)
+- backend/app/models/bookit.py
+- backend/app/routers/report_templates.py (CappedBodyRoute only: the pattern for the size cap)
+- backend/app/routers/repeat_repairs.py (router style, how a service gets settings)
+- backend/app/config.py (repeat_repair_window_days and its validator) and backend/tests/test_config_defaults.py
+mode: team
+ui: false
+acceptance: [AC-01, AC-02, AC-03, AC-04, AC-05, AC-05a, AC-09, AC-10]
+# Endpoints: POST /bookit/reservations/upload, POST /bookit/instrument-list/suggestions, PUT and DELETE
+# /bookit/matches/{instrument_id}, GET /bookit/matches, GET /bookit/unmatched, exactly as API.md, in a new router
+# (one include line in main.py) with EDITOR_ONLY_PATHS (D-9). Setting bookit_not_counted_statuses (D-13 for "new").
+# Reader: format by content, sheet pick, heading allowlist, day-first text times, duration as number or H:MM,
+# row-level invalid reasons; only allowlisted columns are taken out of each row. Upsert per D-7 (ON CONFLICT).
+# Tests with invented data built in the test (csv text and openpyxl workbooks written to BytesIO), never a file
+# from frontend/tests/e2e/fixtures/ or docs/live-runs/: every needed heading missing is named; column order and
+# heading case/spaces do not matter; both Booked By columns; re-upload unchanged / newer / older (AC-02); counts
+# (AC-03); unmatched kept and counted once matched (AC-05); suggestions by serial, by name, several, none,
+# already matched, and nothing stored (AC-05a); 409 on an Asset ID used elsewhere; error order 413, 422, 415,
+# 422, 422 and nothing stored on an error; workbook with the instrument list and the reservations on two sheets.
+# Privacy test (AC-09, AC-10): every dropped column filled with "Invented Booker 7" style values; none appears in
+# any text column of bookit_reservations or instruments, in the response or in caplog; no file in the attachment
+# storage directory after the upload. Regenerate api-schema.ts (npm run codegen) and commit it.

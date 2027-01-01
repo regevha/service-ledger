@@ -1,0 +1,23 @@
+id: SL-190
+title: Screenshots of every screen for the UX review (desktop, iPad mini, phone)
+owner: devops
+branch: SL-190-ux-screenshots
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- .github/workflows/ux-screenshots.yml
+- frontend/playwright.config.ts
+- frontend/.gitignore
+- frontend/tests/e2e/screens.spec.ts
+- docs/tasks/SL-190.yml
+read_first:
+- .github/workflows/visual-baselines.yml (the same setup)
+- frontend/playwright.config.ts (projects)
+mode: direct
+ui: false
+acceptance: []
+# Owner said yes on 2026-12-15 to a CI job that opens every screen at desktop, iPad mini and phone widths and
+# keeps the screenshots, for the UX review (the reviewer has no browser). Not a required check: manual
+# (workflow_dispatch), or on a PR that changes the workflow or the spec. Stub mode, invented data only.
+# CI change: merges only on the owner's word for this PR.

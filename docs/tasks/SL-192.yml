@@ -1,0 +1,21 @@
+id: SL-192
+title: Report photos docs follow-ups from the wave 4 reviews (#521)
+owner: chore
+branch: SL-192-photo-docs-followups
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- docs/features/report-photos/DESIGN.md
+- docs/features/report-photos/PRODUCT.md
+- docs/features/report-photos/API.md
+- docs/tasks/SL-192.yml
+read_first:
+- issue #521 (the DESIGN.md and vendor summary bullets)
+mode: direct
+ui: false
+acceptance: []
+# Wording only. DESIGN.md: add the editor's closing toast when the last photo's caption fails to save (S-08 or
+# S-39), and a 2.10 row for a finalized report's 409 (the server's sentence with Close). AC-31 and API.md:
+# say the fleet fault patterns vendor summary is planned, that /analytics/fleet and /analytics/models are what
+# exist today and are tested, and that the vendor summary gets the same test when built.

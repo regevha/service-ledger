@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { ModelDowntime } from './ModelDowntime';
 import { getModelReliability, type ModelReliability } from '../api';
+import { useAsyncEffect } from '../hooks/useAsyncEffect';
+import { LoadError } from './LoadError';
 
 function days(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : `${Math.round(value)} days`;
@@ -13,23 +16,20 @@ function days(value: number | null | undefined): string {
  */
 export function ModelReliabilitySection({ modelId }: { modelId: string }) {
   const [data, setData] = useState<ModelReliability | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { error, retry } = useAsyncEffect(
+    async (isCancelled) => {
+      const d = await getModelReliability(modelId);
+      if (!isCancelled()) setData(d);
+    },
+    [modelId],
+    'Could not load the reliability figures.'
+  );
 
-  useEffect(() => {
-    let live = true;
-    getModelReliability(modelId)
-      .then((d) => live && setData(d))
-      .catch(() => live && setFailed(true));
-    return () => {
-      live = false;
-    };
-  }, [modelId]);
-
-  if (failed) {
+  if (error) {
     return (
       <>
         <div className="section-title">Reliability</div>
-        <div className="banner banner-warn">Could not load the reliability figures.</div>
+        <LoadError message="Could not load the reliability figures." onRetry={retry} />
       </>
     );
   }
@@ -77,6 +77,9 @@ export function ModelReliabilitySection({ modelId }: { modelId: string }) {
         {data.repairs_with_fault_category} of {data.repair_count} repairs have a fault category.
       </p>
 
+      <ModelDowntime data={data} />
+
+      <div className="section-title">Instruments</div>
       <div className="template-table">
         <div className="instrument-row model-rel-row template-row-head">
           <span>Instrument</span>

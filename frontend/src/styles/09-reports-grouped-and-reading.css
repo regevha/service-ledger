@@ -106,8 +106,10 @@
   color: var(--text);
   cursor: pointer;
 }
-.status-filter-pill:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .status-filter-pill:hover {
+    background: var(--surface-2);
+  }
 }
 .status-filter-pill[aria-pressed='true'] {
   background: var(--accent-fill);
@@ -141,6 +143,7 @@
     position: sticky;
     top: var(--space-4);
     max-height: calc(100vh - 2 * var(--space-4));
+    max-height: calc(100dvh - 2 * var(--space-4));
     overflow-y: auto;
     padding: var(--space-4);
     border: 1px solid var(--border);

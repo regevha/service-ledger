@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 
 // The Templates tab (TemplateManager.tsx) is the structured field editor
 // that replaces "edit seed_templates.py's Python literals and re-run the
@@ -17,7 +18,7 @@ test('create, edit, and delete a report template through the structured field ed
   const uniqueModel = `E2E-Model-${Date.now()}`;
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await expect(page.locator('.section-title')).toContainText('Report templates');
 
   // ---- Create ----
@@ -111,7 +112,7 @@ test('a template the backend rejects shows the validation reason, not a bare sta
   // this showed "Unprocessable Content" (or nothing at all over HTTP/2)
   // instead of telling the user what to fix.
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('button:has-text("+ New template")');
   await page.getByTestId('form-label').filter({ hasText: 'Model' }).locator('input').fill(`E2E-Invalid-${Date.now()}`);
 

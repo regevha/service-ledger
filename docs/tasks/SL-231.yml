@@ -1,0 +1,23 @@
+id: SL-231
+title: Move the backend to Python 3.12
+owner: devops
+branch: SL-231-python312
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+  - .github/workflows/test.yml
+  - .github/workflows/ux-screenshots.yml
+  - .github/workflows/visual-baselines.yml
+  - backend/Dockerfile
+  - backend/mypy.ini
+  - backend/mypy-baseline.txt
+  - backend/ruff.toml
+  - backend/README.md
+  - docs/LICENSES.md
+  - docs/team/project-rules.md
+mode: direct
+ui: false
+acceptance: []
+# User decision (2026-12-31): yes to Python 3.12. CI, the server image, lint and type settings and the
+# docs that state the version say 3.12. No app code or package changes. The type-error baseline may only go down.

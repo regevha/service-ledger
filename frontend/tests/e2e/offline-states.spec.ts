@@ -24,8 +24,8 @@ const UNREACHABLE = /Could not reach the backend|Cannot reach the server/;
 const SCREENS = [
   { name: 'Reports', hash: '#/reports', loading: 'Loading reports…', recovered: '[data-testid="report-row"]' },
   { name: 'Analytics', hash: '#/analytics', loading: 'Loading fleet analytics…', recovered: '#model-comparison, .chart-section, [data-testid="fleet-analytics"]' },
-  { name: 'Instruments', hash: '#/instruments', loading: 'Loading', recovered: 'table tbody tr, .instrument-row' },
-  { name: 'Templates', hash: '#/templates', loading: 'Loading', recovered: '.template-row, table tbody tr, [data-testid="template-row"]' },
+  { name: 'Instruments', hash: '#/admin/instruments', loading: 'Loading', recovered: 'table tbody tr, .instrument-row' },
+  { name: 'Templates', hash: '#/admin/templates', loading: 'Loading', recovered: '.template-row, table tbody tr, [data-testid="template-row"]' },
 ] as const;
 
 for (const screen of SCREENS) {

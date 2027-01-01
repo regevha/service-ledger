@@ -1,0 +1,59 @@
+id: SL-214
+title: Local selectable model provider and per-task routing
+owner: backend-dev
+branch: SL-214-provider-review-fixes-20270101
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- backend/app/config.py
+- backend/app/debug_claude_log.py
+- backend/app/email_poller.py
+- backend/app/main.py
+- backend/app/routers/model_provider.py
+- backend/app/services/classification.py
+- backend/app/services/claude_cli_local.py
+- backend/app/services/claude_client.py
+- backend/app/services/codex_local.py
+- backend/app/services/extraction.py
+- backend/app/services/job_limits.py
+- backend/app/services/model_catalog.py
+- backend/app/services/model_provider.py
+- backend/app/services/prompt_gate.py
+- backend/app/services/report_query_model.py
+- backend/app/services/translation.py
+- backend/app/worker.py
+- backend/tests/conftest.py
+- backend/tests/test_claude_api_transport.py
+- backend/tests/test_claude_cli_local.py
+- backend/tests/test_codex_local.py
+- backend/tests/test_debug_claude_log.py
+- backend/tests/test_job_limits.py
+- backend/tests/test_local_model_runtime.py
+- backend/tests/test_model_attribution.py
+- backend/tests/test_model_provider.py
+- backend/tests/test_model_routing.py
+- backend/tests/test_model_selection.py
+- docs/LOCAL-CODEX.md
+- docs/PLAN.md
+- docs/tasks/SL-214.md
+- docs/tasks/SL-214.yml
+- frontend/localProviderDevGuard.ts
+- frontend/src/App.tsx
+- frontend/src/components/AdminHelp.tsx
+- frontend/src/components/AdminHelpAbout.test.tsx
+- frontend/src/components/AdminScreen.test.tsx
+- frontend/src/components/AdminScreen.tsx
+- frontend/src/components/ModelProviderSettings.tsx
+- frontend/src/generated/api-schema.ts
+- frontend/src/localProviderDevGuard.test.ts
+- frontend/src/modelCallStats.test.ts
+- frontend/src/modelCallStats.ts
+- frontend/src/styles/01-shell-forms-intake.css
+- frontend/tests/e2e/model-selection.spec.ts
+- frontend/vite.config.ts
+acceptance:
+- Local selectors are fenced at API and dev proxy, explicitly opt in to live calls, and do not transfer application keys to the native CLIs.
+- Default production API route preserves its configured model and request parameters.
+- Local caps cannot increase the server ceiling; ownership-fenced job attribution survives a stale worker.
+- Verify fake transports and local preview; record any live synthetic validation separately.

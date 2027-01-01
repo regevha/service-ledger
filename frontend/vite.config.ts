@@ -1,6 +1,8 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import istanbul from 'vite-plugin-istanbul'
+import { execSync } from 'node:child_process'
+import { denyLocalProviderProxy } from './localProviderDevGuard.js'
 
 // https://vite.dev/config/
 //
@@ -17,11 +19,37 @@ const coverage = process.env.COVERAGE === '1'
 // reach only the dev server's port (a browser pane, a forwarded port). Off in every other case, so
 // plain `npm run dev`, Vitest and Playwright behave as before.
 const sameOriginApi = process.env.VITE_API_BASE_URL === ''
-const viteOwn = /^\/($|@|src\/|node_modules\/|assets\/|__|index\.html)|\.(ts|tsx|css|svg|ico|png|js|map)(\?|$)/
+// face-detector/ is the self-hosted face model (report photos, SL-162), served from public/.
+const viteOwn = /^\/($|@|src\/|node_modules\/|assets\/|face-detector\/|__|index\.html)|\.(ts|tsx|css|svg|ico|png|js|map|wasm)(\?|$)/
 
-export default defineConfig({
+// Admin > About (SL-240): the version and build date, fixed when the app is built. APP_VERSION wins when the
+// build sets it (a release tag, say); otherwise a build uses the commit it was built from. The dev server (and
+// Vitest) says "development" for both unless APP_VERSION is set.
+function commitVersion(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
+export default defineConfig(({ command }) => ({
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.APP_VERSION || (command === 'build' ? commitVersion() : 'development')),
+    __BUILD_DATE__: JSON.stringify(command === 'build' ? new Date().toISOString() : 'development'),
+  },
   plugins: [
     react(),
+    ...(sameOriginApi ? [{
+      name: 'local-provider-boundary',
+      configureServer(server: import('vite').ViteDevServer) {
+        server.middlewares.use((req, res, next) => {
+          if (!denyLocalProviderProxy(req.url ?? '', req.socket.remoteAddress, req.headers)) return next();
+          res.statusCode = 404;
+          res.end();
+        });
+      },
+    }] : []),
     ...(coverage
       ? [istanbul({ include: 'src/*', exclude: ['node_modules', 'src/generated/*', 'src/**/*.test.ts'], extension: ['.ts', '.tsx'], requireEnv: false, forceBuildInstrument: false })]
       : []),
@@ -37,10 +65,13 @@ export default defineConfig({
         },
       }
     : undefined,
-  // Unit tests (npm test) for pure modules under src/. Playwright's testDirs all
-  // live under tests/, so the two runners never see each other's files.
+  // Unit tests (npm test) for pure modules under src/, and component tests
+  // (src/**/*.test.tsx) that render a component with Testing Library. Each
+  // component test opts in to jsdom with a `// @vitest-environment jsdom` first
+  // line, so the pure tests keep the faster node environment. Playwright's
+  // testDirs all live under tests/, so the two runners never see each other's files.
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
-})
+}))

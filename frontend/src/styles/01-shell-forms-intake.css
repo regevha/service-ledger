@@ -1,5 +1,6 @@
 .wrap {
-  max-width: min(1680px, 96vw);
+  /* A percentage, not vw: iOS Safari can keep the portrait vw after a rotation, which leaves the page narrow (#644). */
+  max-width: min(1680px, 96%);
   margin: 0 auto;
   padding: 20px 16px 64px;
   text-align: left;
@@ -77,8 +78,10 @@
   color: var(--text-muted);
   cursor: pointer;
 }
-.view-tab:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .view-tab:hover {
+    color: var(--text);
+  }
 }
 .view-tab.active {
   color: var(--accent-strong);
@@ -96,15 +99,9 @@
     padding: 0 9px;
     font-size: 0.82rem;
   }
-  .topbar-new {
-    padding-inline: 12px;
-  }
 }
 .tab-phone-only {
   display: none;
-}
-.topbar-new {
-  flex: none;
 }
 .admin-screen {
   display: grid;
@@ -133,6 +130,17 @@
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-weight: 600;
+}
+/* Tablets in portrait (iPad mini, 744px): the section list becomes a row on top, so the content gets the whole width. */
+@media (max-width: 900px) {
+  .admin-screen {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+  .admin-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
 .admin-card {
   max-width: 560px;
@@ -333,7 +341,12 @@ textarea {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.dropzone:hover,
+@media (hover: hover) {
+  .dropzone:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+}
 .dropzone.dragging {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -407,8 +420,10 @@ textarea {
   gap: 6px;
   text-decoration: none;
 }
-.btn:hover:not(:disabled) {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
 }
 .btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -423,8 +438,10 @@ textarea {
   border-color: var(--accent-fill);
   color: var(--on-fill);
 }
-.btn.primary:hover:not(:disabled) {
-  background: var(--accent-fill-hover);
+@media (hover: hover) {
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent-fill-hover);
+  }
 }
 .btn.primary:disabled {
   background: var(--border-strong);
@@ -606,8 +623,10 @@ textarea {
   line-height: 1;
   cursor: pointer;
 }
-.theme-toggle:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .theme-toggle:hover {
+    background: var(--surface-2);
+  }
 }
 .theme-choice {
   display: flex;
@@ -656,19 +675,6 @@ textarea {
 }
 .intake-subheading {
   margin: var(--space-1) 0 var(--space-5, 20px);
-  color: var(--text-muted);
-}
-.intake-name {
-  display: grid;
-  gap: 6px;
-  max-width: 460px;
-  margin-top: var(--space-5, 20px);
-}
-.intake-name label {
-  font-weight: 600;
-}
-.intake-name-optional {
-  font-weight: 400;
   color: var(--text-muted);
 }
 
@@ -773,7 +779,30 @@ textarea {
 }
 .provider-task-settings label { display: grid; gap: var(--space-1); min-width: 0; }
 .provider-task-settings select { width: 100%; min-height: 44px; }
+.provider-task-settings .provider-task-row-indented { margin-inline-start: var(--space-4); }
+.provider-task-settings .provider-advanced-toggle {
+  display: flex; align-items: center; gap: var(--space-2); min-height: 44px; width: fit-content;
+}
+.provider-advanced-toggle input[type="checkbox"] { width: 18px; height: 18px; }
+.provider-task-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+/* Fits the card without sideways scrolling: text cells wrap, numbers stay on one line. */
+.provider-calls { width: 100%; border-collapse: collapse; font-size: 0.82em; }
+.provider-calls th, .provider-calls td {
+  text-align: start; vertical-align: top; padding: var(--space-1) 0.4em; border-bottom: 1px solid var(--border);
+  overflow-wrap: break-word;
+}
+.provider-calls th { color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.provider-calls .num { text-align: end; white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+.provider-calls th button {
+  all: unset; cursor: pointer; color: inherit; font-weight: inherit; white-space: nowrap;
+}
+.provider-calls th button:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.provider-calls .muted { color: var(--text-muted); }
+.provider-calls .failed { color: var(--danger, #e5484d); }
+.provider-limit { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); margin-block: var(--space-2); }
+.provider-limit input { width: 8em; }
 @media (max-width: 520px) {
   .provider-task-settings fieldset { grid-template-columns: minmax(0, 1fr); }
   .provider-task-settings .btn { width: 100%; }
+  .provider-task-settings .provider-task-row-indented { margin-inline-start: var(--space-2); }
 }

@@ -1,0 +1,27 @@
+id: SL-175
+title: Held-out face test set (openly licensed real photos, hand-marked faces) and detector measurement
+owner: tester
+branch: SL-175-face-heldout-set
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- backend/tests/fixtures/photo_faces_heldout/**
+- backend/tests/test_photo_faces_heldout.py
+- docs/tasks/SL-175.yml
+read_first:
+- backend/tests/fixtures/photo_faces/LICENSES.md
+- backend/app/services/photo_faces.py
+- /mnt/project-files/service-ledger/reviews/report-photos-review-waves-1-4.md (M2; outside the repo)
+mode: team
+ui: false
+acceptance:
+- AC-15
+- AC-16
+# The owner okayed (2026-12-14) a small set of real photos covering profiles, tilted heads, dark light and groups,
+# with hand-marked face positions so the check does not rely on the detector itself. Only openly licensed images
+# whose licence allows copying into a public repository (public domain, CC0, or CC BY with attribution), never
+# photos of staff, never anything from docs/live-runs or frontend/tests/e2e/fixtures; source URL, author and licence
+# of each recorded in LICENSES.md. Scale photos to 2000 px on the long side. The test records how many marked faces
+# the server detector finds (recall per category) and fails only if that drops below the measured baseline, so
+# misses are known (AC-16), not silent. SL-176 uses the same set to measure the browser passes.

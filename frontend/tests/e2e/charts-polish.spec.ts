@@ -169,9 +169,10 @@ test.describe('analytics bars', () => {
 test.describe('active tab is marked with an underline', () => {
   test('at 1300px', async ({ page }) => {
     await page.setViewportSize({ width: 1300, height: 800 });
-    await page.goto('/#/templates');
+    // Templates is an Admin section (SL-240), so the Admin tab is the current one.
+    await page.goto('/#/admin/templates');
     const active = page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]');
-    await expect(active).toHaveText('Templates');
+    await expect(active).toHaveText('Admin');
     const [width, color] = await active.evaluate((el) => {
       const cs = getComputedStyle(el);
       return [cs.borderBottomWidth, cs.borderBottomColor];

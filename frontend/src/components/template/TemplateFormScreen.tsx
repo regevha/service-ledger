@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFormLeaveGuard } from '../../navigationGuard';
 import { ApiError, createReportTemplate, getTemplateSuggestions, listAllReportTemplates, listInstrumentTypes, updateReportTemplate, type InstrumentType, type ReportTemplate, type ReportType, type TemplateField, type TemplateUsage } from '../../api';
 import { REPORT_TYPE_LABEL } from '../../labels';
 import { type TemplateRequest } from '../../templateRequest';
@@ -34,21 +35,31 @@ export function TemplateFormScreen({
 }) {
   const seed = existing ?? copyOf;
   const isCreate = !existing && !copyOf;
+  // What the form opened with. It has unsaved edits while it differs from this (the default type and
+  // the fields a waiting report's form starts from are part of what it opened with).
+  const [opened, setOpened] = useState(() => ({
+    instrumentType: seed?.instrument_type ?? request?.instrumentType ?? '',
+    reportType: seed?.report_type ?? request?.reportType ?? ('repair' as ReportType),
+    // A copy starts with a blank model: the same report type + model already
+    // has a template (the one being copied), and only one is allowed.
+    model: existing ? (existing.model ?? '') : (request?.model ?? ''),
+    fields: JSON.stringify(seed?.field_schema.fields ?? []),
+  }));
   const [types, setTypes] = useState<InstrumentType[]>([]);
-  const [instrumentType, setInstrumentType] = useState(seed?.instrument_type ?? request?.instrumentType ?? '');
+  const [instrumentType, setInstrumentType] = useState(opened.instrumentType);
   useEffect(() => {
     listInstrumentTypes()
       .then((list) => {
         setTypes(list);
         // A new template starts with the default type (an existing one keeps its own).
-        setInstrumentType((current) => current || (list.find((t) => t.is_default)?.key ?? list[0]?.key ?? ''));
+        const fallback = list.find((t) => t.is_default)?.key ?? list[0]?.key ?? '';
+        setInstrumentType((current) => current || fallback);
+        setOpened((o) => (o.instrumentType ? o : { ...o, instrumentType: fallback }));
       })
       .catch(() => setTypes([]));
   }, []);
-  const [reportType, setReportType] = useState<ReportType>(seed?.report_type ?? request?.reportType ?? 'repair');
-  // A copy starts with a blank model: the same report type + model already
-  // has a template (the one being copied), and only one is allowed.
-  const [model, setModel] = useState(existing ? (existing.model ?? '') : (request?.model ?? ''));
+  const [reportType, setReportType] = useState<ReportType>(opened.reportType);
+  const [model, setModel] = useState(opened.model);
   const [fields, setFields] = useState<TemplateField[]>(() => structuredClone(seed?.field_schema.fields ?? []));
 
   // "Start from": the closest existing templates for this type and model, best
@@ -129,6 +140,7 @@ export function TemplateFormScreen({
     if (!request || autoApplied.current || startOptions.length === 0) return;
     autoApplied.current = true;
     applyStart(startOptions[0].template.id);
+    setOpened((o) => ({ ...o, fields: JSON.stringify(startOptions[0].template.field_schema.fields) }));
   }, [request, startOptions]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,7 +158,7 @@ export function TemplateFormScreen({
     void handleSave();
   }
 
-  async function handleSave() {
+  async function handleSave(): Promise<boolean> {
     setConfirmDrop(null);
     setSaving(true);
     setError(null);
@@ -168,8 +180,10 @@ export function TemplateFormScreen({
         });
         onSaved(created);
       }
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not save this template.');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -178,9 +192,32 @@ export function TemplateFormScreen({
   const problems = templateProblems(fields);
   const canSave = problems.length === 0 && !saving;
 
+  const dirty =
+    instrumentType !== opened.instrumentType ||
+    reportType !== opened.reportType ||
+    model !== opened.model ||
+    JSON.stringify(fields) !== opened.fields;
+
+  // "Save and leave" in the app's question: the same save as the button, which stops (and says why on
+  // the form) when the template has problems or would drop fields that reports use.
+  async function saveBeforeLeaving(): Promise<boolean> {
+    if (saving) return false;
+    if (problems.length > 0) {
+      setError('Not saved: fix the problems listed below the fields first.');
+      return false;
+    }
+    const dropped = inUse ? droppedFieldNames(existing, fields) : [];
+    if (dropped.length > 0) {
+      setConfirmDrop(dropped);
+      return false;
+    }
+    return handleSave();
+  }
+  const leave = useFormLeaveGuard(dirty, saveBeforeLeaving);
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
         ← Back to templates
       </button>
 
@@ -311,7 +348,7 @@ export function TemplateFormScreen({
       )}
 
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={requestSave} disabled={!canSave}>

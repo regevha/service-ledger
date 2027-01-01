@@ -1,0 +1,14 @@
+id: SL-229
+title: Allow the agent-file check in team sync PRs
+owner: devops
+branch: SL-229-sync-list
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+  - docs/team/SYNC_FILES
+mode: direct
+ui: false
+acceptance: []
+# User decision (2026-12-30): yes to syncing today's core check changes. Add the one line
+# scripts/ci/check_agent_files.py, so the following team-sync PR (SL-230) may carry the script.

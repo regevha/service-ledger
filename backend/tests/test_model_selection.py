@@ -67,9 +67,13 @@ def test_model_settings_enforce_catalog_and_loopback(tmp_path, monkeypatch):
         choice = {"document": {"model": "vision", "effort": "medium"},
                   "search": {"model": "text", "effort": "low"}}
         assert client.put(url, json=choice).status_code == 200
-        assert client.get(url).json()["rules"] == choice
+
+        def saved():
+            return {key: rule for key, rule in client.get(url).json()["rules"].items() if rule}
+
+        assert saved() == choice
         monkeypatch.setattr(router.model_catalog, "codex_models", lambda: [])
-        assert client.get(url).json()["rules"] == choice
+        assert saved() == choice
         assert client.put(url, json=choice).status_code == 409
     with TestClient(app, base_url="http://localhost", client=("192.0.2.1", 5000)) as remote:
         assert remote.get(url).status_code == 404
@@ -95,7 +99,7 @@ def test_saved_rules_control_the_actual_provider_call(tmp_path, monkeypatch):
     from app.services import claude_client, codex_local
 
     state = tmp_path / "provider"
-    settings = Settings(local_model_provider_file=state, view_prompts=False)
+    settings = Settings(local_model_provider_file=state, view_prompts=False, local_model_live_calls=True)
     monkeypatch.setattr(claude_client, "settings", settings)
     codex = Mock()
     monkeypatch.setattr(codex_local, "call_codex", codex)
@@ -135,7 +139,7 @@ def test_stale_premium_rule_fails_without_calling_any_provider(tmp_path, monkeyp
     state = tmp_path / "provider"
     save_provider(state, "codex")
     save_model_rules(state, "codex", {"document": {"model": "gpt-6.2-astra"}})
-    monkeypatch.setattr(claude_client, "settings", Settings(local_model_provider_file=state))
+    monkeypatch.setattr(claude_client, "settings", Settings(local_model_provider_file=state, local_model_live_calls=True))
     codex = Mock()
     monkeypatch.setattr(codex_local, "call_codex", codex)
     with pytest.raises(claude_client.LiveClaudeError, match="not eligible"):

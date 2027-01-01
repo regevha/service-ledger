@@ -18,7 +18,7 @@ import { openReviewFromList } from './helpers/ui';
 //
 // Report rows are seeded directly against the API and forced to a known
 // template via PATCH .../template, the same pattern reports-search.spec.ts
-// uses — this suite has no per-test truncation, so a fresh unique technician
+// uses — this suite has no per-test truncation, so a fresh unique lab manager
 // marker identifies each seeded row regardless of what other specs left
 // behind, and forcing the template deterministically avoids depending on
 // _stub_classify's file-path hash (§4), which is not controllable from here.

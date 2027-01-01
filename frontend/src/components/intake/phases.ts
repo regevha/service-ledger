@@ -17,6 +17,8 @@ export type Phase =
       /** What the retry button says; "Try again" unless trying again would only repeat the refusal. */
       retryLabel?: string;
       action?: { label: string; run: () => void };
+      /** Set when the step did not fail but needs something first (a template): the card's own title, shown in place of the step's "... failed". */
+      title?: string;
       /** The step that failed (0 upload, 1 classify, 2 review), so the step bar keeps showing it. */
       step: number;
     };
@@ -73,6 +75,8 @@ export type PhaseAction =
       retry: () => void;
       retryLabel?: string;
       action?: { label: string; run: () => void };
+      /** The card's own title when this is not a failure (see Phase). */
+      title?: string;
     };
 
 /** The wizard's phase after an action. Pure: the step a failure is shown on comes from the previous phase. */
@@ -94,6 +98,7 @@ export function phaseReducer(prev: Phase, action: PhaseAction): Phase {
         retry: action.retry,
         retryLabel: action.retryLabel,
         action: action.action,
+        title: action.title,
         // The step that was running stays the one the step bar shows, and names what failed.
         step: prev.name === 'error' ? prev.step : stepOf(prev),
       };

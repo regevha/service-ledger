@@ -82,11 +82,18 @@ export default defineConfig({
   // change the viewport itself (to compare phone and wide layouts) still calls
   // page.setViewportSize.
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grepInvert: /@phone|@visual/ },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grepInvert: /@phone|@visual|@screens|@ipad/ },
     {
       name: 'phone',
       use: { ...devices['Desktop Chrome'], ...chromiumLaunch, viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true },
       grep: /@phone/,
+    },
+    // iPad-sized touch viewport in Chromium (portrait, as iPad Pro 11 opens), for the tests tagged @ipad. Runs on
+    // every PR. Tests tagged both @phone and @ipad run here too. The WebKit iPad profile is ipad-webkit below.
+    {
+      name: 'ipad',
+      use: { ...devices['Desktop Chrome'], ...chromiumLaunch, viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true },
+      grep: /@ipad/,
     },
     // Screenshot comparisons (visual.spec.ts), Chromium only. Their baseline images are made on the CI
     // runner by the "Update visual baselines" workflow (which sets E2E_VISUAL=1), and they are committed
@@ -98,13 +105,22 @@ export default defineConfig({
     ...(process.env.E2E_VISUAL === '1' || existsSync('tests/e2e/visual.spec.ts-snapshots')
       ? [{ name: 'visual', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grep: /@visual/ }]
       : []),
+    // Screenshots of every screen for a UX review (screens.spec.ts), not a test: only with E2E_SCREENS=1, which the
+    // "Screenshots for UX review" workflow sets. It sets each viewport itself (desktop, iPad mini, phone).
+    ...(process.env.E2E_SCREENS === '1'
+      ? [{ name: 'screens', use: { ...devices['Desktop Chrome'], ...chromiumLaunch }, grep: /@screens/, retries: 0 }]
+      : []),
     // The same phone tests in WebKit, with an iPhone profile: Safari on iOS is the browser most phones
     // in a lab run, and it differs from Chromium in exactly the places the phone tests care about
     // (viewport units, sticky bars, form controls, scrolling). Off by default because it needs its own
     // browser download; the scheduled CI job turns it on with E2E_WEBKIT=1 after
     // `npx playwright install --with-deps webkit`.
     ...(process.env.E2E_WEBKIT === '1'
-      ? [{ name: 'phone-webkit', use: { ...devices['iPhone 14'] }, grep: /@phone/ }]
+      ? [
+          { name: 'phone-webkit', use: { ...devices['iPhone 14'] }, grep: /@phone/ },
+          // The iPad Pro 11 WebKit profile (portrait, then landscape by setViewportSize), for the tests tagged @ipad.
+          { name: 'ipad-webkit', use: { ...devices['iPad Pro 11'] }, grep: /@ipad/ },
+        ]
       : []),
   ],
 

@@ -6,9 +6,10 @@ import { showFlatList, tabTestId } from './helpers/ui';
 // Phone review of 2026-10-25, item 8 and 19: controls are big enough for a thumb, the tab labels are
 // readable, and the keyboard leaves serial and part numbers alone.
 
-// Templates and Admin sit behind the More tab on a phone.
-const TABS = ['New report', 'Reports', 'Analytics', 'Instruments', 'Templates', 'Admin'];
-const BEHIND_MORE = ['Templates', 'Admin'];
+// The bottom bar's tabs; Admin sits behind the More tab on a phone, and Templates and Instruments are Admin sections
+// (SL-240: they have no tab of their own).
+const TABS = ['New report', 'Reports', 'Analytics'];
+const ADMIN_SECTIONS = ['templates', 'instruments'] as const;
 
 async function tooSmall(page: import('@playwright/test').Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -31,29 +32,35 @@ test.describe('on a phone', { tag: '@phone' }, () => {
 
   test('buttons, selects and text boxes are at least 44px high on every tab', async ({ page, request }) => {
     // A report in the list, so the sort buttons above the cards are measured too.
-    await request.post(`${API_BASE}/reports`, { data: { technician_name: `E2E-Touch-${Date.now()}` } });
-    await page.goto('/#/new');
-    for (const tab of TABS) {
-      if (BEHIND_MORE.includes(tab)) {
-        await page.getByTestId('tab-more').click();
-        await page.click(`.more-item:has-text("${tab}")`);
-        await expect(page.locator('.view-tab.within')).toContainText('More');
-      } else {
-        await page.getByTestId(tabTestId(tab)).click();
-        // The tab is selected and its data has arrived, so every control is on the page to be measured.
-        await expect(page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]')).toContainText(tab);
-      }
+    await request.post(`${API_BASE}/reports`, { data: {} });
+    const measure = async (screen: string) => {
       await page.waitForLoadState('networkidle');
       // Open the filters where there are some, so their controls are measured too.
       const show = page.locator('button:has-text("Show filters")');
       if (await show.count()) await show.first().click();
-      if (tab === 'Reports') await showFlatList(page);
-      if (tab === 'Reports') await expect(page.locator('.sort-select').first()).toBeVisible();
-      expect(await tooSmall(page), tab).toEqual([]);
+      if (screen === 'Reports') await showFlatList(page);
+      if (screen === 'Reports') await expect(page.locator('.sort-select').first()).toBeVisible();
+      expect(await tooSmall(page), screen).toEqual([]);
+    };
+    await page.goto('/#/new');
+    for (const tab of TABS) {
+      await page.getByTestId(tabTestId(tab)).click();
+      // The tab is selected and its data has arrived, so every control is on the page to be measured.
+      await expect(page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]')).toContainText(tab);
+      await measure(tab);
+    }
+    await page.getByTestId('tab-more').click();
+    await page.getByTestId('more-screen-admin').click();
+    await expect(page.locator('.view-tab.within')).toContainText('More');
+    await measure('Admin');
+    for (const section of ADMIN_SECTIONS) {
+      await page.getByTestId(`admin-nav-${section}`).click();
+      await expect(page.getByTestId(`admin-nav-${section}`)).toHaveAttribute('aria-current', 'page');
+      await measure(`Admin > ${section}`);
     }
   });
 
-  test('the tab labels are readable and all five still fit without the page scrolling sideways', async ({ page }) => {
+  test('the tab labels are readable and all four still fit without the page scrolling sideways', async ({ page }) => {
     await page.goto('/#/new');
     const size = await page.locator('.view-tab:visible').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     expect(size).toBeGreaterThanOrEqual(12);
@@ -66,7 +73,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
   });
 
   test('a serial number box asks the keyboard for capitals and no correction', async ({ page }) => {
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     await page.click('button:has-text("New instrument")');
     const serial = page.locator('label', { hasText: 'Serial number' }).locator('input');
     await expect(serial).toHaveAttribute('autocapitalize', 'characters');
@@ -77,7 +84,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
 
 test('on a wide screen the compact buttons are unchanged', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/#/templates');
+  await page.goto('/#/admin/templates');
   const small = page.locator('.btn.small').first();
   await expect(small).toBeVisible({ timeout: TIMEOUT.ui });
   expect((await small.boundingBox())!.height).toBeLessThan(40);

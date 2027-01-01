@@ -2,11 +2,11 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect } from './coverage';
 import { seedReport } from './helpers/api';
-import { openAnalytics, openReports, openReviewFromList } from './helpers/ui';
+import { openAdminSection, openAnalytics, openReports, openReviewFromList } from './helpers/ui';
 
 // Automated accessibility scans (axe-core, WCAG 2 A and AA rules) of the screens people use: intake,
-// reports, review and analytics, then the Instruments tab (instruments, models, makers, places),
-// Templates and the three Admin sections. Known problems are listed in KNOWN with the screens they were seen on; a new problem on
+// reports, review and analytics, then Admin > Instruments (instruments, models, makers, places),
+// Admin > Templates and the other Admin sections. Known problems are listed in KNOWN with the screens they were seen on; a new problem on
 // any screen fails the test, and a listed one that no longer shows up fails too, so the list can
 // only shrink. Automated rules find roughly a third of real problems: this is a floor, not an audit.
 
@@ -53,18 +53,18 @@ test('analytics', async ({ page, request }) => {
   await scan(page, 'analytics');
 });
 
-// The Instruments tab has four parts behind one switch; each is its own screen to scan.
+// Admin > Instruments has four parts behind one switch; each is its own screen to scan.
 for (const [part, ready] of [
   ['Instruments', '[data-testid="instrument-row"]'],
   ['Models', '#models-section'],
-  ['Makers', '#makers-section'],
+  ['Manufacturers', '#makers-section'],
   ['Places', '#places-section'],
 ] as const) {
   test(`instruments tab: ${part.toLowerCase()}`, async ({ page, request }) => {
     // Something to list on the screens that list reports against units.
     await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-A11y-${Date.now()}`, finalize: true });
     await page.goto('/#/new');
-    await page.getByTestId('tab-instruments').click();
+    await openAdminSection(page, 'instruments');
     if (part !== 'Instruments') await page.click(`.sub-switch button:has-text("${part}")`);
     await expect(page.locator(ready).first()).toBeVisible();
     await scan(page, `instruments-${part.toLowerCase()}`);
@@ -73,7 +73,7 @@ for (const [part, ready] of [
 
 test('templates', async ({ page }) => {
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await expect(page.getByTestId('template-row').first()).toBeVisible();
   await scan(page, 'templates');
 });
@@ -81,8 +81,10 @@ test('templates', async ({ page }) => {
 for (const [section, link, ready] of [
   ['data export', 'Data export', '.admin-title'],
   ['field aliases', 'Field aliases', '.admin-body .section-title'],
-  ['appearance', 'Appearance', '.admin-body h2'],
   ['reading accuracy', 'Reading accuracy', '.admin-body .admin-title'],
+  // SL-240: Appearance is gone; Help and About are new.
+  ['help', 'Help', '[data-testid="admin-help"]'],
+  ['about', 'About', '[data-testid="admin-about"]'],
 ] as const) {
   test(`admin: ${section}`, async ({ page }) => {
     await page.goto('/#/new');
@@ -101,7 +103,7 @@ for (const [section, link, ready] of [
 test('analytics with a table that scrolls sideways', async ({ page, request }) => {
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-A11y-${Date.now()}`, finalize: true });
   await openAnalytics(page);
-  const scroller = page.locator('.trend-table-wrap').first();
+  const scroller = page.locator('#model-comparison .trend-table-wrap').first();
   await expect(scroller).toBeVisible();
   await page.setViewportSize({ width: 900, height: 900 });
   await expect.poll(() => scroller.evaluate((el) => el.scrollWidth > el.clientWidth), { message: 'the table is wider than its box' }).toBe(true);
@@ -110,7 +112,8 @@ test('analytics with a table that scrolls sideways', async ({ page, request }) =
 
 // Borders that mark out a control need 3:1 against what is next to them (WCAG 1.4.11). axe does not check
 // non-text contrast, so this does: light mode, a plain .btn (added to the page for the check, because the
-// intake screen's only desktop button is a filled primary one) and the name field, against --surface. SL-57 raised --input-border to pass; this keeps a later token edit from undoing it.
+// intake screen's only desktop button is a filled primary one) and a .text-input (also added: the intake screen lost its
+// name field when the lab manager moved to the instrument), against --surface. SL-57 raised --input-border to pass; this keeps a later token edit from undoing it.
 test('light-mode control borders reach 3:1 against the surface', async ({ page, context }) => {
   await context.addInitScript(() => {
     try {
@@ -149,11 +152,15 @@ test('light-mode control borders reach 3:1 against the surface', async ({ page, 
     btn.className = 'btn';
     btn.textContent = 'Probe';
     document.body.appendChild(btn);
+    const input = document.createElement('input');
+    input.className = 'text-input';
+    document.body.appendChild(input);
     for (const sel of ['.btn', '.text-input']) {
-      const el = sel === '.btn' ? btn : document.querySelector(sel);
+      const el = sel === '.btn' ? btn : input;
       out[sel] = el ? Math.round(ratio(rgb(getComputedStyle(el).borderTopColor), surface) * 100) / 100 : 0;
     }
     btn.remove();
+    input.remove();
     return out;
   });
   for (const [sel, r] of Object.entries(ratios)) expect(r, `${sel} border against --surface`).toBeGreaterThanOrEqual(3);

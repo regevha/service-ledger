@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE } from './helpers/api';
 
 // The Templates tab's safeguards and conveniences: the form says what is wrong
@@ -20,7 +21,7 @@ async function createTemplate(request: APIRequestContext, model: string, fields 
 // Attaches a (draft) report to the template; returns the report id.
 async function useTemplate(request: APIRequestContext, templateId: string) {
   const instrument = (await (await request.get(`${API_BASE}/instruments`)).json())[0];
-  const report = await (await request.post(`${API_BASE}/reports`, { data: { technician_name: 'E2E template user' } })).json();
+  const report = await (await request.post(`${API_BASE}/reports`, { data: {} })).json();
   const res = await request.patch(`${API_BASE}/reports/${report.id}/template`, {
     data: { instrument_id: instrument.id, template_id: templateId },
   });
@@ -30,7 +31,7 @@ async function useTemplate(request: APIRequestContext, templateId: string) {
 
 async function openTemplates(page: Page) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.waitForSelector('.template-table, .empty-hint');
 }
 
@@ -258,7 +259,7 @@ test.describe('when the backend is unhappy', () => {
   test('a list that cannot be loaded says so', async ({ page }) => {
     await page.route('**/report-templates/all', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"Database is down"}' }));
     await page.goto('/#/new');
-    await page.getByTestId('tab-templates').click();
+    await openAdminSection(page, 'templates');
     await expect(page.locator('.banner-warn')).toContainText('Database is down');
   });
 });

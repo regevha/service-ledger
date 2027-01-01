@@ -27,7 +27,7 @@ test('an HTML page that is not a service report is rejected, with no draft left'
     mimeType: 'text/html',
     buffer: Buffer.from(errorHtml(unique())),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   await expect(page.getByText("This doesn't look like a service report.")).toBeVisible({ timeout: TIMEOUT.flow });
   await expect(page.getByRole('button', { name: /Confirm & continue/ })).toHaveCount(0);
@@ -52,7 +52,7 @@ async function acceptedReportFlow(page: Page, request: APIRequestContext) {
     mimeType: 'text/html',
     buffer: Buffer.from(reportHtml(token)),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   // Past the gate: the report is recognised, so the confirm screen (not the rejection) appears.
   await expect(page.getByText('Detected from the document')).toBeVisible({ timeout: TIMEOUT.flow });

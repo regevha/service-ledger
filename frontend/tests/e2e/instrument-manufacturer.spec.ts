@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 
 // The optional Manufacturer field on an instrument (the fleet is no longer
 // BD-only): set when creating, shown in the Instruments list and on the
@@ -13,7 +14,7 @@ test('manufacturer can be set, shown in the list and detail page, and follows th
   const label = (text: string) => page.getByTestId('form-label').filter({ hasText: new RegExp('^\\s*' + text) }).locator('input');
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('button:has-text("+ New instrument")');
   await label('Name').fill(name);
   await label('Model').fill(model);
@@ -33,7 +34,7 @@ test('manufacturer can be set, shown in the list and detail page, and follows th
 
   // The manufacturer follows the model: the instrument's form shows it
   // read-only, and changing it on the Models screen changes the instrument.
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await row.locator('button:has-text("Edit")').click();
   await expect(label('Manufacturer')).toHaveValue('Acme Optics');
   await expect(label('Manufacturer')).toBeDisabled();

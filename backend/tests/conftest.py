@@ -41,6 +41,7 @@ if _xdist_worker:
 # ever meant to be live for the running dev server, never for the test suite.
 os.environ["USE_LIVE_CLAUDE"] = "false"
 os.environ["USE_LOCAL_CODEX"] = "false"
+os.environ["LOCAL_MODEL_LIVE_CALLS"] = "false"
 # Same reason: stub extraction now reads the PDF's text by default, and these
 # tests upload placeholder files and assert the invented demo values. The tests
 # of the text reader (test_text_extraction.py) switch it on themselves.
@@ -62,9 +63,22 @@ def _schema():
 
 
 @pytest.fixture(autouse=True)
+def _fresh_model_lists(monkeypatch):
+    """Routing never starts a real Codex CLI for its model list in tests (the recommendation
+    falls back to the configured model unless a test supplies a list), and the list cache does
+    not carry over between tests."""
+    from app.services import model_catalog
+
+    model_catalog._codex_cache = None
+    monkeypatch.setattr(model_catalog, "codex_models_cached", lambda: None)
+    yield
+    model_catalog._codex_cache = None
+
+
+@pytest.fixture(autouse=True)
 def _clean_tables():
     with test_engine.begin() as conn:
-        for table in ("report_intake_settings", "translations", "extraction_jobs", "attachments", "reports", "report_templates", "instruments", "places", "instrument_models", "manufacturers", "instrument_types", "saved_report_filters", "search_model_calls", "field_alias_names", "field_alias_groups"):
+        for table in ("report_sources", "intake_files", "intake_messages", "intake_allow_entries", "intake_notification_opt_outs", "intake_unsubscribe_tokens", "intake_connection_health", "intake_polling_settings", "report_intake_settings", "translations", "extraction_jobs", "attachments", "reports", "report_templates", "instruments", "places", "instrument_models", "manufacturers", "instrument_types", "saved_report_filters", "search_model_calls", "field_alias_names", "field_alias_groups"):
             conn.execute(text(f"TRUNCATE TABLE {table} RESTART IDENTITY CASCADE"))
     yield
 

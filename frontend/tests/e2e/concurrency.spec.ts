@@ -4,11 +4,11 @@ import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import { TIMEOUT } from './timeouts';
 import { finalizeFromReview } from './finalize-helper';
-import { API_BASE, seedReport } from './helpers/api';
-import { openReviewFromList } from './helpers/ui';
+import { API_BASE, listReportIds, seedReport } from './helpers/api';
+import { nextReportId, openReviewFromList } from './helpers/ui';
 
 // Things that go wrong when two requests, two pages or a slow worker are involved: a finalize sent
-// twice, a report finalized from two tabs, and an extraction that never finishes.
+// twice, a report finalized from two tabs, and a reading no reader has picked up.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
@@ -32,12 +32,13 @@ test('finalize sent twice at once: one wins, the other is refused, nothing break
 });
 
 test('a double click on Save & finalize in the intake flow makes one finalized report', async ({ page, request }) => {
-  const marker = `E2E-DoubleClick-${Date.now()}`;
+  const before = new Set(await listReportIds(request));
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
-  await page.fill('input[placeholder="Your name (optional)"]', marker);
+  const made = nextReportId(page);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
+  const reportId = await made;
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
 
   await page.locator(SAVE_AND_FINALIZE).dblclick();
@@ -47,10 +48,9 @@ test('a double click on Save & finalize in the intake flow makes one finalized r
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.getByTestId('intake-error')).toHaveCount(0);
 
-  const reports = await (await request.get(`${API_BASE}/reports`)).json();
-  const mine = (reports.items ?? reports).filter((r: { technician_name?: string }) => r.technician_name === marker);
-  expect(mine).toHaveLength(1);
-  expect(mine[0].status).toBe('finalized');
+  // The test made exactly one report, and it is finalized.
+  expect((await listReportIds(request)).filter((id) => !before.has(id))).toEqual([reportId]);
+  expect((await (await request.get(`${API_BASE}/reports/${reportId}`)).json()).status).toBe('finalized');
 });
 
 test('finalizing a report that another page already finalized succeeds quietly and keeps the first finalize time', async ({ browser, request }) => {
@@ -85,7 +85,7 @@ test('finalizing a report that another page already finalized succeeds quietly a
   expect(report.status).toBe('finalized');
 });
 
-test('an extraction that never finishes stays pending, then offers Try again', async ({ page }) => {
+test('a reading no reader has picked up says so, keeps Cancel, and moves on by itself once the reader answers', async ({ page }) => {
   // The worker is stood in for by the browser: every poll of the job answers "pending".
   await page.clock.install();
   await page.route('**/extraction-jobs/*', async (route) => {
@@ -98,27 +98,29 @@ test('an extraction that never finishes stays pending, then offers Try again', a
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   // Still waiting, with a way out, while the poll runs.
   await expect(page.getByTestId('intake-working')).toBeVisible({ timeout: TIMEOUT.ui });
-  await page.clock.runFor(30_000);
-  await expect(page.getByTestId('intake-working')).toBeVisible();
   await expect(page.getByTestId('intake-cancel')).toBeVisible();
 
-  // Past the 90 second limit the poll gives up and says so.
+  // Past 30 seconds with the job still pending, the screen says the reader has not started. There is no
+  // time limit any more: no error card, and Cancel stays.
+  await page.clock.runFor(30_000);
   await expect
     .poll(async () => {
-      await page.clock.runFor(20_000);
-      return page.getByTestId('intake-error').count();
+      await page.clock.runFor(1_000);
+      return page.getByTestId('intake-reader-not-started').count();
     }, { timeout: TIMEOUT.flow })
     .toBe(1);
-  await expect(page.getByTestId('intake-error')).toContainText('taking longer than usual');
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start over' })).toBeVisible();
+  await expect(page.getByTestId('intake-reader-not-started')).toContainText('The reader has not started on this report yet');
+  await expect(page.getByTestId('intake-working')).toBeVisible();
+  await expect(page.getByTestId('intake-cancel')).toBeVisible();
+  await expect(page.getByTestId('intake-error')).toHaveCount(0);
 
-  // Try again with a worker that answers: it goes through.
+  // The worker answers now: the flow goes on to the next step by itself, with no click.
   await page.unroute('**/extraction-jobs/*');
-  await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.locator('[data-testid="field-list"], [data-testid="class-row"]').first()).toBeVisible({ timeout: TIMEOUT.flow });
+  await expect(page.getByTestId('intake-reader-not-started')).toHaveCount(0);
+  await expect(page.getByTestId('intake-error')).toHaveCount(0);
 });

@@ -24,7 +24,7 @@ def _setup(client, monkeypatch, preview=True):
     monkeypatch.setattr(claude_client.settings, "view_prompts", preview)
     fake = SimpleNamespace(messages=_FakeMessages())
     monkeypatch.setattr(classification, "_get_client", lambda: fake)
-    report = client.post("/reports", json={"technician_name": "Preview"}).json()
+    report = client.post("/reports", json={}).json()
     att = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("scan.pdf", b"%PDF-1.4 fake", "application/pdf")},

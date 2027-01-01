@@ -27,7 +27,7 @@ const PDF = () => uniquePdf('%PDF-1.4 drop test');
 test('dropping a PDF on the upload box selects it, and it can be read', async ({ page }) => {
   await page.goto('/#/new');
   const zone = page.locator('.dropzone');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeDisabled();
 
   const dt = await dataTransfer(page, [{ name: 'dropped-scan.pdf', type: 'application/pdf' }], PDF());
   await zone.dispatchEvent('dragenter', { dataTransfer: dt });
@@ -38,9 +38,9 @@ test('dropping a PDF on the upload box selects it, and it can be read', async ({
   await expect(zone).not.toHaveClass(/dragging/);
   await expect(zone.locator('.primary')).toHaveText('dropped-scan.pdf');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeEnabled();
 
-  await page.getByRole('button', { name: 'Upload & classify' }).click();
+  await page.getByRole('button', { name: 'Upload & read' }).click();
   await page.waitForSelector('[data-testid="field-list"], .class-row, [data-testid="intake-error"]', { timeout: TIMEOUT.flow });
 });
 
@@ -73,7 +73,7 @@ test('a file that is not a PDF or an image is refused on the spot, with the reas
   await zone.dispatchEvent('drop', { dataTransfer: dt });
   await expect(page.getByRole('alert')).toContainText('“notes.txt” is not a PDF, an HTML file or an image');
   await expect(zone.locator('.primary')).toContainText('Click to choose');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeDisabled();
 });
 
 test('several PDFs at once open the batch screen, one report each', async ({ page }) => {
@@ -104,7 +104,7 @@ test('a good drop after a refused one clears the message, and so does using the 
   await zone.dispatchEvent('drop', { dataTransfer: await dataTransfer(page, [{ name: 'n.txt', type: 'text/plain' }], Buffer.from('x')) });
   await expect(page.getByRole('alert')).toContainText('Keeping ok.png.');
   await expect(zone.locator('.primary')).toHaveText('ok.png');
-  await expect(page.getByRole('button', { name: 'Upload & classify' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Upload & read' })).toBeEnabled();
 
   await zone.dispatchEvent('drop', { dataTransfer: await dataTransfer(page, [{ name: 'n.txt', type: 'text/plain' }], Buffer.from('x')) });
   await expect(page.getByRole('alert')).toBeVisible();

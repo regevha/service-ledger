@@ -71,5 +71,5 @@ test('from Home, a question about instruments also lands on Instruments', async 
   await page.getByTestId('ask-input').fill('instruments with more than 1 repair');
   await page.getByTestId('ask-submit').click();
   await expect(page.getByTestId('instrument-ask')).toBeVisible();
-  await expect(page).toHaveURL(/#\/instruments/);
+  await expect(page).toHaveURL(/#\/admin\/instruments/);
 });

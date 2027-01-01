@@ -1,0 +1,54 @@
+id: SL-170
+title: Photo strip, viewer, finalized lock, counts, switch
+owner: frontend-dev
+branch: SL-170-report-photos-strip
+wave: 5
+depends_on:
+- SL-168
+migration: false
+files_touched:
+- frontend/src/components/photos/PhotoStrip.tsx
+- frontend/src/components/photos/PhotoViewer.tsx
+- frontend/src/components/photos/PhotoStrip.test.tsx
+- frontend/src/components/ReviewScreen.tsx
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/InstrumentDetailScreen.tsx
+- frontend/src/components/reports/ReportRow.tsx
+- frontend/src/api/config.ts
+- frontend/src/api/types.ts
+- frontend/src/components/DeleteInstrumentBanner.tsx
+- frontend/src/styles/15-report-photos.css
+- docs/tasks/SL-170.yml
+# Added by the lead (2026-12-14): Vitest runs only src/**/*.test.ts with no jsdom (#512), so the strip's logic
+# lives in a plain module with its own tests.
+- frontend/src/photoStrip.ts
+- frontend/src/photoStrip.test.ts
+# Added by the lead (2026-12-14): SL-170 makes SL-168's editor and its own strip reachable, so the frontend
+# coverage gate (88% lines, 75% branches) drops to 74% until SL-171's browser tests cover them. SL-171
+# ships in SL-170's PR, as SL-172 did in SL-173's (#511); the gate is not lowered.
+- frontend/tests/e2e/report-photos.spec.ts
+- frontend/tests/e2e/photo-fixtures/**
+- docs/tasks/SL-171.yml
+- docs/tasks/SL-171.md
+read_first:
+- docs/features/report-photos/PRODUCT.md#us-2-see-photos-on-the-report-must
+- docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
+- docs/features/report-photos/DESIGN.md
+- frontend/src/components/ReportDetailScreen.tsx
+- docs/tasks/SL-168.md
+mode: team
+ui: true
+acceptance:
+- AC-02
+- AC-02a
+- AC-05
+- AC-07
+- AC-08
+- AC-09
+- AC-10
+- AC-27a
+# Strip of thumbnails with captions, tap opens full size with next and previous. Draft or in review: Add photos
+# and remove. Finalized: read-only; Edit reopens the report (SL-173, issue #504), which unlocks the strip by status.
+# Show S-45 for the total-size 409 (DESIGN.md).
+# Photo count on the instrument's report history and the reports list. report_photos_enabled false: no button,
+# strip or count. Real-app smoke on phone and desktop widths.

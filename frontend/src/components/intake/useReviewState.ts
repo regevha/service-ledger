@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type ClassificationResult, type Report, type ReportTemplate } from '../../api';
 import { reviewSnapshot } from '../../reviewSnapshot';
+import { downtimeOf, EMPTY_DOWNTIME, type DowntimeEntry } from '../../downtime';
 
 /**
  * The report being taken in and what has been read from it: the draft report, its classification,
@@ -18,6 +19,7 @@ export function useReviewState() {
   const [extractionSeconds, setExtractionSeconds] = useState<number | null>(null);
   const [fields, setFields] = useState<Record<string, unknown>>({});
   const [reportDate, setReportDate] = useState<string | null>(null);
+  const [downtime, setDowntime] = useState<DowntimeEntry>(EMPTY_DOWNTIME);
   // What the form held when it was last extracted or saved; the form differs from it exactly when
   // there are unsaved edits (see reviewSnapshot).
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
@@ -36,6 +38,7 @@ export function useReviewState() {
     setExtractionSeconds(null);
     setFields({});
     setReportDate(null);
+    setDowntime(EMPTY_DOWNTIME);
     setSavedSnapshot(null);
     setSaving(null);
     setSaveError(null);
@@ -48,7 +51,9 @@ export function useReviewState() {
     setExtractionSeconds(seconds);
     setFields(refreshed.extracted_fields ?? {});
     setReportDate(refreshed.report_date);
-    setSavedSnapshot(reviewSnapshot(refreshed.extracted_fields ?? {}, refreshed.report_date));
+    setDowntime(downtimeOf(refreshed));
+    const repair = refreshed.applied_template?.report_type === 'repair';
+    setSavedSnapshot(reviewSnapshot(refreshed.extracted_fields ?? {}, refreshed.report_date, repair ? downtimeOf(refreshed) : undefined));
     setSaveError(null);
   }
 
@@ -61,6 +66,7 @@ export function useReviewState() {
     extractionSeconds,
     fields, setFields,
     reportDate, setReportDate,
+    downtime, setDowntime,
     savedSnapshot, setSavedSnapshot,
     saving, setSaving,
     saveError, setSaveError,

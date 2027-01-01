@@ -1,0 +1,23 @@
+id: SL-183
+title: Reopen prompt keeps space between its buttons and opens in view (issue #538)
+owner: frontend-dev
+branch: SL-183-reopen-prompt
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/review/ConfirmBanners.tsx
+- frontend/tests/e2e/review-screen-ux.spec.ts
+- docs/tasks/SL-183.yml
+read_first:
+- frontend/src/components/review/ConfirmBanners.tsx (EditConfirm, FinalizeConfirm)
+- frontend/src/components/ReviewScreen.tsx (how the finalize prompt scrolls itself into view)
+- frontend/src/styles/05-review-and-processing.css (.banner-actions, .review-actions)
+mode: direct
+ui: true
+acceptance:
+- AC-02a
+# Issue #538, found by the owner on a local run of main: the Reopen and Cancel buttons in the Edit prompt touch,
+# and the prompt can open under the sticky action bar (it only takes focus, which scrolls it to the window's bottom
+# edge). Fix: buttons in .banner-actions; scroll the prompt to the middle of the window when it opens, then focus
+# Reopen without scrolling again. Test: space between the buttons, and the prompt ends above the action bar.

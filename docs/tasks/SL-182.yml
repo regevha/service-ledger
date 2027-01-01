@@ -1,0 +1,23 @@
+id: SL-182
+title: Instrument page report history shows the whole photo count pill (issue #535)
+owner: frontend-dev
+branch: SL-182-history-pill-cutoff
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/styles/04-instrument-detail.css
+- frontend/tests/e2e/report-photos.spec.ts
+- docs/tasks/SL-182.yml
+read_first:
+- frontend/src/styles/04-instrument-detail.css (.instrument-report-row)
+- frontend/src/styles/03-analytics-tables.css (.instrument-row status cell, the wrapping pattern)
+- frontend/src/components/InstrumentDetailScreen.tsx (the Status cell)
+mode: direct
+ui: true
+acceptance:
+- AC-10
+# Issue #535, found by the owner on a local run of main: on an instrument page the Status column of the report
+# history is a fixed 96px and holds two nowrap pills (status and photo count), so the photo count pill is clipped at
+# the table's right edge. Fix: widen the Status column and let the cell wrap its pills, as .instrument-row does.
+# Test: a report with a photo shows its whole "1 photo" pill inside the history table.

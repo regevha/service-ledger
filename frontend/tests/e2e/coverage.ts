@@ -1,7 +1,7 @@
 import { test as base, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { deleteReports, listReportIds } from './helpers/api';
+import { deleteMarkerInstruments, deleteReports, listReportIds, markerInstrumentCount } from './helpers/api';
 
 /**
  * Drop-in replacement for `test` from '@playwright/test'. Normally identical;
@@ -29,13 +29,17 @@ export const test = base.extend<{ _coverage: void; _scanPaneOff: void; _reportCl
   // Every spec shares one database for the whole run, so reports a test made would pile up and show
   // in the next test's lists, counts and status filters. Whatever reports exist when a test ends that
   // did not exist when it began are deleted, however they were made (the screen or the API) and
-  // whether the test passed. Reports made before the first test (a beforeAll) are left alone.
+  // whether the test passed. Reports made before the first test (a beforeAll) are left alone. The
+  // throwaway units seedReport makes to carry a lab manager marker (helpers/api.ts, markerInstrument) during the
+  // test are deleted too, after its reports.
   _reportCleanup: [
     async ({ request }, use) => {
       const before = new Set(await listReportIds(request));
+      const unitsBefore = markerInstrumentCount();
       await use();
       const created = (await listReportIds(request)).filter((id) => !before.has(id));
       await deleteReports(request, created);
+      await deleteMarkerInstruments(request, unitsBefore);
     },
     { auto: true },
   ],

@@ -59,6 +59,7 @@ def build_preview(request_kwargs: dict[str, Any], verb: str) -> dict[str, Any]:
         "verb": verb,
         "model": request_kwargs.get("model"),
         "max_tokens": request_kwargs.get("max_tokens"),
+        "effort": (request_kwargs.get("output_config") or {}).get("effort"),
         "system": request_kwargs.get("system"),
         "tool_choice": request_kwargs.get("tool_choice"),
         "tools": request_kwargs.get("tools"),

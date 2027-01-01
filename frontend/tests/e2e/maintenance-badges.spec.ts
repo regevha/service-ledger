@@ -1,5 +1,6 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE, seedReport } from './helpers/api';
 
 // Models plan step 4, part A: each instrument shows whether its maintenance is
@@ -29,7 +30,6 @@ async function maintenanceReport(request: APIRequestContext, model: string, inst
     model,
     reportType: 'preventive_maintenance',
     templateId: template.id,
-    technician: 'Dana Levi',
     fields: { summary: 'Yearly service' },
     reportDate: day,
     finalize: true,
@@ -42,7 +42,7 @@ test('overdue shows on the list, the instrument page and the model page; the fil
   await maintenanceReport(request, model, unit.id, '2025-01-10');
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   const row = page.getByTestId('instrument-row').filter({ hasText: `E2E Maint ${model}` });
   await expect(row.locator('.maintenance-overdue')).toContainText('Overdue');
 
@@ -67,7 +67,7 @@ test('a unit without maintenance reports says so, and the manufacturer follows t
   const { unit } = await setup(request, model);
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   const row = page.getByTestId('instrument-row').filter({ hasText: `E2E Maint ${model}` });
   await expect(row.locator('.maintenance-no_record')).toContainText('No maintenance on record');
 

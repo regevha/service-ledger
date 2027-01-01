@@ -1,0 +1,48 @@
+id: SL-16
+title: "Worker owner column: extraction_jobs.worker_id (migration 0030)"
+owner: db-engineer
+branch: SL-16-worker-id-column
+wave: B
+depends_on: []
+migration: true
+files_touched:
+  - backend/alembic/versions/0030_job_worker_id.py
+  - backend/app/models/jobs.py
+  - backend/tests/test_migration_email_intake.py   # only the two head revision ids (lines 30, 67) change to 0030_job_worker_id; no other assertion
+  - docs/tasks/SL-16.yml
+  - docs/tasks/SL-16.md
+  - docs/PLAN.md
+read_first:
+  - docs/PLAN.md#migration-ledger
+  - docs/tasks/SL-16.yml
+  - backend/app/models/jobs.py
+  - backend/alembic/versions/0029_report_downtime_fields.py   # current head; copy its header style
+mode: team
+ui: false
+acceptance: [SL-16]
+issue: 477
+# Plan step 3.4 (D-7). The column only; SL-17 writes and reads it. Hardening task: acceptance traces
+# to docs/PLAN.md (SL-16 row), not to an AC-nn.
+#
+# Change:
+#  - New migration backend/alembic/versions/0030_job_worker_id.py: revision "0030_job_worker_id",
+#    down_revision "0029_report_downtime_fields" (the head on main 5b6c473). upgrade adds
+#    extraction_jobs.worker_id VARCHAR(255) NULL, no default, no backfill, no index (every query that
+#    reads it also filters by the primary key). downgrade drops the column.
+#  - Model: ExtractionJob.worker_id: Mapped[str | None] = mapped_column(String(255), nullable=True),
+#    next to heartbeat_at, with a one-line comment (set by the worker that claimed the job; NULL for jobs
+#    claimed before 0030). Named worker_id, not owner (P-08: 4.4's acting user).
+#  - Not exposed by the API: schemas/extraction.py ExtractionJobOut lists its fields explicitly, so it
+#    stays as it is and frontend/src/generated/api-schema.ts does not change.
+#  - Status row: set SL-16 to in-review in docs/PLAN.md when the checks below pass.
+#
+# Acceptance (testable):
+#  1. `alembic heads` prints exactly one head, 0030_job_worker_id.
+#  2. On a fresh throwaway database (service_ledger_sl16_db): `alembic upgrade head`, `alembic downgrade -1`,
+#     `alembic upgrade head` all succeed; after the downgrade the column is gone (\d extraction_jobs).
+#  3. `alembic check` reports no differences between the models and the migrated database.
+#  4. Rows that exist before the upgrade have worker_id NULL (insert a job at 0029, upgrade, select it).
+#  5. Backend test suite green unchanged (the column is nullable, nothing reads it yet);
+#     `git diff main --stat` shows only the files listed above.
+#  6. Hand-off docs/tasks/SL-16.md: revision id, column type, the commands run and what they printed;
+#     throwaway database dropped.

@@ -4,6 +4,7 @@ import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import { TIMEOUT } from './timeouts';
 import { API_BASE, seedReport } from './helpers/api';
+import { nextReportId, openAdminSection } from './helpers/ui';
 
 import { finalizeFromReview } from './finalize-helper';
 // UI review items #16-#19: the processing panel (what is being read, how long, a way out), the
@@ -13,30 +14,44 @@ import { finalizeFromReview } from './finalize-helper';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(__dirname, 'fixtures', 'synthetic-confident-scan.pdf');
 
-async function finalizeOne(page: import('@playwright/test').Page, technician: string) {
+/** Takes one scan through intake to finalized; returns the new report's id. */
+async function finalizeOne(page: import('@playwright/test').Page): Promise<string> {
   await page.goto('/#/new');
-  await page.fill('input[placeholder="Your name (optional)"]', technician);
+  const made = nextReportId(page);
   await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
+  const reportId = await made;
   await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
   await finalizeFromReview(page);
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
+  return reportId;
 }
 
 test.describe('address bar', () => {
   test('tabs are addressable: the hash follows, Refresh keeps the tab, Back returns to the last one', async ({ page }) => {
+    const current = page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]');
     await page.goto('/#/new');
-    await page.getByTestId('tab-instruments').click();
-    await expect(page).toHaveURL(/#\/instruments$/);
-    await page.getByTestId('tab-templates').click();
-    await expect(page).toHaveURL(/#\/templates$/);
+    await page.getByTestId('tab-analytics').click();
+    await expect(page).toHaveURL(/#\/analytics$/);
+    // Templates and Instruments are Admin sections since SL-240, each with its own address.
+    await openAdminSection(page, 'instruments');
+    await expect(page).toHaveURL(/#\/admin\/instruments$/);
+    await page.getByTestId('admin-nav-templates').click();
+    await expect(page).toHaveURL(/#\/admin\/templates$/);
 
     await page.reload();
-    await expect(page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]')).toHaveText('Templates');
+    await expect(current).toHaveText('Admin');
+    await expect(page.getByTestId('admin-nav-templates')).toHaveAttribute('aria-current', 'page');
 
     await page.goBack();
-    await expect(page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]')).toHaveText('Instruments');
-    await expect(page).toHaveURL(/#\/instruments$/);
+    await expect(page.getByTestId('admin-nav-instruments')).toHaveAttribute('aria-current', 'page');
+    await expect(page).toHaveURL(/#\/admin\/instruments$/);
+    // Back past Admin's first page (Email intake) returns to the last tab.
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/admin$/);
+    await page.goBack();
+    await expect(current).toHaveText('Analytics');
+    await expect(page).toHaveURL(/#\/analytics$/);
   });
 
   test('an unknown address falls back to Home', async ({ page }) => {
@@ -45,12 +60,13 @@ test.describe('address bar', () => {
   });
 
   test('an open report has its own address; Refresh keeps it open and Back returns to the list', async ({ page }) => {
-    const marker = `E2E-Nav-${Date.now()}`;
-    await finalizeOne(page, marker);
+    // The report is on a fleet unit, which has no lab manager to find its row by: it is opened by its address.
+    const reportId = await finalizeOne(page);
     await page.getByTestId('tab-reports').click();
-    await page.click(`[data-testid="report-row"]:has-text("${marker}")`);
+    await expect(page).toHaveURL(/#\/reports$/);
+    await page.goto(`/#/reports/${reportId}`);
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
-    await expect(page).toHaveURL(/#\/reports\/[0-9a-f-]{36}$/);
+    await expect(page).toHaveURL(new RegExp(`#/reports/${reportId}$`));
 
     await page.reload();
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.ui });
@@ -65,7 +81,7 @@ test.describe('address bar', () => {
 
   test('a link to a report that does not exist lands on the list, not a blank screen', async ({ page, request }) => {
     // The list only draws its table when there is at least one report.
-    await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-DeadLink-${Date.now()}` });
+    await seedReport(request, { model: 'LSRFortessa', reportType: 'repair' });
     await page.goto('/#/reports/00000000-0000-0000-0000-000000000000');
     await expect(page.locator('.report-table')).toBeVisible();
     await expect(page).toHaveURL(/#\/reports$/);
@@ -94,7 +110,7 @@ test.describe('intake flow', () => {
     // Cancel cannot stop the upload already on its way: it carries on in the background. Waiting for
     // its answer (and for the network to go quiet after it) is how the test knows the abandoned run is over.
     const abandonedUpload = page.waitForResponse((r) => r.request().method() === 'POST' && /\/reports\/[^/]+\/attachments$/.test(r.url()));
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
 
     const panel = page.getByTestId('intake-working');
     await expect(panel).toBeVisible();
@@ -119,7 +135,7 @@ test.describe('intake flow', () => {
     });
     await page.goto('/#/new');
     await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(FIXTURE));
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     await expect(page.getByTestId('field-list')).toBeVisible({ timeout: TIMEOUT.flow });
     await finalizeFromReview(page);
     // The form is still there; the buttons say what is happening and cannot be pressed twice.
@@ -132,12 +148,11 @@ test.describe('intake flow', () => {
   });
 
   test('the success screen says where to go next: no internal id, ISO date, all steps done', async ({ page }) => {
-    const marker = `E2E-Done-${Date.now()}`;
-    await finalizeOne(page, marker);
+    await finalizeOne(page);
     const panel = page.getByTestId('intake-success');
     await expect(panel.locator('code')).toHaveCount(0);
     await expect(panel).not.toContainText(/[0-9a-f]{8}\b.*finalized/);
-    await expect(panel).toContainText(/Saved on \d{4}-\d{2}-\d{2}/);
+    await expect(panel).toContainText(/Saved on [A-Z][a-z]{2} \d{1,2}, \d{4}\./);
     await expect(page.locator('.steps .step.done')).toHaveCount(3);
     await expect(page.locator('.steps .step.active')).toHaveCount(0);
 
@@ -148,7 +163,7 @@ test.describe('intake flow', () => {
   });
 
   test('"View instrument" opens the instrument the report belongs to', async ({ page }) => {
-    await finalizeOne(page, `E2E-DoneInstr-${Date.now()}`);
+    await finalizeOne(page);
     await page.getByTestId('intake-view-instrument').click();
     await expect(page.locator('.back-link')).toBeVisible({ timeout: TIMEOUT.ui });
     await expect(page).toHaveURL(/#\/reports\/instrument\/[0-9a-f-]{36}$/);
@@ -158,7 +173,7 @@ test.describe('intake flow', () => {
     // The sample work order's name is one of the stub's "needs confirming" markers (see manual-confirm.spec.ts).
     await page.goto('/#/new');
     await page.getByTestId('intake-file-input').setInputFiles(uniqueFixture(path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf')));
-    await page.click('button:has-text("Upload & classify")');
+    await page.click('button:has-text("Upload & read")');
     const hint = page.locator('.section:has(.section-title:has-text("Detected from the document")) .hint-text');
     await expect(hint).toBeVisible({ timeout: TIMEOUT.flow });
     // The sample's report type is unclear, so the line names it instead of the general request.

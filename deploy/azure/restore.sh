@@ -10,8 +10,10 @@
 # Optional: NO_FILES=1            restore the database only
 #           SKIP_SAFETY_BACKUP=1  do not back up the current state first (not recommended)
 #           MY_IP=...             this machine's public address, if it cannot be looked up
-# The API and the worker are stopped while it runs and started again at the end. The restore runs as
-# one transaction: if it fails, the database is left as it was. A dump older than the deployed code
+# The API and the worker are stopped while it runs and started again at the end; the email poller's schedule
+# (if email intake is set up) is held and put back at the end. The restore runs as
+# one transaction (the schema is dropped and recreated first, so a database that is newer than the
+# backup is fine): if it fails, the database is left as it was. A dump older than the deployed code
 # comes back with the old schema; run ./deploy/azure/update.sh <name> afterwards to migrate it.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,6 +40,7 @@ fi
 
 open_database
 APPS_STOPPED=0
+POLLER_HELD=0
 # shellcheck source=_apps.sh
 source "$HERE/_apps.sh"
 mapfile -t APPS < <(deployed_apps)
@@ -52,7 +55,13 @@ start_apps() {
     done
   fi
 }
-cleanup() { start_apps; close_database; }
+release_held_poller() {
+  if [[ "$POLLER_HELD" == "1" ]]; then
+    echo "== Email poller"
+    release_poller || echo "   could not put the poller's schedule back; run ./deploy/azure/resume.sh $NAME" >&2
+  fi
+}
+cleanup() { rm -f "${RESTORE_SQL:-}"; start_apps; release_held_poller; close_database; }
 trap cleanup EXIT
 
 echo "== Stopping the API and the worker"
@@ -65,6 +74,19 @@ for app in "${APPS[@]}"; do
   echo "   $app stopped"
 done
 
+if poller_exists; then
+  # A poller run would read new mail into the database that is about to be replaced.
+  # If pause.sh held it already, it stays held after the restore (the apps are started either way).
+  echo "== Holding the email poller"
+  if [[ -n "$(poller_held_cron)" ]]; then
+    echo "   held already by pause.sh; it stays held (run ./deploy/azure/resume.sh $NAME to release it)"
+    az containerapp job stop -g "$RG" -n "job-email-$NAME" -o none 2>/dev/null || true
+  else
+    hold_poller || { echo "Not restoring while the poller may still run." >&2; exit 1; }
+    POLLER_HELD=1
+  fi
+fi
+
 if az containerapp job show -g "$RG" -n "job-worker-$NAME" -o none 2>/dev/null; then
   # WORKER_MODE=job: stop worker runs in progress. The scheduled run (every 15 minutes) can still fire
   # during the restore; it waits on the restore's locks and then sees the restored data.
@@ -75,8 +97,21 @@ if az containerapp job show -g "$RG" -n "job-worker-$NAME" -o none 2>/dev/null; 
 fi
 
 echo "== Restoring the database (one transaction)"
-pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction --exit-on-error \
-  --dbname="$PGDATABASE" "$IN/database.dump"
+# The dump is turned into a SQL script first and run by psql in one transaction that starts by dropping and
+# recreating the schema. pg_restore --clean drops only what the dump contains, so it fails when the database is
+# newer than the backup: tables added by later migrations (intake_files, report_sources, ...) still point at
+# reports and block it. The script is written to a file, and only run when pg_restore finished, so a failed read
+# can never commit half a database. Any error rolls everything back and the database stays as it was.
+RESTORE_SQL="$(mktemp)"
+{
+  echo "DROP SCHEMA public CASCADE;"
+  echo "CREATE SCHEMA public;"
+  echo "GRANT USAGE ON SCHEMA public TO PUBLIC;"
+} > "$RESTORE_SQL"
+pg_restore --no-owner --no-privileges -f - "$IN/database.dump" >> "$RESTORE_SQL" \
+  || { echo "could not read $IN/database.dump; the database was not touched" >&2; exit 1; }
+PGOPTIONS="-c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 --single-transaction \
+  -o /dev/null -d "$PGDATABASE" -f "$RESTORE_SQL"
 
 if [[ "${NO_FILES:-0}" != "1" && -d "$IN/attachments" ]]; then
   echo "== Copying the scanned files back to the share"

@@ -1,0 +1,26 @@
+id: SL-212
+title: 'Flaky phone search test (#332): the filter bar no longer overwrites a search set from outside'
+owner: lead
+branch: SL-212-filter-bar-keeps-outside-search
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/components/ReportFilterBar.tsx
+- frontend/src/components/ReportFilterBarOutsideChange.test.tsx
+- docs/tasks/SL-212.yml
+- docs/tasks/SL-212.md
+read_first:
+- frontend/src/components/ReportFilterBar.tsx (the two delayed effects for the lab manager and search fields)
+- frontend/src/keptSearchContext.ts (useKeptSearchSync)
+mode: direct
+ui: false
+acceptance: []
+# Direct change (owner picked it, 2026-12-17). Cause: on mount the filter bar starts a 300 ms timer that writes its
+# own starting lab manager and search text into the filters. When a question is asked within that pause (the phone
+# test asks right after opening Reports), the kept search's filters arrive first and the timer then removes the lab
+# manager; the Reports screen sees its filters differ from the kept search and drops the search, so the search line
+# vanishes. Fix: send typed text only when it differs from what the filters last took. Acceptance: a Vitest test that
+# sets the lab manager and search from outside during the first pause fails on the old code and passes on the new;
+# typing still reaches the filters after the pause; oxlint, tsc and npm test pass; CI's phone e2e passes.
+# Not a visible UI change (no screenshot needed).

@@ -1,0 +1,45 @@
+id: SL-241
+title: 'Instrument page: the work timeline lists undated reports, opens a report from its row and shows photo counts; Report history is removed'
+owner: frontend-dev
+branch: SL-241-timeline-replaces-report-history
+wave: 2
+depends_on: [SL-240]
+migration: false
+issue: 677
+files_touched:
+- frontend/src/components/WorkTimeline.tsx
+- frontend/src/components/WorkTimeline.test.tsx
+- frontend/src/components/InstrumentTrendChart.tsx
+- frontend/src/components/InstrumentDetailScreen.tsx
+- frontend/src/components/InstrumentDetailScreen.test.tsx
+- frontend/src/App.css
+- frontend/tests/e2e/helpers/ui.ts
+- frontend/tests/e2e/back-where-you-came-from.spec.ts
+- frontend/tests/e2e/downtime-charts.spec.ts
+- frontend/tests/e2e/instrument-detail.spec.ts
+- frontend/tests/e2e/instrument-trend.spec.ts
+- frontend/tests/e2e/lab-manager.spec.ts
+- frontend/tests/e2e/phone-bugs.spec.ts
+- frontend/tests/e2e/phone-layout.spec.ts
+- frontend/tests/e2e/report-photos.spec.ts
+- docs/tasks/SL-241.yml
+- docs/tasks/SL-241.md
+read_first:
+- GitHub issue #677 and its two comments (the lead's check of what Report history shows that the timeline does not, and the decision; `gh api repos/regevha/service-ledger/issues/677/comments --jq '.[].body'`)
+- frontend/src/components/InstrumentDetailScreen.tsx (Report history, the stat tiles, how a row opens a report via onOpenReport)
+- frontend/src/components/WorkTimeline.tsx (the timeline, its table, the undated note, the dot card's Open link)
+- frontend/src/components/InstrumentTrendChart.tsx (InstrumentTrendSection: the picker, Work dates as the default view, the phone fold)
+mode: team
+ui: true
+acceptance:
+- The work timeline's table lists every report of the instrument, those with no work date too (after the dated ones, with the date shown as "No date" or similar), so nothing that Report history listed is lost.
+- Each row of that table opens the report, the same way a Report history row does today (same in-app route and Back), by click, tap and keyboard.
+- Each row shows the report's photo count where Report history showed it (same rule - only when photos are enabled and the count is above 0).
+- The work timeline's table (not the chart) also shows on a phone without unfolding the Trend section, or the section starts open on the instrument page; pick one and say which. The work timeline also shows when the Trend fields fail to load (it needs only the reports); picking a numeric field in the Trend picker may replace it, as today.
+- Report history (the heading and its table) is removed from the instrument page. The two stat tiles stay.
+- Tests: component tests for the new rows (undated, open, photo count) and browser tests moved from the Report history rows to the timeline rows; every existing e2e still passes.
+# Owner decisions (issue #677, 2026-12-31/2027-01-01): remove Report history because the timeline shows the same reports;
+# the timeline first gets undated reports, rows that open the report and photo counts, in the same change (approved by the
+# coordinator under the owner's standing rule). UI task: frontend-dev checks it in the running app at phone, tablet and
+# desktop widths; e2e-tester updates the browser tests on the same branch afterwards. Starts after SL-240 merges
+# (four e2e files overlap). No backend change.

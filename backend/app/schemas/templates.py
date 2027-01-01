@@ -263,6 +263,13 @@ class TemplateFieldIn(BaseModel):
     # May be left empty: when the form does not state it, an empty value is the
     # right answer and the review screen does not flag it.
     optional: bool = False
+    # Not printed on the form: the model infers it and a person may correct it.
+    # Unlike filled_by_person it is not always flagged for checking; the two are
+    # never set on the same field.
+    inferred_by_model: bool = False
+    # The confidence, as a fraction, from which an inferred value is accepted.
+    # None means the global field_confidence_threshold.
+    accept_level: float | None = Field(default=None, gt=0, le=1)
     # Where on a sample PDF this field was picked; absent for fields typed by hand.
     source: FieldSource | None = None
 
@@ -276,6 +283,11 @@ class TemplateFieldIn(BaseModel):
                 f"'{REPORT_DATE_KEY}' is reserved — every report's service date is already read from the document"
             )
         self.name = name
+
+        if self.inferred_by_model and self.filled_by_person:
+            raise ValueError(f"Field '{name}': inferred_by_model and filled_by_person cannot both be set")
+        if self.accept_level is not None and not self.inferred_by_model:
+            raise ValueError(f"Field '{name}': accept_level is only valid with inferred_by_model")
 
         wants_options = self.type in _OPTIONS_FIELD_TYPES
         if wants_options and not self.options:

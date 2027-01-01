@@ -1,0 +1,38 @@
+name: pr-handoff
+
+# Separate from team-checks.yml on purpose: this check must rerun when the PR description is edited
+# (`edited`), and the other team checks should not rerun on every title or description edit.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+# Least privilege: the job only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  handoff:
+    name: task PR description has a hand-off note
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install PyYAML
+        run: python3 -m pip install --break-system-packages pyyaml==6.0.2
+      - name: Self-test the hand-off check
+        run: python3 scripts/ci/check_handoff.py --self-test
+      - name: Check the PR description
+        # The description reaches the script through the environment, never through the shell command line.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BRANCH: ${{ github.head_ref }}
+          BASE: origin/${{ github.base_ref }}
+        run: python3 scripts/ci/check_handoff.py "$BRANCH" "$BASE"

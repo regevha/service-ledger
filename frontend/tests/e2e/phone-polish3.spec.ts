@@ -11,7 +11,7 @@ import { showFlatList } from './helpers/ui';
 test.describe('on a phone', { tag: '@phone' }, () => {
 
   test('Reports: one Sort by menu replaces the row of column names, and it sorts', async ({ page, request }) => {
-    await request.post(`${API_BASE}/reports`, { data: { technician_name: `E2E-Sort-${Date.now()}` } });
+    await request.post(`${API_BASE}/reports`, { data: {} });
     await page.goto('/#/reports');
     await showFlatList(page);
     const select = page.getByTestId('sort-select');
@@ -31,7 +31,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
   });
 
   test('Instruments: Delete is in a ⋯ menu, and still asks before deleting', async ({ page }) => {
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     await expect(page.getByTestId('instrument-row').first()).toBeVisible({ timeout: TIMEOUT.ui });
     await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: /^More actions for/ }).first().click();
@@ -39,8 +39,8 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.banner-warn, [role="alertdialog"]').first()).toBeVisible();
   });
 
-  test('Templates: the title has its own line and Compare / Field aliases are in a menu', async ({ page }) => {
-    await page.goto('/#/templates');
+  test('Templates: the title has its own line and Compare, field aliases, export and import are in the menu', async ({ page }) => {
+    await page.goto('/#/admin/templates');
     const title = page.locator('.templates-head .section-title');
     await expect(title).toBeVisible({ timeout: TIMEOUT.ui });
     const newBtn = page.getByRole('button', { name: '+ New template' });
@@ -48,7 +48,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     expect(n!.y).toBeGreaterThan(t!.y + t!.height - 1); // under the title, not beside it
     await expect(page.locator('#compare-templates')).toHaveCount(0);
     await page.getByRole('button', { name: 'More template actions' }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Compare templates', 'Field aliases']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Compare templates', 'Field aliases', 'Export templates', 'Import templates']);
   });
 
   test('Analytics bars: the number is on the name line, the bar under it, and an empty bar is just "none"', async ({ page }) => {
@@ -56,7 +56,14 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     const toggle = page.locator('.chart-toggle', { hasText: 'Finalized reports per instrument' }).first();
     await expect(toggle).toBeVisible({ timeout: TIMEOUT.ui });
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-    const row = page.locator('.bar-row').first();
+    // The table comes first: the model, institution and serial sit under the name, and the switch scrolls away.
+    const table = page.getByTestId('reports-per-instrument-table');
+    await expect(table.locator('.count-sub').first()).toBeVisible();
+    await expect(table.locator('thead .count-wide').first()).toBeHidden();
+    const viewSwitch = page.getByRole('group', { name: 'Show reports per instrument as' });
+    await expect(viewSwitch).toHaveCSS('position', 'static');
+    await viewSwitch.getByRole('button', { name: 'Chart' }).click();
+    const row = page.getByTestId('reports-per-instrument-chart').locator('.bar-row').first();
     await expect(row).toBeVisible();
     const [label, value, track] = await Promise.all([
       row.locator('.bar-row-label').boundingBox(),
@@ -80,7 +87,7 @@ test('on a wide screen: Delete stays a button, the sort row stays, the old wordi
   // The sort row only shows above a list with reports in it.
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-WideSort-${Date.now()}` });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/#/instruments');
+  await page.goto('/#/admin/instruments');
   await expect(page.getByRole('button', { name: 'Delete', exact: true }).first()).toBeVisible({ timeout: TIMEOUT.ui });
   await page.goto('/#/reports');
   await showFlatList(page);

@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -27,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.config import get_settings
-from app.services import prompt_gate
+from app.services import model_provider, prompt_gate
 from app.services.claude_client import (
     call_claude_tool,
     extract_tool_use,
@@ -121,7 +122,8 @@ def wanted(parsed: Parsed) -> bool:
 
 
 def enabled() -> bool:
-    return bool(settings.model_calls_enabled and settings.search_model_enabled and (settings.anthropic_api_key or settings.model_provider == "codex"))
+    return bool(settings.model_calls_enabled and settings.search_model_enabled
+                and (settings.anthropic_api_key or settings.model_provider in ("codex", "claude_cli")))
 
 
 def _tool() -> dict[str, Any]:
@@ -169,7 +171,7 @@ def _system_prompt(model_names: list[str], place_names: list[str], field_names: 
         "into date_from and date_to (inclusive, YYYY-MM-DD). Use only one of the two for 'since' or 'before'.\n"
         "Instrument models (copy one name exactly, or leave empty; choose the one whose name contains the word the question uses, such as 'Aria' for FACSAria III):\n"
         f"{names}\n"
-        "Places (copy one name exactly, or leave empty; a short form such as 'Bar-Ilan' means the full name in the list):\n"
+        "Places (copy one name exactly, or leave empty; a short form such as 'Alpha' means the full name in the list):\n"
         f"{places}\n"
         "Number fields (a condition on one of these is field, op and value; copy one name exactly, or leave empty; the words that name the field never go in text; "
         "if no name in the list fits, the whole request goes in not_supported, for example 'tubing length above 3', and text stays empty):\n"
@@ -211,7 +213,7 @@ def _model_id(name: str, known: Known) -> tuple[str, str] | None:
 
 
 def _place_id(name: str, known: Known) -> tuple[str, str] | None:
-    """A place by its full name, or by a short form that fits exactly one place ("Bar-Ilan" for "Bar-Ilan University")."""
+    """A place by its full name, or by a short form that fits exactly one place ("Alpha" for "Alpha University")."""
     key = re.sub(r"[^a-z0-9]+", "", name.lower())
     if not key:
         return None
@@ -384,6 +386,13 @@ def parse(text: str, known: Known, today: date, db: Session | None = None) -> Pa
         logger.warning("Model-backed search skipped: daily cap of %s reached", settings.search_model_daily_cap)
         rules.source = "rules_fallback"
         return rules
+    with model_provider.recording_calls() as calls:
+        result = _model_answer(rules, text, known, today)
+    _keep_search_calls(calls, used=result.source == "ai")
+    return result
+
+
+def _model_answer(rules: Parsed, text: str, known: Known, today: date) -> Parsed:
     try:
         data = _call_model(text, known, today, [p["label"] for p in rules.understood if p["key"] != "q"])
         return merge(rules, data, known)
@@ -396,6 +405,22 @@ def parse(text: str, known: Known, today: date, db: Session | None = None) -> Pa
         return rules
 
 
+def _keep_search_calls(calls: list[model_provider.ModelCall], *, used: bool) -> None:
+    """Keep this search's calls for Recent model calls (on the local picker only). A call that
+    answered but whose answer the search did not use (cut off, unusable) is a fallback: the
+    rules answered; a call that raised stays failed."""
+    path = settings.local_model_provider_file
+    if path is None:
+        return
+    for call in calls:
+        if not used and call.outcome == "succeeded":
+            call = replace(call, outcome="fallback")
+        try:
+            model_provider.save_search_call(path, call)
+        except OSError:
+            logger.warning("Could not keep the AI search call for Recent model calls")
+
+
 def _user_message(text: str, today: date, understood: list[str] | None) -> str:
     lines = [f"Today is {today.isoformat()}."]
     if understood:
@@ -404,11 +429,16 @@ def _user_message(text: str, today: date, understood: list[str] | None) -> str:
     return "\n".join(lines)
 
 
-def _call_model(text: str, known: Known, today: date, understood: list[str] | None = None) -> dict[str, Any]:
+def _search_client() -> Any:
+    """The Claude API client with the search's own short timeout and no retries."""
     client = _get_client()
     with_options = getattr(client, "with_options", None)
     if callable(with_options):
         client = with_options(timeout=settings.search_model_timeout_seconds, max_retries=0)
+    return client
+
+
+def _call_model(text: str, known: Known, today: date, understood: list[str] | None = None) -> dict[str, Any]:
     names = sorted({name for _, name in known.models})
     field_names = sorted(known.fields)
     place_names = sorted({name for _, name in known.places})
@@ -421,7 +451,7 @@ def _call_model(text: str, known: Known, today: date, understood: list[str] | No
         "messages": [{"role": "user", "content": _user_message(text, today, understood)}],
     }
     response = call_claude_tool(
-        client=client,
+        make_client=_search_client,
         request_kwargs=request_kwargs,
         error_cls=SearchError,
         logger=logger,
@@ -429,6 +459,7 @@ def _call_model(text: str, known: Known, today: date, understood: list[str] | No
         verb="search",
         gerund="reading a search question",
         noun="search",
+        task="search",
     )
     raise_if_truncated(response, error_cls=SearchError, noun="search answer")
     tool_use = extract_tool_use(

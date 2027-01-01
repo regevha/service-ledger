@@ -1,0 +1,48 @@
+id: SL-173
+title: 'Edit on a finalized report reopens it (issue #504)'
+owner: frontend-dev
+branch: SL-173-edit-reopens-report
+wave: 2
+depends_on:
+- SL-172
+migration: false
+files_touched:
+- frontend/src/api/reports.ts
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/ReviewScreen.tsx
+- frontend/src/components/review/ReviewActions.tsx
+- frontend/src/components/review/ConfirmBanners.tsx
+- frontend/src/components/ReportDetailScreen.reopen.test.tsx
+- frontend/tests/e2e/edit-helper.ts
+- frontend/tests/e2e/downtime-entry.spec.ts
+- frontend/tests/e2e/phone-bugs.spec.ts
+- frontend/tests/e2e/phone-layout.spec.ts
+- frontend/tests/e2e/phone-polish.spec.ts
+- frontend/tests/e2e/reports-search.spec.ts
+- frontend/tests/e2e/review-screen-ux.spec.ts
+- docs/tasks/SL-173.yml
+# SL-172's files: the two tasks ship in one PR (lead, 2026-12-14). Between separate merges, Edit on a finalized
+# report would fail and the e2e suite cannot pass with only the server half, so SL-172 lands inside this PR.
+- backend/app/routers/reports.py
+- backend/tests/test_report_reopen.py
+- backend/tests/test_downtime.py
+- backend/tests/test_report_search.py
+- frontend/src/generated/api-schema.ts
+- docs/tasks/SL-172.md
+read_first:
+- docs/features/report-photos/API.md#report-status-issue-504
+- docs/features/report-photos/PLAN.md#changing-photos-after-a-report-is-finalized-decided
+- frontend/src/components/ReportDetailScreen.tsx
+- frontend/src/components/review/ConfirmBanners.tsx
+mode: team
+ui: true
+acceptance:
+- AC-02a
+# Issue #504. Edit on a finalized report keeps its confirm, whose text now says: "Reopen this report? It goes back
+# to in review and leaves the finalized counts until you finalize it again." Buttons: Reopen (primary) and Cancel.
+# Reopen calls POST /reports/{id}/reopen, then the page shows the report as in review: the form is editable and the
+# actions are the normal ones (Save, Save and finalize); there is no separate Edit state or Cancel edit any more.
+# A failed reopen shows the server's detail in the existing banner and leaves the report finalized.
+# Lead assumption: leaving without finalizing keeps the report in review. The e2e helper and specs that edit a
+# finalized report follow the new button and finalize again where they expect a finalized report (the lead
+# assigns these e2e edits to this task so the change lands in one PR). Look at the running app on phone and desktop.

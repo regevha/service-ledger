@@ -1,0 +1,30 @@
+id: SL-150
+title: "Team sync from core 9faf8e4 (safe files)"
+owner: lead
+branch: team-sync-SL-150-core-9faf8e4
+wave: sync
+depends_on: []
+mode: direct
+migration: false
+files_touched:
+  - docs/team/lead.md
+  - docs/team/lessons.md
+  - .claude/agents/area-owner.md
+  - .claude/agents/chore.md
+  - .claude/agents/reviewer-light.md
+  - .github/ISSUE_TEMPLATE/defect.yml
+  - .github/ISSUE_TEMPLATE/task.yml
+  - .github/pull_request_template.md
+  - docs/tasks/README.md
+  - scripts/ci/check_task_scope.py
+  - scripts/ci/check_alembic_heads.py
+  - scripts/ci/check_handoff.py
+  - scripts/team/lead_lock.py
+  - scripts/team/team_status.py
+  - .github/workflows/team-checks.yml
+  - .github/workflows/pr-handoff.yml
+acceptance: [SL-150]
+issue: 452
+# Renumbered from SL-141 (and SL-140 for the SYNC_FILES step, merged in #454): those IDs were already used by open
+# PRs #442 and #443. Not synced (held back, see #455): CLAUDE.md and all eleven existing .claude/agents/*.md;
+# docs/team/process.md is the repo's own.

@@ -32,7 +32,7 @@ def _setup(client, monkeypatch, during=None):
     monkeypatch.setattr(claude_client.settings, "view_prompts", False)
     fake = SimpleNamespace(messages=_Messages())
     monkeypatch.setattr(classification, "_get_client", lambda: fake)
-    report = client.post("/reports", json={"technician_name": "Cancel"}).json()
+    report = client.post("/reports", json={}).json()
     att = client.post(
         f"/reports/{report['id']}/attachments",
         files={"file": ("scan.pdf", b"%PDF-1.4 cancel", "application/pdf")},

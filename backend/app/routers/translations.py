@@ -22,6 +22,7 @@ from app import models, schemas
 from app.db import get_db
 from app.job_trigger import notify_job_queued
 from app.services.job_limits import enforce_job_limits
+from app.services.reread import require_in_review, require_no_read_in_flight
 from app.services.translation import current_translation
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,9 @@ def translate_attachment(
     attachment = _get_attachment(db, attachment_id)
     if attachment.report.status == models.ReportStatus.finalized:
         raise HTTPException(409, "Cannot translate an attachment on a finalized report.")
+    reread = bool(payload and payload.reread)
+    if reread:
+        require_in_review(attachment.report)
     in_flight = (
         db.query(models.ExtractionJob)
         .filter(
@@ -94,13 +98,20 @@ def translate_attachment(
     )
     if in_flight is not None:
         raise HTTPException(409, "A translation of this document is already in progress.")
+    if reread:
+        require_no_read_in_flight(db, attachment_id, (models.ExtractionJobKind.extract,))
     enforce_job_limits(db, attachment_id, models.ExtractionJobKind.translate)
 
+    params: dict = {}
+    if payload and payload.include_pages:
+        params["include_pages"] = payload.include_pages
+    if reread:
+        params["reread"] = True
     job = models.ExtractionJob(
         attachment_id=attachment_id,
         kind=models.ExtractionJobKind.translate,
         status=models.ExtractionJobStatus.pending,
-        params={"include_pages": payload.include_pages} if payload and payload.include_pages else None,
+        params=params or None,
         started_at=datetime.now(timezone.utc),
     )
     db.add(job)
@@ -152,6 +163,10 @@ def accept_translation(
     translation.accepted_text = payload.accepted_text if payload and payload.accepted_text is not None else translation.model_text
     translation.status = models.TranslationStatus.accepted
     translation.accepted_at = datetime.now(timezone.utc)
+    # A re-read translation takes effect when accepted: the one it replaces becomes history.
+    for other in translation.attachment.translations:
+        if other.id != translation.id and other.status != models.TranslationStatus.superseded:
+            other.status = models.TranslationStatus.superseded
     db.commit()
     db.refresh(translation)
     return translation
@@ -163,7 +178,12 @@ def discard_translation(translation_id: uuid.UUID, db: Session = Depends(get_db)
     translation = _get_reviewable(db, translation_id)
     if translation.status not in (models.TranslationStatus.pending_review, models.TranslationStatus.accepted):
         raise HTTPException(409, f"This translation is {translation.status.value} and cannot be discarded.")
-    translation.status = models.TranslationStatus.discarded
+    # During a re-read an accepted translation is still in force: the discarded new one is history only.
+    in_force = any(
+        other.id != translation.id and other.status == models.TranslationStatus.accepted
+        for other in translation.attachment.translations
+    )
+    translation.status = models.TranslationStatus.superseded if in_force else models.TranslationStatus.discarded
     db.commit()
     db.refresh(translation)
     return translation

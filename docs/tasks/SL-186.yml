@@ -1,0 +1,27 @@
+id: SL-186
+title: Photos decode shrunk first and stop at their own lower pixel ceiling (code review finding 1)
+owner: backend-dev
+branch: SL-186-photo-pixel-ceiling
+wave: 6
+depends_on: []
+migration: false
+files_touched:
+- backend/app/config.py
+- backend/app/services/report_photos.py
+- backend/.env.example
+- backend/tests/test_report_photos_service.py
+- docs/features/report-photos/PRODUCT.md
+- docs/features/report-photos/API.md
+- docs/tasks/SL-186.yml
+read_first:
+- backend/app/services/report_photos.py (_check_pixel_ceiling, _decode)
+- backend/app/config.py (the report photos settings)
+mode: direct
+ui: false
+acceptance:
+- AC-23
+# Code review finding 1 (medium): a PNG or WebP photo near the scan pixel ceiling decodes at full size and is
+# copied several times before it is shrunk. Owner said yes on 2026-12-15 to shrinking first and to a lower
+# photo pixel ceiling, which changes AC-23's "existing pixel ceiling". New setting REPORT_PHOTOS_MAX_PIXELS,
+# default 25 MP; the lower of it and MAX_IMAGE_PIXELS_TOTAL applies. Decode: draft, load, thumbnail to 2000 px,
+# then turn by EXIF and convert to RGB on the small copy.

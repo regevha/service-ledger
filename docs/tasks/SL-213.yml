@@ -1,0 +1,28 @@
+id: SL-213
+title: 'Email intake treats Hebrew service reports like English ones (redo of #609)'
+owner: lead
+branch: SL-213-email-intake-hebrew-relevance
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- backend/app/services/email_intake.py
+- backend/tests/test_email_edge_cases.py
+- docs/tasks/SL-213.yml
+- docs/tasks/SL-213.md
+read_first:
+- backend/app/services/email_intake.py (_SERVICE, _INSTRUMENT, _OTHER, _relevance, _receipt_type_hint)
+- backend/app/services/report_keywords.py (the Hebrew terms the HTML check already uses)
+- backend/app/services/translation.py (module docstring: a Hebrew text layer is stored in visual order)
+mode: direct
+ui: false
+acceptance: []
+# Direct change (owner asked for a review of #609, 2026-12-18; redo decided by the coordinator under the owner's
+# standing instruction). Email intake's relevance check knew only English words, so a Hebrew service report with a
+# good text layer always went to the "unsure" queue. Add the Hebrew terms that report_keywords.py already uses, and
+# also match them on each line read backwards, because a Hebrew PDF text layer is often stored in visual (reversed)
+# order. A fully Hebrew report goes to needs_report_type (a person picks the type); it loads by itself only when
+# _receipt_type_hint finds a type, which is English-only and unchanged. Acceptance: test_relevance_rules covers
+# Hebrew in logical and in visual order (refused, held, needs_report_type, loaded); the email intake tests and ruff
+# pass; CI green. Email intake change: the live Gmail acceptance check (docs/features/email-intake/DEMO.md) is the
+# owner's before merge.

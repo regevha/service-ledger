@@ -8,6 +8,8 @@ import {
   type Manufacturer,
 } from '../api';
 import { showToast } from '../toast';
+import { LoadError } from './LoadError';
+import { useFormLeaveGuard } from '../navigationGuard';
 
 /**
  * The Makers list under the Instruments tab. A maker is a record of its own: "BD" and
@@ -31,37 +33,50 @@ function MakerForm({
   onCancel: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(existing?.name ?? '');
-  const [aliases, setAliases] = useState((existing?.aliases ?? []).join('; '));
+  // What the form opened with: it has unsaved edits while it differs from this.
+  const [opened] = useState(() => ({ name: existing?.name ?? '', aliases: (existing?.aliases ?? []).join('; ') }));
+  const [name, setName] = useState(opened.name);
+  const [aliases, setAliases] = useState(opened.aliases);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function save() {
+  async function save(): Promise<boolean> {
     setSaving(true);
     setError(null);
     const payload = { name: name.trim(), aliases: parseAliases(aliases) };
     try {
       if (existing) await updateManufacturer(existing.id, payload);
       else await createManufacturer(payload);
-      showToast(existing ? 'Maker saved' : 'Maker added');
+      showToast(existing ? 'Manufacturer saved' : 'Manufacturer added');
       onSaved();
+      return true;
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not save this maker.');
+      setError(e instanceof ApiError ? e.message : 'Could not save this manufacturer.');
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  const leave = useFormLeaveGuard(name !== opened.name || aliases !== opened.aliases, async () => {
+    if (saving) return false;
+    if (name.trim() === '') {
+      setError('Not saved: the manufacturer needs a name.');
+      return false;
+    }
+    return save();
+  });
+
   return (
     <div className="section">
-      <button type="button" className="btn small back-link" onClick={onCancel}>
-        ← Back to makers
+      <button type="button" className="btn small back-link" onClick={() => leave(onCancel)}>
+        ← Back to manufacturers
       </button>
-      <div className="section-title">{existing ? `Edit ${existing.name}` : 'New maker'}</div>
+      <div className="section-title">{existing ? `Edit ${existing.name}` : 'New manufacturer'}</div>
       {error && <div className="banner banner-crit">{error}</div>}
       {existing && existing.name !== name.trim() && (existing.instrument_count > 0 || existing.model_count > 0) && (
         <div className="banner banner-warn">
-          The maker of {plural(existing.instrument_count, 'instrument')} and {plural(existing.model_count, 'model')} will become “
+          The manufacturer of {plural(existing.instrument_count, 'instrument')} and {plural(existing.model_count, 'model')} will become “
           {name.trim() || 'empty'}”.
         </div>
       )}
@@ -84,14 +99,14 @@ function MakerForm({
         </label>
       </div>
       <div className="muted alias-hint">
-        Case, spaces and punctuation are ignored. A name or other name can belong to only one maker.
+        Case, spaces and punctuation are ignored. A name or other name can belong to only one manufacturer.
       </div>
       <div className="cta-row">
-        <button type="button" className="btn" onClick={onCancel} disabled={saving}>
+        <button type="button" className="btn" onClick={() => leave(onCancel)} disabled={saving}>
           Cancel
         </button>
         <button type="button" className="btn primary" onClick={() => void save()} disabled={saving || name.trim() === ''}>
-          {saving ? 'Saving…' : existing ? 'Save changes' : 'Add maker'}
+          {saving ? 'Saving…' : existing ? 'Save changes' : 'Add manufacturer'}
         </button>
       </div>
     </div>
@@ -102,6 +117,8 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
   const [makers, setMakers] = useState<Manufacturer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Why the list could not be loaded: shown with Try again in place of the list, never as "No makers yet".
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<{ kind: 'list' } | { kind: 'create' } | { kind: 'edit'; maker: Manufacturer }>({ kind: 'list' });
   const [pendingDelete, setPendingDelete] = useState<Manufacturer | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,9 +126,10 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
   const load = useCallback(async () => {
     try {
       setMakers(await listManufacturers());
+      setLoadError(null);
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load the makers.');
+      setLoadError(e instanceof ApiError ? e.message : 'Could not load the manufacturers.');
     } finally {
       setLoading(false);
     }
@@ -127,7 +145,7 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
     setBusy(true);
     try {
       await deleteManufacturer(pendingDelete.id);
-      showToast('Maker deleted');
+      showToast('Manufacturer deleted');
       setPendingDelete(null);
       await load();
       onChanged();
@@ -152,21 +170,21 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
   return (
     <div className="section" id="makers-section">
       <div className="section-title-row">
-        <div className="section-title">Makers</div>
+        <div className="section-title">Manufacturers</div>
         <button type="button" className="btn small primary" onClick={() => setMode({ kind: 'create' })}>
-          + New maker
+          + New manufacturer
         </button>
       </div>
       <p className="hint-text">
-        A maker is kept once, here. Typing one of its other names on an instrument or model stores the maker’s name. Makers are never merged on
+        A manufacturer is kept once, here. Typing one of its other names on an instrument or model stores the manufacturer’s name. Manufacturers are never merged on
         their own.
       </p>
 
       {error && <div className="banner banner-warn">{error}</div>}
 
       {pendingDelete && (
-        <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete maker">
-          <div>Delete the maker “{pendingDelete.name}”? It has no instruments or models. This cannot be undone.</div>
+        <div className="banner banner-crit" role="alertdialog" aria-label="Confirm delete manufacturer">
+          <div>Delete the manufacturer “{pendingDelete.name}”? It has no instruments or models. This cannot be undone.</div>
           <button type="button" className="btn small danger solid" onClick={() => void confirmDelete()} disabled={busy}>
             Confirm delete
           </button>{' '}
@@ -179,14 +197,22 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
       {loading ? (
         <div className="working-panel">
           <div className="spinner" />
-          <div>Loading makers…</div>
+          <div>Loading manufacturers…</div>
         </div>
+      ) : loadError ? (
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            setLoading(true);
+            void load();
+          }}
+        />
       ) : makers.length === 0 ? (
-        <div className="empty-hint">No makers yet.</div>
+        <div className="empty-hint">No manufacturers yet.</div>
       ) : (
         <div className="template-table">
           <div className="instrument-row maker-row template-row-head">
-            <span>Maker</span>
+            <span>Manufacturer</span>
             <span>Other names</span>
             <span>Instruments</span>
             <span>Models</span>
@@ -196,7 +222,7 @@ export function MakersManager({ onChanged }: { onChanged: () => void }) {
             const used = m.instrument_count > 0 || m.model_count > 0;
             return (
               <div className="instrument-row maker-row template-row-body" data-testid="maker-row" key={m.id}>
-                <span data-label="Maker">{m.name}</span>
+                <span data-label="Manufacturer">{m.name}</span>
                 <span data-label="Other names" data-empty={m.aliases.length ? undefined : ''}>{m.aliases.length ? m.aliases.join('; ') : '—'}</span>
                 <span data-label="Instruments">{m.instrument_count}</span>
                 <span data-label="Models">{m.model_count}</span>

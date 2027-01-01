@@ -7,6 +7,7 @@ import shutil
 import uuid
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
@@ -27,9 +28,19 @@ IN_FLIGHT_JOB_STATUSES = (
 
 
 def count_in_flight_jobs(db: Session, attachment_ids: list[uuid.UUID]) -> int:
-    """How many pending/classifying/extracting jobs these attachments have."""
+    """How many unfinished jobs (IN_FLIGHT_JOB_STATUSES) these attachments have.
+
+    Locks every job row of the attachments, finished ones included, until the caller's commit:
+    a worker whose job was failed under it may still be about to write, and it locks the job row
+    first (job_queue._own_job). Deletion must take the job rows before the report for the same reason."""
     if not attachment_ids:
         return 0
+    db.execute(
+        select(models.ExtractionJob.id)
+        .where(models.ExtractionJob.attachment_id.in_(attachment_ids))
+        .order_by(models.ExtractionJob.id)
+        .with_for_update()
+    ).all()
     return (
         db.query(models.ExtractionJob)
         .filter(

@@ -54,12 +54,12 @@ export function typedPlaceHint(places: Place[], institute: string, room: string)
   const units = (n: number) => `${n} instrument${n === 1 ? '' : 's'}`;
   const parts: string[] = [];
   if (hasInstitute) {
-    parts.push(matchedInstitution ? `Existing institute · ${units(matchedInstitution.total_unit_count)}` : 'New institute · it will be added to Places');
+    parts.push(matchedInstitution ? `Existing institution · ${units(matchedInstitution.total_unit_count)}` : 'New institution · it will be added to Places');
   }
   if (hasRoom) {
     parts.push(
       !hasInstitute
-        ? 'A room needs an institute: fill in the institute too.'
+        ? 'A room needs an institution: fill in the institution too.'
         : matchedRoom
           ? `Existing room${matchedRoom.faculty_name ? ` in ${matchedRoom.faculty_name}` : ''} · ${units(matchedRoom.total_unit_count)}`
           : 'New room · it will be added to Places'

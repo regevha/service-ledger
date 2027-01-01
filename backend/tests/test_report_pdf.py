@@ -34,6 +34,8 @@ def _make_report(
     finalized: bool = False,
 ):
     instrument = db_session.query(Instrument).filter(Instrument.model == model).one()
+    # The "Lab manager" line prints the instrument's lab manager.
+    instrument.lab_manager = technician
     template = (
         db_session.query(ReportTemplate)
         .filter(ReportTemplate.report_type == report_type)
@@ -46,7 +48,6 @@ def _make_report(
         template_id=template.id,
         status=status,
         extracted_fields=extracted_fields if extracted_fields is not None else {},
-        technician_name=technician,
         report_date=report_date,
         finalized_at=None,
     )
@@ -67,7 +68,7 @@ def test_pdf_404_for_missing_report(client):
 
 
 def test_pdf_409_when_report_has_no_resolved_template(client):
-    report = client.post("/reports", json={"technician_name": "R. Tester"}).json()
+    report = client.post("/reports", json={}).json()
     resp = client.get(f"/reports/{report['id']}/pdf")
     assert resp.status_code == 409
 
@@ -155,3 +156,14 @@ def test_pdf_available_before_finalization(client, seeded):
     resp = client.get(f"/reports/{report.id}/pdf")
     assert resp.status_code == 200
     assert resp.content[:5] == b"%PDF-"
+
+
+def test_a_cleared_per_detector_entry_is_left_out_of_the_pdf():
+    """SL-195: clearing a per-detector box stores null; the PDF leaves that entry out instead of printing
+    "None", and shows the dash when nothing is left."""
+    from app.schemas import TemplateFieldType
+    from app.services.pdf_report import _format_value
+
+    field = {"type": TemplateFieldType.number_detector, "unit": "%"}
+    assert _format_value(field, {"FL1": 2.5, "FL2": None}) == "FL1: 2.5 %"
+    assert _format_value(field, {"FL1": None}) == "—"

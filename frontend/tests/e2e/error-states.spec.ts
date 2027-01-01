@@ -22,7 +22,7 @@ test('an unreachable backend surfaces a clear connection error', async ({ page }
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   await expect(page.locator('[data-testid="intake-error"]')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('Cannot reach the server');
@@ -40,7 +40,7 @@ test('a failed classification surfaces the backend error and Try again re-attemp
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles(uniqueFixture(FIXTURE));
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   await expect(page.locator('[data-testid="intake-error"]')).toBeVisible({ timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('Simulated classification failure');
@@ -63,7 +63,7 @@ test('a file that is not a PDF or an image is refused with the reason', async ({
     mimeType: 'text/plain',
     buffer: Buffer.from('just some notes, not a scan'),
   });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('Unsupported file type', { timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('PDF');
@@ -89,7 +89,7 @@ test('an image scan is accepted, not just a PDF', async ({ page }) => {
   );
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles({ name: 'scan.png', mimeType: 'image/png', buffer: png });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
 
   // Past the upload step: it reaches classification (the manual pick or the
   // review screen, depending on how many instruments share the guessed model).
@@ -106,7 +106,7 @@ test('a tiny image is refused with its size and the minimum', async ({ page }) =
   await page.goto('/#/new');
   await page.getByTestId('tab-new').click();
   await page.locator('input[type="file"]').setInputFiles({ name: 'icon.png', mimeType: 'image/png', buffer: png });
-  await page.click('button:has-text("Upload & classify")');
+  await page.click('button:has-text("Upload & read")');
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('1 x 1 pixels', { timeout: TIMEOUT.ui });
   await expect(page.locator('[data-testid="intake-error"]')).toContainText('600 x 300');
 });

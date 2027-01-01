@@ -1,3 +1,4 @@
+import { formatDate } from '../dates';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiError,
@@ -54,7 +55,7 @@ const CLICK_SLOP_PX = 5;
 function sampleLabel(s: SampleScan): string {
   const what = [s.instrument_model, s.instrument_serial_number].filter(Boolean).join(' · ');
   const type = s.report_type ? REPORT_TYPE_LABEL[s.report_type] : null;
-  const date = s.report_date ? new Date(`${s.report_date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const date = s.report_date ? formatDate(s.report_date) : null;
   return [s.file_name, what || null, type, date].filter(Boolean).join(' · ');
 }
 

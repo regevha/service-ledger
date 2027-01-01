@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { test, expect } from './coverage';
 import { seedReport } from './helpers/api';
-import { openAnalytics, openReports, openReviewFromList } from './helpers/ui';
+import { openAdminSection, openAnalytics, openReports, openReviewFromList } from './helpers/ui';
 
 // The same axe-core scan as accessibility.spec.ts (WCAG 2 A and AA), on the same screens, with the dark
 // theme chosen. Colour contrast is the rule that differs between themes: a text colour that passes on the
@@ -62,13 +62,13 @@ test('dark: analytics', async ({ page, request }) => {
 for (const [part, ready] of [
   ['Instruments', '[data-testid="instrument-row"]'],
   ['Models', '#models-section'],
-  ['Makers', '#makers-section'],
+  ['Manufacturers', '#makers-section'],
   ['Places', '#places-section'],
 ] as const) {
   test(`dark: instruments tab: ${part.toLowerCase()}`, async ({ page, request }) => {
     await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-A11yDark-${Date.now()}`, finalize: true });
     await page.goto('/#/new');
-    await page.getByTestId('tab-instruments').click();
+    await openAdminSection(page, 'instruments');
     if (part !== 'Instruments') await page.click(`.sub-switch button:has-text("${part}")`);
     await expect(page.locator(ready).first()).toBeVisible();
     await scanDark(page, `instruments-${part.toLowerCase()}`);
@@ -77,7 +77,7 @@ for (const [part, ready] of [
 
 test('dark: templates', async ({ page }) => {
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await expect(page.getByTestId('template-row').first()).toBeVisible();
   await scanDark(page, 'templates');
 });
@@ -85,7 +85,9 @@ test('dark: templates', async ({ page }) => {
 for (const [section, link, ready] of [
   ['data export', 'Data export', '.admin-title'],
   ['field aliases', 'Field aliases', '.admin-body .section-title'],
-  ['appearance', 'Appearance', '.admin-body h2'],
+  // SL-240: Appearance is gone; Help and About are new.
+  ['help', 'Help', '[data-testid="admin-help"]'],
+  ['about', 'About', '[data-testid="admin-about"]'],
 ] as const) {
   test(`dark: admin: ${section}`, async ({ page }) => {
     await page.goto('/#/new');

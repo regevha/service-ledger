@@ -29,7 +29,7 @@ from app.models import Attachment, Report, ReportStatus
 
 def normalize_work_order(value: object) -> str | None:
     """A work-order number as stored and compared: upper-case letters and
-    digits only, without a leading "WO" ("WO-04587090" -> "04587090"). None
+    digits only, without a leading "WO" ("WO-91000001" -> "91000001"). None
     for anything that cannot be a work-order number (empty, "N/A", too short,
     no digits) — an unreadable value must never match another unreadable one."""
     if not isinstance(value, str):
@@ -74,7 +74,7 @@ def find_duplicate_report_ids(
 _READ_STATUSES = (ReportStatus.extracted, ReportStatus.in_review, ReportStatus.finalized)
 
 
-def find_read_copy(db: Session, content_sha256: str, exclude_report_id: uuid.UUID) -> Report | None:
+def find_read_copy(db: Session, content_sha256: str, exclude_report_id: uuid.UUID | None = None) -> Report | None:
     """The most recent *other* report whose attachment has exactly these bytes
     and which has already been read (extracted, in review or finalized), or
     None. A report whose first attempt failed or never got past classification

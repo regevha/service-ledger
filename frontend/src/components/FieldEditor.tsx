@@ -88,8 +88,12 @@ function LeafInput({ value, type, onChange, label }: { value: unknown; type: str
   const outer = useContext(FieldLabelContext);
   const name = label ?? outer;
   if (type === 'boolean') {
+    // A yes/no that was never read (null or missing) shows "Not stated", not "No": the two mean different
+    // things on a service report. It stays null until a choice is made, and picking "Not stated" again clears it.
+    const current = value === true ? 'true' : value === false ? 'false' : '';
     return (
-      <select aria-label={name} value={value ? 'true' : 'false'} onChange={(e) => onChange(e.target.value === 'true')}>
+      <select aria-label={name} value={current} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value === 'true')}>
+        <option value="">Not stated</option>
         <option value="true">Yes</option>
         <option value="false">No</option>
       </select>
@@ -159,7 +163,8 @@ export function EnumArrayInput({ value, onChange }: { value: string[]; onChange:
 // expects to be a number or null.
 function blankLeafValue(type: LeafType): unknown {
   if (type === 'number') return null;
-  if (type === 'boolean') return false;
+  // A new row's yes/no starts as "Not stated" (null), the same as a yes/no field nothing was read into.
+  if (type === 'boolean') return null;
   return '';
 }
 
@@ -234,10 +239,14 @@ function ObjectArrayInput({
   );
 }
 
-function NumberMapInput({ value, onChange }: { value: Record<string, number>; onChange: (v: Record<string, number>) => void }) {
+type NumberMap = Record<string, number | null>;
+
+function NumberMapInput({ value, onChange }: { value: NumberMap; onChange: (v: NumberMap) => void }) {
+  const readOnly = useContext(ReadOnlyContext);
   const entries = Object.entries(value && typeof value === 'object' ? value : {});
+  // A cleared box is "no value" (null), not 0: a 0 would read as a real measurement.
   function updateKey(key: string, v: string) {
-    onChange({ ...value, [key]: v === '' ? 0 : Number(v) });
+    onChange({ ...value, [key]: v === '' ? null : Number(v) });
   }
   function removeKey(key: string) {
     const next = { ...value };
@@ -255,7 +264,13 @@ function NumberMapInput({ value, onChange }: { value: Record<string, number>; on
       {entries.map(([key, v]) => (
         <div className="number-map-row" key={key}>
           <span className="number-map-key">{key}</span>
-          <input type="number" value={v} aria-label={key} onChange={(e) => updateKey(key, e.target.value)} />
+          <input
+            type="number"
+            value={typeof v === 'number' ? v : ''}
+            aria-label={key}
+            placeholder={readOnly ? '—' : undefined}
+            onChange={(e) => updateKey(key, e.target.value)}
+          />
           <button type="button" className="row-remove icon" onClick={() => removeKey(key)} aria-label={`Remove ${key}`} title={`Remove ${key}`}>
             ×
           </button>
@@ -316,7 +331,7 @@ export function FieldControl({
       );
     case 'number[detector]':
     case 'number[laser]':
-      return <NumberMapInput value={(value as Record<string, number>) ?? {}} onChange={onChange} />;
+      return <NumberMapInput value={(value as NumberMap) ?? {}} onChange={onChange} />;
     default:
       return <TextInput value={typeof value === 'string' ? value : ''} onChange={onChange} />;
   }

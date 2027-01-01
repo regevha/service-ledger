@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 
 // The Instruments tab (InstrumentManager.tsx) replaces "POST /instruments
 // from a script or curl, then edit the DB by hand for anything else" as the
@@ -19,7 +20,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   const serial = `E2E-SN-${Date.now()}`;
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await expect(page.locator('.section-title')).toContainText('Instruments');
 
   // ---- Create ----
@@ -35,7 +36,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   await page.getByTestId('form-label').filter({ hasText: 'Manufacturer' }).locator('input').fill('E2E Maker');
   await page.getByTestId('form-label').filter({ hasText: 'Serial number' }).locator('input').fill(serial);
   await page.getByTestId('form-label').filter({ hasText: 'Room name' }).locator('input').fill('E2E Room');
-  await page.getByTestId('form-label').filter({ hasText: 'Institute' }).locator('input').fill('E2E University');
+  await page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input').fill('E2E University');
   await page.click('button:has-text("Create instrument")');
 
   // ---- Verify it landed in the list, active by default ----
@@ -54,7 +55,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   // filter-row select — not the instrument's name.) ----
   await page.getByTestId('tab-reports').click();
   await expect(page.getByLabel('Instrument', { exact: true }).locator('option', { hasText: serial })).toHaveCount(1);
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
 
   // ---- Edit: rename, relocate, and retire it ----
   await listRow.locator('button:has-text("Edit")').click();
@@ -63,7 +64,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   const nameInput = page.getByTestId('form-label').filter({ hasText: /^\s*Name/ }).locator('input');
   await nameInput.fill(`${uniqueName}-Renamed`);
   await page.getByTestId('form-label').filter({ hasText: 'Room name' }).locator('input').fill('New Room');
-  await page.getByTestId('form-label').filter({ hasText: 'Institute' }).locator('input').fill('E2E University');
+  await page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input').fill('E2E University');
   await page.getByTestId('form-label').filter({ hasText: 'Status' }).locator('select').selectOption('maintenance');
   await page.click('button:has-text("Save changes")');
 
@@ -97,7 +98,7 @@ test('editing an instrument to reuse another one\'s serial number shows an error
   }
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await createInstrument(nameA, serialA);
   await createInstrument(nameB, serialB);
 
@@ -111,6 +112,8 @@ test('editing an instrument to reuse another one\'s serial number shows an error
   await expect(page.locator('.section-title').first()).toContainText('Edit instrument');
 
   await page.click('button:has-text("Cancel")');
+  // The form still holds the edited serial number, so leaving it asks first (SL-194).
+  await page.locator('#leave-dialog').getByRole('button', { name: 'Discard changes' }).click();
   const rowB = page.getByTestId('instrument-row').filter({ hasText: nameB });
   await expect(rowB).toContainText(serialB);
 });

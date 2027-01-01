@@ -1,5 +1,6 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE, seedReport } from './helpers/api';
 
 // Models plan step 4, part B: the model page's Reliability section — days between
@@ -32,7 +33,7 @@ async function template(request: APIRequestContext, model: string) {
 
 async function openModelPage(page: import('@playwright/test').Page, model: string) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('.sub-switch button:has-text("Models")');
   await page.locator('.model-name', { hasText: new RegExp(`^${model}$`) }).click();
   await expect(page.locator('#model-page')).toBeVisible();
@@ -44,7 +45,6 @@ async function repair(request: APIRequestContext, instrumentId: string, template
     templateId,
     model: '',
     reportType: 'repair',
-    technician: 'Dana Levi',
     fields: { fault_category: fault, labor_hours: hours },
     reportDate: day ?? undefined,
     finalize: true,

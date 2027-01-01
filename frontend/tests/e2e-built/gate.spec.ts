@@ -67,7 +67,6 @@ test('a scan downloads through the gate, and not without the password', async ({
   const { attachmentId } = await seedReport(request, {
     model: 'LSRFortessa',
     reportType: 'repair',
-    technician: `E2E-Gate-${Date.now()}`,
     extract: false,
   });
   const ok = await request.get(`/attachments/${attachmentId}/file`);

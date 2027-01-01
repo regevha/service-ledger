@@ -23,7 +23,7 @@ def _record_calls(monkeypatch):
     monkeypatch.setattr(main, "ensure_default_types", lambda db: calls.append("types"))
     monkeypatch.setattr(main, "ensure_default_makers", lambda db: calls.append("makers"))
     monkeypatch.setattr(main.seed_instruments, "seed", lambda db: calls.append("instruments"))
-    monkeypatch.setattr(main.seed_templates, "seed", lambda db: calls.append("templates"))
+    monkeypatch.setattr(main.seed_templates, "seed", lambda db, **kwargs: calls.append("templates"))
     return calls
 
 

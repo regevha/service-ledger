@@ -30,7 +30,7 @@ def analytics_filters(
     status: str | None = Query(
         None, description="Only reports in this status; omitted = finalized only, 'all' = every status"
     ),
-    technician: str | None = Query(None, description="Lab manager contains this text (case-insensitive)"),
+    technician: str | None = Query(None, description="The instrument's lab manager contains this text (case-insensitive)"),
     q: str | None = Query(None, description="Free-text search (finalized reports only), as on the Reports list"),
     number_field: str | None = Query(None, description="With number_op and number_value: a number in this field must pass (finalized reports only), as on the Reports list"),
     number_op: str | None = Query(None, description="gt, gte, lt, lte or eq"),

@@ -1,0 +1,29 @@
+id: SL-163
+title: report_photos model and migration
+owner: db-engineer
+branch: SL-163-report-photos-model
+wave: 1
+depends_on: []
+migration: true
+files_touched:
+- backend/app/models/report_photos.py
+- backend/app/models/__init__.py
+- backend/app/models/reports.py
+- backend/alembic/versions/*_report_photos.py
+- backend/tests/test_migration_report_photos.py
+- backend/tests/test_migration_email_intake.py
+- docs/features/report-photos/DATA_MODEL.md
+- docs/tasks/SL-163.yml
+read_first:
+- docs/features/report-photos/DATA_MODEL.md
+- backend/app/models/reports.py
+- backend/app/services/storage_paths.py
+- docs/PLAN.md#migration-ledger
+mode: team
+ui: false
+acceptance:
+- AC-28
+# Take the next free revision number when the task starts (head on main 0030; the ledger reserves 0031 to 0033);
+# the lead adds the ledger row. Relative paths as attachments.file_path. Upgrade, downgrade, upgrade on a fresh
+# database and alembic check. A test shows deleting a report deletes its photo rows (ON DELETE CASCADE). Stores
+# no file name or metadata (R-7).

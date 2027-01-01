@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE } from './helpers/api';
 
 // Comparing two templates side by side (phase 1 of the template-comparison
@@ -14,7 +15,7 @@ const CYTOFLEX_REPAIR = 'Malfunction / repair · CytoFLEX S';
 
 async function openTemplates(page: Page) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await expect(page.locator('.template-table')).toBeVisible();
 }
 

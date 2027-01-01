@@ -1,0 +1,41 @@
+id: SL-222
+title: "Template field inferred by the model with an accept level: schema, seed, migration 0033 (#645)"
+owner: db-engineer
+branch: SL-222-inferred-field-data
+wave: 1
+depends_on: []
+migration: true
+mode: team
+ui: false
+issue: 645
+files_touched:
+  - backend/app/schemas/templates.py
+  - backend/app/services/template_records.py
+  - backend/app/seed_templates.py
+  - backend/alembic/versions/0033_inferred_by_model.py
+  - backend/tests/test_inferred_by_model.py
+  - backend/tests/test_migration_inferred_by_model.py
+  - backend/tests/test_filled_by_person.py
+  - backend/tests/test_report_templates.py
+  - frontend/src/generated/api-schema.ts
+  - docs/tasks/SL-222.yml
+  - docs/tasks/SL-222.md
+read_first:
+  - /home/claude/issue-645.md (the lead pastes it)
+  - docs/PLAN.md#ios-review-fault-category-accept-level-re-read-compare-issues-644-645-643 (task rows, PRs and merge order, Conventions Template field and Migration, AC-645 numbering, D-3, D-9)
+  - backend/app/schemas/templates.py (TemplateFieldIn, around line 248)
+  - backend/app/services/template_records.py (_field_to_dict)
+  - backend/app/seed_templates.py (the two fault_category entries, lines 60 and 230)
+  - backend/alembic/versions/0005_filled_by_person.py (pattern for the data migration)
+  - backend/tests/test_filled_by_person.py
+  - backend/tests/test_migration_lab_manager.py (round-trip pattern)
+acceptance: [AC-645-1, AC-645-4, AC-645-6, AC-645-8]
+# Owner: db-engineer, because the change is the stored template definition (seed, data migration);
+# the two schema lines and _field_to_dict are included so one agent does the backend half.
+# 1. TemplateFieldIn: inferred_by_model, accept_level, the three 422 rules (PLAN conventions); _field_to_dict stores them only when set.
+# 2. Seed: fault_category in both repair templates -> inferred_by_model true, accept_level 0.6, no filled_by_person.
+# 3. Migration 0033 (data only, reversible) for report_templates and repair reports' template_snapshot (D-3).
+#    Round trip on a throwaway database with invented rows; alembic upgrade head && alembic check.
+# 4. Tests: API round trip and validation, seed, migration functions, round trip. Serial number untouched.
+# 5. Regenerate api-schema.ts (export_openapi + npm run codegen).
+# Not merged alone: SL-223 continues on a branch made from this commit (PR B).

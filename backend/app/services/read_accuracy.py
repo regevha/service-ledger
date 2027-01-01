@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import models, schemas
 from app.services.read_compare import blank as _blank
 from app.services.read_compare import is_free_text, same_value
+from app.services.reread import not_a_preview_filter
 
 GOAL = 0.99
 BANDS = (("below_0.70", 0.0), ("0.70_to_0.85", 0.70), ("0.85_and_up", 0.85))
@@ -55,6 +56,7 @@ def _latest_reads(db: Session, report_ids: list[uuid.UUID]) -> dict[uuid.UUID, m
             models.Attachment.report_id.in_(report_ids),
             models.ExtractionJob.kind == models.ExtractionJobKind.extract,
             models.ExtractionJob.status == models.ExtractionJobStatus.succeeded,
+            not_a_preview_filter(),  # a re-read preview never became `original_fields`
         )
         .order_by(models.ExtractionJob.completed_at.asc())
     ).all()
@@ -194,7 +196,7 @@ def read_accuracy(db: Session, today: date, days: int | None) -> schemas.ReadAcc
                         report_id=report.id,
                         finalized_at=report.finalized_at,
                         instrument=_instrument_name(report),
-                        form=_template_name(report.template),
+                        form=_template_name(report.applied_template),
                         field=key,
                         read=_show(read),
                         kept=_show(kept.get(key)),
@@ -220,7 +222,7 @@ def read_accuracy(db: Session, today: date, days: int | None) -> schemas.ReadAcc
             continue
         untouched = int(same == counted)
         from_reread += int(params.get("baseline") == "reread")
-        prompt = by_prompt.setdefault((*prompt_key, _template_name(report.template)), {"fields": 0, "unchanged": 0, "reports": 0})
+        prompt = by_prompt.setdefault((*prompt_key, _template_name(report.applied_template)), {"fields": 0, "unchanged": 0, "reports": 0})
         prompt["fields"] += counted
         prompt["unchanged"] += same
         prompt["reports"] += 1
@@ -236,7 +238,7 @@ def read_accuracy(db: Session, today: date, days: int | None) -> schemas.ReadAcc
             week["reports"] += 1
             week["untouched"] += untouched
         form_key = str(report.template_id) if report.template_id else "none"
-        form = by_form.setdefault(form_key, {"template_id": report.template_id, "form": _template_name(report.template), "fields": 0, "unchanged": 0, "reports": 0, "untouched": 0})
+        form = by_form.setdefault(form_key, {"template_id": report.template_id, "form": _template_name(report.applied_template), "fields": 0, "unchanged": 0, "reports": 0, "untouched": 0})
         form["fields"] += counted
         form["unchanged"] += same
         form["reports"] += 1
