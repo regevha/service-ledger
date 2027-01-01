@@ -599,3 +599,11 @@ Owner requests of December 31, 2026 (voice call), queued after the BookitLab usa
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
 | SL-214 | Local selectable model provider and per-task routing | backend-dev / frontend-dev | 1 | none | docs/tasks/SL-214.yml; Setup placement prepared on provisional SL-240; refresh merged main before publication | in-review |
+
+## Drop the server face check (SL-242)
+
+Owner request of January 1, 2027: the server no longer checks report photos for faces; the browser's blur before upload stays. OpenCV and NumPy leave the image.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|---|
+| SL-242 | Report photos: drop the server face check, with OpenCV and NumPy; the browser blur stays | lead | 1 | none | `docs/tasks/SL-242.yml` | todo |
