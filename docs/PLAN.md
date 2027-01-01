@@ -584,3 +584,12 @@ The upload dialogs for the reservation export and the instrument list, with the 
 
 | Date | From | Change | Status |
 |---|---|---|---|
+
+## Admin groups and the instrument timeline (issues #675, #677)
+
+Owner requests of December 31, 2026 (voice call), queued after the BookitLab usage upload and started on January 1, 2027 with about 750k tokens allowed for both. No backend, contract or migration change; both are UI tasks checked in the running app at phone, tablet and desktop widths. They are built in order because four browser test files overlap.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|---|
+| SL-240 | Admin in three groups (Intake, Setup, General); Templates and Instruments only under Admin; Help and About; no Appearance | frontend-dev, then e2e-tester | 1 | none | `docs/tasks/SL-240.yml` (issue #675) | todo |
+| SL-241 | The instrument page's work timeline lists undated reports, opens a report from its row and shows photo counts; Report history removed | frontend-dev, then e2e-tester | 2 | SL-240 | `docs/tasks/SL-241.yml` (issue #677) | todo |

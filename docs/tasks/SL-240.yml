@@ -1,0 +1,93 @@
+id: SL-240
+title: 'Admin in three groups (Intake, Setup, General); Templates and Instruments only under Admin; Help and About; no Appearance'
+owner: frontend-dev
+branch: SL-240-admin-groups
+wave: 1
+depends_on: []
+migration: false
+issue: 675
+files_touched:
+- frontend/src/App.tsx
+- frontend/src/App.css
+- frontend/src/components/TopbarTabs.tsx
+- frontend/src/components/TopbarTabs.test.tsx
+- frontend/src/components/AdminScreen.tsx
+- frontend/src/components/AdminScreen.test.tsx
+- frontend/src/components/AdminHelp.tsx
+- frontend/src/components/AdminAbout.tsx
+- frontend/src/components/AdminHelpAbout.test.tsx
+- frontend/src/App.test.tsx
+- frontend/vite.config.ts
+- frontend/src/vite-env.d.ts
+- frontend/tests/e2e/helpers/ui.ts
+- frontend/tests/e2e/admin-groups.spec.ts
+- frontend/tests/e2e/accessibility-dark.spec.ts
+- frontend/tests/e2e/accessibility.spec.ts
+- frontend/tests/e2e/back-where-you-came-from.spec.ts
+- frontend/tests/e2e/charts-polish.spec.ts
+- frontend/tests/e2e/csv-export-content.spec.ts
+- frontend/tests/e2e/csv-export.spec.ts
+- frontend/tests/e2e/delete-instrument.spec.ts
+- frontend/tests/e2e/downtime-charts.spec.ts
+- frontend/tests/e2e/field-aliases.spec.ts
+- frontend/tests/e2e/hebrew-translation.spec.ts
+- frontend/tests/e2e/instrument-distributor.spec.ts
+- frontend/tests/e2e/instrument-institution.spec.ts
+- frontend/tests/e2e/instrument-management.spec.ts
+- frontend/tests/e2e/instrument-manufacturer.spec.ts
+- frontend/tests/e2e/instrument-trend.spec.ts
+- frontend/tests/e2e/instrument-types.spec.ts
+- frontend/tests/e2e/ios-layout.spec.ts
+- frontend/tests/e2e/lab-manager.spec.ts
+- frontend/tests/e2e/leave-without-saving.spec.ts
+- frontend/tests/e2e/lists-forms-ux.spec.ts
+- frontend/tests/e2e/maintenance-badges.spec.ts
+- frontend/tests/e2e/makers-screen.spec.ts
+- frontend/tests/e2e/model-filter.spec.ts
+- frontend/tests/e2e/model-page.spec.ts
+- frontend/tests/e2e/model-reliability.spec.ts
+- frontend/tests/e2e/models-screen.spec.ts
+- frontend/tests/e2e/navigation-intake.spec.ts
+- frontend/tests/e2e/offline-states.spec.ts
+- frontend/tests/e2e/person-fields.spec.ts
+- frontend/tests/e2e/phone-ask-sheet.spec.ts
+- frontend/tests/e2e/phone-input-size.spec.ts
+- frontend/tests/e2e/phone-nav-toast.spec.ts
+- frontend/tests/e2e/phone-polish3.spec.ts
+- frontend/tests/e2e/phone-touch.spec.ts
+- frontend/tests/e2e/place-filters.spec.ts
+- frontend/tests/e2e/places-screen.spec.ts
+- frontend/tests/e2e/review-screen-ux.spec.ts
+- frontend/tests/e2e/screens.spec.ts
+- frontend/tests/e2e/table-layout.spec.ts
+- frontend/tests/e2e/template-compare.spec.ts
+- frontend/tests/e2e/template-management.spec.ts
+- frontend/tests/e2e/template-manager-improvements.spec.ts
+- frontend/tests/e2e/template-pdf-picker.spec.ts
+- frontend/tests/e2e/template-suggestion.spec.ts
+- frontend/tests/e2e/template-transfer.spec.ts
+- frontend/tests/e2e/theme-toggle.spec.ts
+- frontend/tests/e2e/topbar-more-menu.spec.ts
+- docs/tasks/SL-240.yml
+- docs/tasks/SL-240.md
+read_first:
+- GitHub issue #675 (the owner's layout; read with `gh api repos/regevha/service-ledger/issues/675 --jq .body`)
+- frontend/src/App.tsx (views, routes, the More screen, Home's onOpenInstruments, the Reports "Back to Instruments" path)
+- frontend/src/components/TopbarTabs.tsx
+- frontend/src/components/AdminScreen.tsx and AdminScreen.test.tsx
+- frontend/tests/e2e/helpers/ui.ts
+- frontend/tests/e2e/admin-groups.spec.ts
+mode: team
+ui: true
+acceptance:
+- Admin's menu shows three groups with visible headings, in this order. Intake - Email intake (where Admin opens, as today), Translation review, Reading accuracy. Setup - Templates, Instruments (with its Models, Manufacturers and Places sub-tabs as today), Field aliases. General - Data export, Help, About.
+- Templates and Instruments are reached only through Admin - no own tab in the top bar, the tablet/desktop More menu, the phone bottom bar or the phone More screen. The old addresses (#/templates, #/instruments and anything under them) open the same screens inside Admin, so links from Home, Reports ("Back to Instruments" becomes "Back to Admin" or similar) and elsewhere keep working. The instrument page and the template-from-a-report flow still work.
+- Appearance is removed from Admin; the light/dark switch in the top bar stays and is the only theme control.
+- About shows the app version and the build date (set at build time, e.g. Vite define; a dev build may say "development"). Help is one short page - what each Admin section is for (a sentence each) and how to report a problem (copy the About details). No links to outside sites.
+- The phone More screen lists Home and Admin; its Admin line no longer says "Data export, field aliases".
+- Browser tests that opened Templates or Instruments by their tab go through Admin (or the old address, which now lands in Admin); one e2e checks the grouped menu and that neither tab exists at phone, tablet and desktop widths. Every existing e2e still passes.
+# Owner decisions (issue #675, 2026-12-31): the layout, Admin opening on Email intake, removing Appearance, Help and About,
+# Templates and Instruments only under Admin on every screen size. BookitLab import will sit second in Intake, but its
+# screen waits for the new UI (#683), so it gets no entry now.
+# UI task: frontend-dev builds and checks it in the running app at phone (390x844), tablet (820x1180) and desktop
+# (1440x900) widths; e2e-tester updates the browser tests on the same branch afterwards. No backend change.
