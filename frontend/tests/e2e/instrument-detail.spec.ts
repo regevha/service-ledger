@@ -58,9 +58,8 @@ test('instrument detail page: reached from the reports filter, shows history, an
   await page.click('button:has-text("View instrument details")');
 
   // ---- Instrument header + stats ----
-  // .section-title also now labels the trend chart and the "Report history"
-  // heading below it (InstrumentTrendChart.tsx), so the instrument's own
-  // name — always the page's first .section-title — needs .first() here.
+  // .section-title also labels the trend chart (InstrumentTrendChart.tsx), so the
+  // instrument's own name — always the page's first .section-title — needs .first() here.
   await expect(page.locator('.section-title').first()).toContainText('FACSAria III');
   await expect(page.locator('.instrument-meta')).toContainText('FACSAria III');
   await expect(page.locator('.instrument-meta')).toContainText(serial);
@@ -74,11 +73,11 @@ test('instrument detail page: reached from the reports filter, shows history, an
   // so a single read straight after toBeVisible() can see the placeholder.
   await expect.poll(async () => Number(await reportsOnFile.textContent())).toBeGreaterThanOrEqual(1);
 
-  // ---- This run's report shows up in the instrument's own history table ----
-  const row = page.locator('.instrument-report-row-body', { hasText: technician });
+  // ---- This run's report shows up in the work timeline's table (it replaced Report history, SL-241) ----
+  const row = page.getByTestId('work-dates-row').filter({ hasText: technician });
   await expect(row).toBeVisible();
   await expect(row).toContainText('Malfunction / repair');
-  await expect(row.locator('.status-pill')).toContainText('Finalized');
+  await expect(row.locator('[data-label="Status"]')).toContainText('Finalized');
 
   // ---- Opening it, "back" returns to the instrument page, not the list ----
   await row.click();
@@ -87,7 +86,7 @@ test('instrument detail page: reached from the reports filter, shows history, an
 
   await page.click('button:has-text("← Back to the instrument")');
   await expect(page.locator('.instrument-meta')).toContainText(serial);
-  await expect(page.locator('.instrument-report-row-body', { hasText: technician })).toBeVisible();
+  await expect(page.getByTestId('work-dates-row').filter({ hasText: technician })).toBeVisible();
 
   // One more "back" from the instrument page returns to the top-level list.
   await page.click('button:has-text("← Back to reports")');

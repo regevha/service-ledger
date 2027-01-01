@@ -6,6 +6,7 @@ import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { formatDate } from '../dates';
 import { reportTypeColor } from '../reportTypeColor';
 import { barExtent, formatWorkingDays, hasDowntimeBar } from '../downtime';
+import { photoCountPill } from '../photoStrip';
 
 /**
  * The "Work dates" choice of the instrument page's Trend section: every report that has a date, as a
@@ -13,6 +14,8 @@ import { barExtent, formatWorkingDays, hasDowntimeBar } from '../downtime';
  * reports hold only text still gets a picture of when it was worked on. Like the numeric trend it opens
  * as a table (date, type, downtime, lab manager, status) with the timeline one click away. A repair with
  * downtime is a bar from the day the fault was noticed to the service day; any other report is a dot.
+ * The table lists every report, those with no work date too (at the end, not on the timeline), and each row
+ * opens its report, so it replaces the page's old Report history list (issue #677).
  */
 
 const MARGIN = { left: 24, right: 24, top: 18 };
@@ -88,7 +91,17 @@ function axisTicks(from: number, to: number, maxTicks: number): Tick[] {
 }
 
 /** The work dates as a timeline, with the same reports as a table just below it (issue #449: no switch). */
-export function WorkTimeline({ reports }: { reports: ReportListItem[] }) {
+export function WorkTimeline({
+  reports,
+  onOpenReport,
+  photosEnabled = false,
+}: {
+  reports: ReportListItem[];
+  /** Opens a report from its table row (the instrument page's in-app route, so Back returns here). */
+  onOpenReport?: (item: ReportListItem) => void;
+  /** Photo counts show in the Status cell only while report photos are on (the rule the old Report history used). */
+  photosEnabled?: boolean;
+}) {
   const cardRef = useRef<HTMLDivElement>(null);
   const measured = useElementWidth(cardRef, 640);
   const width = Math.max(MIN_W, measured);
@@ -101,7 +114,12 @@ export function WorkTimeline({ reports }: { reports: ReportListItem[] }) {
     () => reports.filter(hasDate).sort((a, b) => a.report_date.localeCompare(b.report_date)),
     [reports],
   );
-  const undated = reports.length - dated.length;
+  // Reports with no work date go after the dated ones, oldest upload first (issue #677).
+  const undatedRows = useMemo(
+    () => reports.filter((r) => !hasDate(r)).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    [reports],
+  );
+  const undated = undatedRows.length;
 
   // A finalized repair with downtime spans the days from the fault to the service; the rest sit on their one day.
   const startDay = (r: Dated) => (hasDowntimeBar(r) ? Math.min(dayNumber(r.fault_noticed_date), dayNumber(r.report_date)) : dayNumber(r.report_date));
@@ -151,10 +169,82 @@ export function WorkTimeline({ reports }: { reports: ReportListItem[] }) {
     return () => window.removeEventListener('keydown', close);
   }, [selectedId]);
 
+  if (reports.length === 0) {
+    return <div className="empty-hint">No reports on file for this instrument yet.</div>;
+  }
+
+  const open = (r: ReportListItem) => onOpenReport?.(r);
+  const onRowKey = (e: KeyboardEvent<HTMLTableRowElement>, r: ReportListItem) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open(r);
+    }
+  };
+  const row = (r: ReportListItem) => {
+    const pill = photoCountPill(r.photo_count, photosEnabled);
+    return (
+      <tr
+        key={r.id}
+        data-testid="work-dates-row"
+        className={onOpenReport ? 'work-dates-row-open' : undefined}
+        tabIndex={onOpenReport ? 0 : undefined}
+        title={onOpenReport ? 'Open this report' : undefined}
+        onClick={onOpenReport ? () => open(r) : undefined}
+        onKeyDown={onOpenReport ? (e) => onRowKey(e, r) : undefined}
+      >
+        <td data-label="Report date">{r.report_date ? formatDate(r.report_date) : <span className="muted">No date</span>}</td>
+        <td data-label="Type">
+          <span className="type-cell">
+            <span className="timeline-chip" style={{ background: colorOf(r.report_type) }} />
+            {r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}
+          </span>
+        </td>
+        <td data-label="Downtime" data-testid="downtime-cell">{r.status === 'finalized' ? (r.downtime_working_days ?? '') : ''}</td>
+        <td data-label="Lab manager">{r.technician_name ?? '—'}</td>
+        <td data-label="Status">
+          {STATUS_LABEL[r.status]}
+          {pill && (
+            <span className="status-pill photo-count-pill" data-testid="photo-count-pill">
+              {pill}
+            </span>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const table = (
+    <div className="trend-table-wrap" tabIndex={0} role="region" aria-label="Work dates, as a table">
+      <table className="trend-table work-dates-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Type</th>
+            <th>Downtime (working days)</th>
+            <th>Lab manager</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {dated.map(row)}
+          {undatedRows.map(row)}
+        </tbody>
+      </table>
+    </div>
+  );
+  const undatedNote = undated > 0 && (
+    <div className="stat-label" data-testid="work-dates-undated-note">
+      {undated} report{undated === 1 ? ' has' : 's have'} no work date: listed at the end of the table, not on the timeline.
+    </div>
+  );
+
   if (!hasData) {
     return (
-      <div className="empty-hint">
-        No report with a work date yet{undated ? ` (${undated} without a date)` : ''}.
+      <div className="trend-chart-card" ref={cardRef}>
+        <div className="empty-hint">No report has a work date yet, so there is no timeline.</div>
+        {table}
+        {undatedNote}
       </div>
     );
   }
@@ -363,40 +453,8 @@ export function WorkTimeline({ reports }: { reports: ReportListItem[] }) {
         )}
       </div>
 
-      <div className="trend-table-wrap" tabIndex={0} role="region" aria-label="Work dates, as a table">
-        <table className="trend-table work-dates-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Downtime (working days)</th>
-              <th>Lab manager</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {dated.map((r) => (
-              <tr key={r.id}>
-                <td>{formatDate(r.report_date)}</td>
-                <td>
-                  <span className="type-cell">
-                    <span className="timeline-chip" style={{ background: colorOf(r.report_type) }} />
-                    {r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}
-                  </span>
-                </td>
-                <td data-testid="downtime-cell">{r.status === 'finalized' ? (r.downtime_working_days ?? '') : ''}</td>
-                <td>{r.technician_name ?? '—'}</td>
-                <td>{STATUS_LABEL[r.status]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {undated > 0 && (
-        <div className="stat-label">
-          {undated} report{undated === 1 ? ' has' : 's have'} no work date and {undated === 1 ? 'is' : 'are'} not shown.
-        </div>
-      )}
+      {table}
+      {undatedNote}
     </div>
   );
 }

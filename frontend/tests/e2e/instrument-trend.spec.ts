@@ -179,8 +179,38 @@ test('trend chart: an instrument with no finalized reports shows the empty state
 
   // With no numeric field the picker still offers the work dates, and with no report there is nothing to show.
   await expect(page.locator('[aria-label="Field to chart"]')).toHaveValue('__work_dates__');
-  await expect(page.locator('.trend-section')).toContainText('No report with a work date yet');
+  await expect(page.locator('.trend-section')).toContainText('No reports on file for this instrument yet');
 });
+
+for (const width of [390, 1280]) {
+  test(`timeline at ${width}px: undated reports come last, and a row opens its report by click or keyboard (SL-241)`, async ({ page, request }, testInfo) => {
+    const marker = `E2E-Timeline-Rows-${width}-${Date.now()}`;
+    const instrument = await createInstrument(request, marker);
+    const dated = await seedReport(request, { instrumentId: instrument.id, model: marker, reportType: 'repair', reportDate: '2026-02-01', fields: {}, finalize: true });
+    await seedReport(request, { instrumentId: instrument.id, model: marker, reportType: 'preventive_maintenance', reportDate: null, fields: {}, finalize: true });
+
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/#/reports/instrument/${instrument.id}`);
+    const rows = page.getByTestId('work-dates-row');
+    // Open on a phone too: the table shows without a tap.
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).locator('[data-label="Report date"]')).not.toContainText('No date');
+    await expect(rows.nth(1).locator('[data-label="Report date"]')).toContainText('No date');
+    await expect(page.getByTestId('work-dates-undated-note')).toBeVisible();
+    await expect(page.getByText('Report history', { exact: true })).toHaveCount(0);
+    await page.getByTestId('trend-section').screenshot({ path: testInfo.outputPath(`instrument-timeline-${width}.png`) });
+
+    await rows.nth(0).click();
+    await expect(page).toHaveURL(new RegExp(`#/reports/${dated.reportId}$`));
+    await page.getByRole('button', { name: '← Back to the instrument' }).click();
+    await expect(rows).toHaveCount(2);
+
+    await rows.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('field-list')).toBeVisible();
+    await expect(page.getByRole('button', { name: '← Back to the instrument' })).toBeVisible();
+  });
+}
 
 test('trend: "Work dates (timeline)" lists the dates of work as a table and draws them on a timeline', async ({ page, request }) => {
   const marker = `E2E-Trend-Dates-${Date.now()}`;
@@ -372,7 +402,7 @@ test('reports list, Group by Model: each unit has its own Trend button', async (
   await expect(page.locator('.instrument-meta')).toContainText(`SN-B-${marker}`);
 });
 
-test('phone: the Trend link opens the folded Trend section and brings it into view', async ({ page, request }) => {
+test('phone: the Trend link brings the open Trend section into view', async ({ page, request }) => {
   const marker = `E2E-Trend-Phone-${Date.now()}`;
   const instrument = await createInstrument(request, marker);
   await seedReport(request, { instrumentId: instrument.id, model: marker, reportType: 'repair', reportDate: '2026-02-01', fields: {}, finalize: true });
@@ -384,8 +414,8 @@ test('phone: the Trend link opens the folded Trend section and brings it into vi
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('trend-section')).toBeInViewport();
 
-  // Without the link the section stays folded, as before (leave the Reports tab first, so the page opens afresh).
+  // Without the link the section is open too (SL-241: the work timeline replaced Report history, so it shows without a tap).
   await page.goto('/#/new');
   await page.goto(`/#/reports/instrument/${instrument.id}`);
-  await expect(page.locator('.trend-section .trend-toggle')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.trend-section .trend-toggle')).toHaveAttribute('aria-expanded', 'true');
 });

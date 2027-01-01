@@ -139,9 +139,9 @@ test('AC-03 AC-04 AC-06: every report shows its instrument\'s current lab manage
     await expect(page.getByRole('textbox', { name: /lab manager/i })).toHaveCount(0);
   }
 
-  // The instrument page's history rows show it too.
+  // The instrument page's work timeline rows show it too.
   await page.goto(`/#/reports/instrument/${unit.id}`);
-  const history = page.locator('.instrument-report-row-body');
+  const history = page.getByTestId('work-dates-row');
   await expect(history).toHaveCount(2, { timeout: TIMEOUT.ui });
   await expect(history.locator('[data-label="Lab manager"]')).toHaveText([first, first]);
 
@@ -187,7 +187,7 @@ test('AC-05: a report whose instrument has no lab manager, or that has no instru
   await page.goto(`/#/reports/instrument/${unit.id}`);
   await expect(page.locator('.instrument-meta')).toContainText(unit.serial_number, { timeout: TIMEOUT.ui });
   await expect(page.locator('.instrument-meta')).not.toContainText('Lab manager');
-  await expect(page.locator('.instrument-report-row-body [data-label="Lab manager"]')).toHaveText('—');
+  await expect(page.getByTestId('work-dates-row').locator('[data-label="Lab manager"]')).toHaveText('—');
 
   // A report on no instrument at all has none either.
   const bare = await okJson<{ id: string; technician_name: string | null }>(await request.post(`${API_BASE}/reports`, { data: {} }), 'create a report');
