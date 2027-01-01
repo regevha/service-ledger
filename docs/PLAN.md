@@ -593,3 +593,11 @@ Owner requests of December 31, 2026 (voice call), queued after the BookitLab usa
 |---|---|---|---|---|---|---|
 | SL-240 | Admin in three groups (Intake, Setup, General); Templates and Instruments only under Admin; Help and About; no Appearance | frontend-dev, then e2e-tester | 1 | none | `docs/tasks/SL-240.yml` (issue #675) | unverified: merged in #687; CI browser tests green at phone, tablet and desktop widths, but nobody has looked at the screenshots or the running screen (the build environment can't download CI files) |
 | SL-241 | The instrument page's work timeline lists undated reports, opens a report from its row and shows photo counts; Report history removed | frontend-dev, then e2e-tester | 2 | SL-240 | `docs/tasks/SL-241.yml` (issue #677) | unverified: merged in #689; CI browser tests green at 390 and 1280 px, but nobody has looked at the screenshots or the running screen |
+
+## Drop the server face check (SL-242)
+
+Owner request of January 1, 2027: the server no longer checks report photos for faces; the browser's blur before upload stays. OpenCV and NumPy leave the image.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|---|
+| SL-242 | Report photos: drop the server face check, with OpenCV and NumPy; the browser blur stays | lead | 1 | none | `docs/tasks/SL-242.yml` | todo |
