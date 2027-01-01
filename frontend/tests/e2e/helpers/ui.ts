@@ -73,9 +73,42 @@ export async function confirmClassification(page: Page, reportType: string = 're
   await page.click('button:has-text("Confirm & continue")');
 }
 
+/** The sections of Admin's menu, by the end of their test id (`admin-nav-<section>`) and their address (`#/admin/<section>`). */
+export type AdminSection = 'email' | 'translation-review' | 'accuracy' | 'templates' | 'instruments' | 'aliases' | 'export' | 'help' | 'about';
+
+/**
+ * Admin, the way a person gets there from the screen that is showing: the Admin tab, or More > Admin on a phone
+ * (where Admin has no tab of its own), or the top bar's More menu when the Admin tab has folded into it. Admin
+ * opens on Email intake.
+ */
+export async function openAdmin(page: Page): Promise<void> {
+  // The top bar is there once New report shows (it has a tab at every width); isVisible below does not wait.
+  await expect(page.getByTestId('tab-new')).toBeVisible({ timeout: TIMEOUT.ui });
+  if (await page.getByTestId('tab-more').isVisible()) {
+    await page.getByTestId('tab-more').click();
+    await page.getByTestId('more-screen-admin').click();
+  } else if (await page.getByTestId('tab-admin').isVisible()) {
+    await page.getByTestId('tab-admin').click();
+  } else {
+    await page.getByTestId('topbar-more').click();
+    await page.getByTestId('more-item-admin').click();
+  }
+  await expect(page.getByTestId('admin-screen')).toBeVisible({ timeout: TIMEOUT.ui });
+}
+
+/**
+ * Admin > a section through Admin's menu. Templates and Instruments have had no tab of their own since SL-240: they
+ * are reached only here, under Setup (or at their old addresses #/templates and #/instruments, which land here too).
+ */
+export async function openAdminSection(page: Page, section: AdminSection): Promise<void> {
+  await openAdmin(page);
+  await page.getByTestId(`admin-nav-${section}`).click();
+  await expect(page.getByTestId(`admin-nav-${section}`)).toHaveAttribute('aria-current', 'page');
+}
+
 /** The test id of a main-navigation tab, from its label ("New report" -> tab-new). */
 export function tabTestId(label: string): string {
-  const ids: Record<string, string> = { 'New report': 'tab-new', Reports: 'tab-reports', Analytics: 'tab-analytics', Templates: 'tab-templates', Home: 'tab-home', Instruments: 'tab-instruments', Admin: 'tab-admin', More: 'tab-more' };
+  const ids: Record<string, string> = { 'New report': 'tab-new', Reports: 'tab-reports', Analytics: 'tab-analytics', Home: 'tab-home', Admin: 'tab-admin', More: 'tab-more' };
   return ids[label] ?? `tab-${label.toLowerCase()}`;
 }
 

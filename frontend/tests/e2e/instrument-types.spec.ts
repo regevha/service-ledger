@@ -2,7 +2,7 @@ import { test, expect } from './coverage';
 import { uniquePdf } from './unique-upload';
 import { TIMEOUT } from './timeouts';
 import { API_BASE } from './helpers/api';
-import { confirmClassification } from './helpers/ui';
+import { confirmClassification, openAdminSection } from './helpers/ui';
 
 // A second kind of instrument: a type is added from the instrument form, an
 // instrument is created with it, and a report for that instrument says
@@ -21,7 +21,7 @@ test('a new instrument type can be added, used, and shows a clear message when i
   const label = (text: string) => page.getByTestId('form-label').filter({ hasText: new RegExp('^\\s*' + text) }).locator('input');
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('button:has-text("+ New instrument")');
 
   // Flow cytometer is the first type and the default.
@@ -84,7 +84,7 @@ test('the Templates tab lets a template be created for another instrument type',
   const model = `E2E-Spec-${stamp}`;
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('button:has-text("+ New template")');
   await page.locator('#template-instrument-type').selectOption({ label: typeName });
   await page.getByTestId('form-label').filter({ hasText: 'Model' }).locator('input').fill(model);

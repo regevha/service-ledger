@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE } from './helpers/api';
 
 // Makers as records: a Makers list under the Instruments tab, a maker typed under another of its
@@ -7,7 +8,7 @@ import { API_BASE } from './helpers/api';
 
 async function openMakers(page: Page) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('.sub-switch button:has-text("Manufacturers")');
   await expect(page.locator('#makers-section')).toBeVisible();
 }
@@ -71,7 +72,7 @@ test('a name another maker already answers to is refused', async ({ page }) => {
 
 test('the manufacturer box on a new model suggests the makers on file', async ({ page }) => {
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('.sub-switch button:has-text("Models")');
   await page.click('button:has-text("+ New model")');
   const box = page.getByPlaceholder('e.g. Cytek Biosciences');

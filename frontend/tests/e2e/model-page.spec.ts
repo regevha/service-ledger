@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { createNumericTemplate } from './numeric-fixture';
 import { API_BASE, seedReport, setLabManager } from './helpers/api';
 
@@ -16,7 +17,7 @@ async function makeUnit(request: APIRequestContext, model: string, tag: string) 
 
 async function openModelPage(page: Page, model: string) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('.sub-switch button:has-text("Models")');
   await page.locator('.model-name', { hasText: new RegExp(`^${model}$`) }).click();
   await expect(page.locator('#model-page')).toBeVisible();

@@ -4,7 +4,7 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
 import { BACKEND_PORT } from '../../playwright.config';
 import { okJson, seedReport } from './helpers/api';
-import { confirmClassification, openReviewFromList } from './helpers/ui';
+import { confirmClassification, openAdminSection, openReviewFromList } from './helpers/ui';
 import { startEditing } from './edit-helper';
 import { uniqueFixture } from './unique-upload';
 import { TIMEOUT } from './timeouts';
@@ -160,7 +160,7 @@ test('fault category at 70% or above is a normal confident reading', async ({ pa
 test('the template editor sets and clears "Filled in by a person"', async ({ page, request }) => {
   const model = `E2E-PersonTpl-${Date.now()}`;
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('button:has-text("+ New template")');
   await page.getByTestId('form-label').filter({ hasText: 'Model' }).locator('input').fill(model);
   await page.click('button:has-text("+ Add field")');
@@ -187,7 +187,7 @@ test('the template editor sets and clears "Filled in by a person"', async ({ pag
 test('the template editor sets "Inferred by the model" and its accept level, not with a person field', async ({ page, request }) => {
   const model = `E2E-InferredTpl-${Date.now()}`;
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('button:has-text("+ New template")');
   await page.getByTestId('form-label').filter({ hasText: 'Model' }).locator('input').fill(model);
   await page.click('button:has-text("+ Add field")');

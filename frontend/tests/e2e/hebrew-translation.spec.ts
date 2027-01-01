@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { uniquePdf } from './unique-upload';
 import { TIMEOUT } from './timeouts';
 
@@ -139,7 +140,7 @@ test('an instrument that is not in the fleet is added on the spot and the docume
   await expect(page.getByTestId('field-list').first()).toBeVisible({ timeout: TIMEOUT.flow });
 
   // The new instrument is in the fleet list with its distributor.
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   const row = page.getByTestId('instrument-row').filter({ hasText: `E2E-Aurora-${serial}` });
   await expect(row).toContainText('sigma diagnostics');
 });

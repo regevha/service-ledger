@@ -131,7 +131,7 @@ test('screenshots of every screen at desktop, iPad mini and phone widths', { tag
     });
     await at('analytics', async () => { await go(page, '#/analytics'); await shot(page, n, '10-analytics'); });
     await at('instruments', async () => {
-      await go(page, '#/instruments');
+      await go(page, '#/admin/instruments');
       await shot(page, n, '11-instruments');
       const tabs = page.getByRole('tablist', { name: 'Instruments, models, manufacturers or places' }).getByRole('tab');
       for (const [label, file] of [['Models', '12-models'], ['Manufacturers', '13-makers'], ['Places', '14-places']] as const) {
@@ -139,8 +139,9 @@ test('screenshots of every screen at desktop, iPad mini and phone widths', { tag
         await shot(page, n, file);
       }
     });
-    await at('templates', async () => { await go(page, '#/templates'); await shot(page, n, '15-templates'); });
-    for (const section of ['export', 'aliases', 'appearance', 'accuracy', 'translation-review', 'email']) {
+    await at('templates', async () => { await go(page, '#/admin/templates'); await shot(page, n, '15-templates'); });
+    // SL-240: Appearance is gone, Help and About are new.
+    for (const section of ['export', 'aliases', 'help', 'about', 'accuracy', 'translation-review', 'email']) {
       await at(`admin ${section}`, async () => { await go(page, `#/admin/${section}`); await shot(page, n, `16-admin-${section}`); });
     }
     await at('more', async () => { await go(page, '#/more'); await shot(page, n, '17-more'); });

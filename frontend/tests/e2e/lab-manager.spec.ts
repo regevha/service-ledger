@@ -2,7 +2,7 @@ import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
 import { TIMEOUT } from './timeouts';
 import { API_BASE, clearSavedFilters, okJson, seedReport, setLabManager } from './helpers/api';
-import { openAnalytics, openReports } from './helpers/ui';
+import { openAdminSection, openAnalytics, openReports } from './helpers/ui';
 import { downloadCsv } from './helpers/csv';
 
 // The lab manager is set on the instrument (issue #450): the editor has a "Lab manager" box, the instrument page
@@ -67,7 +67,7 @@ test('AC-01 AC-02: the editor sets, changes and clears the lab manager, and the 
   const name = `E2E-LM-Editor-${stamp}`;
   const serial = `SN-LM-Editor-${stamp}`;
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
 
   // New: the box sits after Distributor, is optional, and is stored without its outer spaces.
   await page.click('button:has-text("+ New instrument")');
@@ -96,7 +96,7 @@ test('AC-01 AC-02: the editor sets, changes and clears the lab manager, and the 
   await expect(page.locator('.instrument-meta')).toContainText(' · Lab manager: Dana Example');
 
   // Edit: the box holds the value; a new one replaces it.
-  await page.goto('/#/instruments');
+  await page.goto('/#/admin/instruments');
   await row.locator('button:has-text("Edit")').click();
   await expect(editorBox(page, 'Lab manager')).toHaveValue('Dana Example');
   await editorBox(page, 'Lab manager').fill('Robin Example');
@@ -106,7 +106,7 @@ test('AC-01 AC-02: the editor sets, changes and clears the lab manager, and the 
   await expect(page.locator('.instrument-meta')).toContainText('Lab manager: Robin Example');
 
   // Spaces only clear it, and the page then says nothing about a lab manager.
-  await page.goto('/#/instruments');
+  await page.goto('/#/admin/instruments');
   await row.locator('button:has-text("Edit")').click();
   await editorBox(page, 'Lab manager').fill('   ');
   await page.click('button:has-text("Save changes")');
@@ -267,7 +267,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     const width = page.viewportSize()!.width;
 
     // The editor's box is there, and inside the screen.
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     await page.click('button:has-text("New instrument")');
     const box = await editorBox(page, 'Lab manager').boundingBox();
     expect(box, 'the Lab manager box is shown').not.toBeNull();

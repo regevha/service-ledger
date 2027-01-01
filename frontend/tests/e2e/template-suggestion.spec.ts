@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TIMEOUT } from './timeouts';
 import { API_BASE } from './helpers/api';
-import { confirmClassification } from './helpers/ui';
+import { confirmClassification, openAdminSection } from './helpers/ui';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SAMPLE = path.join(__dirname, 'fixtures', 'synthetic-sample-work-order.pdf');
@@ -126,8 +126,9 @@ test('"Not now" hides the notice, and cancelling the request returns to the repo
     // Straight back to the waiting report, still on the generic template.
     await expect(page.locator('#generic-template-notice')).toBeVisible();
     await expect(page.getByTestId('field-list')).toBeVisible();
-    // The Templates tab no longer shows the request.
-    await page.getByTestId('tab-templates').click();
+    // Admin > Templates no longer shows the request. Opened by its address: going through Admin's menu would clear
+    // a request by itself (it only lives while Templates is showing), which would make this check pass for nothing.
+    await page.goto('/#/admin/templates');
     await expect(page.locator('#template-request-notice')).toHaveCount(0);
     await expect(page.locator('.template-table')).toBeVisible();
   } finally {
@@ -210,7 +211,7 @@ test('a type with no template at all offers to create one and then reads the rep
 
 test('"+ New template" lists the closest templates for the typed model and asks before replacing edited fields', async ({ page }) => {
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('button:has-text("+ New template")');
 
   // Blank until one is picked; the seeded CytoFLEX S repair template is the

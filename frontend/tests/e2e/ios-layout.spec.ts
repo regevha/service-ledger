@@ -8,7 +8,7 @@ import { heightOverWindow, hoverRulesOutsideGuard, vhRulesWithoutDynamicFallback
 // (iOS Safari's 100vh is taller than the visible area), and a full-height panel fits the window.
 // Runs in the phone and ipad projects (and their WebKit profiles).
 
-const PAGES = ['/#/home', '/#/new', '/#/reports', '/#/analytics', '/#/instruments', '/#/templates', '/#/admin'];
+const PAGES = ['/#/home', '/#/new', '/#/reports', '/#/analytics', '/#/admin/instruments', '/#/admin/templates', '/#/admin'];
 
 test.describe('iOS layout rules', { tag: ['@phone', '@ipad'] }, () => {
 

@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE } from './helpers/api';
 
 // "Institution" on an instrument (the university or company it belongs to): typed on the form,
@@ -9,7 +10,7 @@ test('institution: set on create, shown in the list, changed and cleared on edit
   const name = `E2E-Inst-${Date.now()}`;
   const serial = `E2E-INST-SN-${Date.now()}`;
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('button:has-text("+ New instrument")');
   await page.getByTestId('form-label').filter({ hasText: /^\s*Name/ }).locator('input').fill(name);
   await page.getByTestId('form-label').filter({ hasText: 'Model' }).locator('input').fill('E2E-Model');
@@ -53,7 +54,7 @@ test('Analytics hours chart: the bar is labelled with the instrument name and sh
 
 test('a room needs an institution: the form will not save a room alone', async ({ page }) => {
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('button:has-text("+ New instrument")');
   const field = (label: string | RegExp) => page.getByTestId('form-label').filter({ hasText: label }).locator('input');
   await field(/^\s*Name/).fill(`E2E-RoomOnly-${Date.now()}`);

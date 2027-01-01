@@ -26,7 +26,7 @@ test.describe('The Ask sheet on a phone', { tag: '@phone' }, () => {
       await expect(page.getByTestId('ask-input')).toHaveCount(0); // nothing of the box in the page itself
       await noSideScroll(page);
     }
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     await expect(page.getByTestId('ask-open')).toHaveCount(0);
   });
 

@@ -31,7 +31,7 @@ test('exports selected templates and explicitly opts in to updating an existing 
   const load = (data: unknown) => loadFile(page, data);
   const transferAction = (name: string) => transferActionOn(page, name);
 
-  await page.goto('/#/templates');
+  await page.goto('/#/admin/templates');
   await expect(page.getByText('Report templates', { exact: true })).toBeVisible();
   await transferAction('Import templates');
   await load(bundle([definition(model, 'old_field')]));
@@ -119,7 +119,7 @@ test('imports a v2 file that adds a new type, maker and model, then the template
   const key = `syn_type_${stamp}`;
   const maker = `Synthetic Maker ${stamp}`;
   const model = `Synthetic Model ${stamp}`;
-  await page.goto('/#/templates');
+  await page.goto('/#/admin/templates');
   await transferActionOn(page, 'Import templates');
   await loadFile(page, v2({
     instrument_types: [{ key, display_name: `Synthetic type ${stamp}` }],
@@ -160,7 +160,7 @@ test('different maker shows reuse/replace, default reuse; blocked item disables 
     ],
     templates: [template(newKey, clash, 'blocked_field'), template('flow_cytometer', `Fine Model ${stamp}`, 'fine_field')],
   });
-  await page.goto('/#/templates');
+  await page.goto('/#/admin/templates');
   await transferActionOn(page, 'Import templates');
   await loadFile(page, file);
   const dialog = page.getByRole('dialog', { name: 'Import templates' });
@@ -190,7 +190,7 @@ test('replacing a model with another maker says what happens to its instruments'
   await okJson(await request.post(API_BASE + '/instrument-models', {
     data: { name, instrument_type: 'flow_cytometer', manufacturer: before },
   }), 'Create model');
-  await page.goto('/#/templates');
+  await page.goto('/#/admin/templates');
   await transferActionOn(page, 'Import templates');
   await loadFile(page, v2({
     manufacturers: [{ name: after, aliases: [] }],

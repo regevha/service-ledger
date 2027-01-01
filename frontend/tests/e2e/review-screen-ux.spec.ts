@@ -10,7 +10,7 @@ import { finalizeFromReview } from './finalize-helper';
 import { createNumericModel } from './numeric-fixture';
 import { TIMEOUT } from './timeouts';
 import { seedReport, API_BASE } from './helpers/api';
-import { openReviewFromList, confirmClassification } from './helpers/ui';
+import { confirmClassification, openAdminSection, openReviewFromList } from './helpers/ui';
 
 // The review screen as the 2026-10-24 UI review asked for it: the scan beside the fields, an action
 // bar that stays in view, readable field names, a finalized report that is read-only until Edit reopens it,
@@ -284,7 +284,7 @@ test('the per-detector rows stay compact and each can be removed by name', async
 test('text "Remove" buttons in the template editor stay inside their card', async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 900 });
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.getByTestId('template-row').filter({ hasText: 'Preventive maintenance' }).first().locator('button:has-text("Edit")').click();
   const row = page.locator('.schema-field-row').first();
   await expect(row).toBeVisible();

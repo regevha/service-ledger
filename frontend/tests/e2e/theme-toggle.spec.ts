@@ -1,7 +1,7 @@
 import { test, expect } from './coverage';
 
-// Light / dark: starts in the device's setting, the top-bar button and Admin > Appearance change it,
-// and the choice is kept in this browser.
+// Light / dark: starts in the device's setting, the top-bar button changes it (the only theme control since
+// SL-240 removed Admin > Appearance), and the choice is kept in this browser.
 
 const bg = (page: import('@playwright/test').Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
@@ -24,13 +24,16 @@ test('the first visit follows the device; the toggle then keeps the choice', asy
   await expect(page.getByTestId('theme-toggle')).toHaveAccessibleName('Switch to dark mode');
 });
 
-test('a light device can be switched to dark, and Admin shows the same choice', async ({ page }) => {
+test('a light device can be switched to dark with the top-bar switch; Admin has no theme choice of its own', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
+  // The old Appearance address opens Admin's first page, Email intake, with no colour-mode choice anywhere in Admin.
   await page.goto('/#/admin/appearance');
-  const group = page.getByRole('radiogroup', { name: 'Colour mode' });
-  await expect(group.getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true');
-  await group.getByRole('radio', { name: 'Dark' }).click();
+  await expect(page.getByTestId('admin-nav-email')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('radiogroup', { name: 'Colour mode' })).toHaveCount(0);
+  await expect(page.getByTestId('appearance')).toHaveCount(0);
+  const toggle = page.getByTestId('theme-toggle');
+  await expect(toggle).toHaveAccessibleName('Switch to dark mode');
+  await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(group.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('theme-toggle')).toHaveAccessibleName('Switch to light mode');
+  await expect(toggle).toHaveAccessibleName('Switch to light mode');
 });

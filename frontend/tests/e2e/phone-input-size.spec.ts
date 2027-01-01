@@ -31,8 +31,8 @@ test.describe('typing controls on a phone and an iPad', { tag: ['@phone', '@ipad
     ['New report', '/#/new'],
     ['Reports', '/#/reports'],
     ['Analytics', '/#/analytics'],
-    ['Instruments', '/#/instruments'],
-    ['Templates', '/#/templates'],
+    ['Instruments', '/#/admin/instruments'],
+    ['Templates', '/#/admin/templates'],
     ['Admin', '/#/admin'],
   ] as const) {
     test(`${name}: every text box, number box and menu is at least 16px, so iPhone and iPad Safari do not zoom in`, async ({ page }) => {
@@ -54,7 +54,7 @@ test.describe('typing controls on a phone and an iPad', { tag: ['@phone', '@ipad
   });
 
   test('the add-instrument form: every box is at least 16px', async ({ page }) => {
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     const add = page.getByRole('button', { name: /Add instrument|Add an instrument|\+ Instrument/ });
     if (await add.count()) await add.first().click();
     expect(await smallTypingControls(page)).toEqual([]);

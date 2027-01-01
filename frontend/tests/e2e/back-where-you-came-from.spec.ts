@@ -26,17 +26,19 @@ test('a report opened from Home: Back says Home and returns there', async ({ pag
   await expect(page.getByTestId('tab-home')).toHaveAttribute('aria-current', 'page');
 });
 
-test('a Trend opened from Instruments: Back says Instruments and returns there', async ({ page, request }) => {
+test('a Trend opened from Admin > Instruments: Back says Admin and returns to Instruments', async ({ page, request }) => {
   const marker = `E2E-Back-Instruments-${Date.now()}`;
   const instrument = await createInstrument(request, marker);
   await seedReport(request, { instrumentId: instrument.id, model: marker, reportType: 'repair', reportDate: '2026-02-01', fields: {}, finalize: true });
 
-  await page.goto('/#/instruments');
+  await page.goto('/#/admin/instruments');
   await page.getByTestId('instrument-row').filter({ hasText: marker }).getByTestId('instrument-trend-link').click();
   await expect(page.getByTestId('trend-section')).toBeVisible();
 
-  await page.getByRole('button', { name: '← Back to Instruments' }).click();
-  await expect(page.getByTestId('tab-instruments')).toHaveAttribute('aria-current', 'page');
+  // Instruments lives in Admin since SL-240.
+  await page.getByRole('button', { name: '← Back to Admin' }).click();
+  await expect(page.getByTestId('tab-admin')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('admin-nav-instruments')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('instrument-row').filter({ hasText: marker })).toBeVisible();
 });
 
