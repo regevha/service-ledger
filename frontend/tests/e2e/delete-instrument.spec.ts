@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { uniquePdf } from './unique-upload';
 import { API_BASE, setLabManager } from './helpers/api';
 
@@ -30,7 +31,7 @@ async function reportOn(request: import('@playwright/test').APIRequestContext, i
 
 async function openInstruments(page: import('@playwright/test').Page) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await expect(page.locator('.section-title')).toContainText('Instruments');
 }
 

@@ -1,5 +1,6 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { createNumericTemplate } from './numeric-fixture';
 import { seedReport, API_BASE } from './helpers/api';
 
@@ -278,8 +279,8 @@ test('reports list: a Trend link opens the instrument page with the Trend sectio
   await expect(page).toHaveURL(new RegExp(`#/reports/instrument/${instrument.id}/trend$`));
   await expect(page.getByTestId('trend-section')).toBeVisible();
 
-  // The instruments tab has the same shortcut.
-  await page.getByTestId('tab-instruments').click();
+  // Admin > Instruments has the same shortcut.
+  await openAdminSection(page, 'instruments');
   await page.getByTestId('instrument-row').filter({ hasText: marker }).getByTestId('instrument-trend-link').click();
   await expect(page.getByTestId('trend-section')).toBeVisible();
 });

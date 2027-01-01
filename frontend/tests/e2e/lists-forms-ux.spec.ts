@@ -31,7 +31,7 @@ test('isIsoDay accepts real days only', () => {
 
 test.describe('destructive actions', () => {
   test('Delete on an instrument row reads as destructive, its confirmation is solid red', async ({ page }) => {
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     await expect(page.getByTestId('instrument-row').first()).toBeVisible();
     const del = page.getByTestId('instrument-row').first().locator('button:has-text("Delete")');
     const edit = page.getByTestId('instrument-row').first().locator('button:has-text("Edit")');
@@ -67,7 +67,7 @@ test.describe('destructive actions', () => {
 test.describe('templates table actions', () => {
   test('one visible Edit and a "⋯" menu; the row stays on one line', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/#/templates');
+    await page.goto('/#/admin/templates');
     const row = page.getByTestId('template-row').first();
     await expect(row).toBeVisible();
     await expect(row.getByRole('button', { name: 'Edit' })).toBeVisible();
@@ -93,7 +93,7 @@ test.describe('templates table actions', () => {
 
   test('phone: actions are one row, not four stacked buttons', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/#/templates');
+    await page.goto('/#/admin/templates');
     const row = page.getByTestId('template-row').first();
     await expect(row).toBeVisible();
     const actions = await row.locator('.template-row-actions').boundingBox();
@@ -102,7 +102,7 @@ test.describe('templates table actions', () => {
 });
 
 test('template editor: every box has a caption, and the field name shows how it will read', async ({ page }) => {
-  await page.goto('/#/templates');
+  await page.goto('/#/admin/templates');
   const row = page.getByTestId('template-row').filter({ hasText: 'Preventive maintenance' }).first();
   await row.getByRole('button', { name: 'Edit' }).click();
   const first = page.locator('.schema-field-row').first();
@@ -120,7 +120,7 @@ test('template editor: every box has a caption, and the field name shows how it 
 
 test.describe('new instrument form', () => {
   async function openForm(page: Page) {
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     await page.click('button:has-text("New instrument")');
     await expect(page.locator('.section-title', { hasText: 'New instrument' })).toBeVisible();
   }
@@ -161,7 +161,7 @@ test.describe('phone cards say what each value is', () => {
     page.locator(selector).first().evaluate((el) => getComputedStyle(el, '::before').content.replace(/"/g, ''));
 
   test('Instruments', async ({ page }) => {
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     const row = '[data-testid="instrument-row"]';
     await expect(page.locator(row).first()).toBeVisible();
     await expect(page.locator('.instrument-row.template-row-head')).toBeHidden();

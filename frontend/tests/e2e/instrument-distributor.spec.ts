@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 
 // The optional Distributor field on an instrument (the local seller / service
 // company when it is not the maker, e.g. Omega Distribution): optional on create, shown
@@ -16,7 +17,7 @@ test('distributor is optional, shown in the list and detail page, edited and cle
   // A new model per run: an existing model would lock the manufacturer.
   const model = `E2E-Cytometer-${Date.now()}`;
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
 
   // Created without a distributor: allowed, shown as a dash.
   await page.click('button:has-text("+ New instrument")');
@@ -49,7 +50,7 @@ test('distributor is optional, shown in the list and detail page, edited and cle
   await expect(page.locator('.instrument-meta')).toContainText('Distributor: Omega Distribution');
 
   // Edit it, then clear it.
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await row.locator('button:has-text("Edit")').click();
   await expect(label('Distributor')).toHaveValue('Omega Distribution');
   await label('Distributor').fill('sigma diagnostics');

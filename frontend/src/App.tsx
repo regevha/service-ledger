@@ -33,8 +33,11 @@ const DEFAULT_APP_CONFIG: AppConfig = {
   classification_confidence_threshold: 0.85,
 };
 
-type View = 'home' | 'new' | 'batch' | 'reports' | 'analytics' | 'templates' | 'instruments' | 'admin' | 'more';
-const VIEWS: View[] = ['home', 'new', 'batch', 'reports', 'analytics', 'templates', 'instruments', 'admin', 'more'];
+type View = 'home' | 'new' | 'batch' | 'reports' | 'analytics' | 'admin' | 'more';
+const VIEWS: View[] = ['home', 'new', 'batch', 'reports', 'analytics', 'admin', 'more'];
+// Templates and Instruments had tabs of their own until SL-240; they now live only under Admin > Setup (owner, #675).
+// Their old addresses (#/templates, #/instruments and anything under them) open the same screens inside Admin.
+const MOVED_TO_ADMIN = ['templates', 'instruments'];
 
 // Where the app is lives in the address bar (#/reports, #/reports/<report id>,
 // #/reports/instrument/<instrument id>), so Refresh keeps the place, Back and Forward
@@ -47,8 +50,31 @@ interface Route {
 
 function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (MOVED_TO_ADMIN.includes(parts[0])) return { view: 'admin', sub: parts.join('/') };
   const view = VIEWS.find((v) => v === parts[0]) ?? 'home';
   return { view, sub: view === 'reports' || view === 'admin' || view === 'new' ? parts.slice(1).join('/') : '' };
+}
+
+function hashOf(route: Route): string {
+  return `#/${route.view}${route.sub ? `/${route.sub}` : ''}`;
+}
+
+/** An old Templates or Instruments address: the address bar is set to its place in Admin, without a new history entry. */
+function movedToAdmin(hash: string): boolean {
+  return MOVED_TO_ADMIN.includes(hash.replace(/^#\/?/, '').split('/')[0]);
+}
+
+/** The route the address bar names, after putting an old Templates or Instruments address right. */
+function routeFromAddress(): Route {
+  const hash = window.location.hash;
+  const route = parseHash(hash);
+  if (movedToAdmin(hash)) window.history.replaceState(null, '', hashOf(route));
+  return route;
+}
+
+/** Admin is showing the Templates screen (where a waiting report's template request is shown). */
+function showsTemplates(view: View, sub: string): boolean {
+  return view === 'admin' && sub.split('/')[0] === 'templates';
 }
 
 // The top-level app shell: the masthead, the view tabs, and the fleet list
@@ -69,7 +95,7 @@ export default function App() {
   // → review → done) — `view` just switches which top-level screen is
   // showing. Switching to 'reports' and back leaves an in-progress intake
   // exactly where it was, since IntakeFlow stays mounted (hidden) once opened.
-  const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
+  const [route, setRoute] = useState<Route>(routeFromAddress);
   const view = route.view;
   const viewRef = useRef(view);
   // Changing this discards the intake flow's state (and any work still running in it): "Cancel".
@@ -101,7 +127,7 @@ export default function App() {
   // Filters a plain-words request on Home turned into, waiting for the Reports screen to start with them.
   const [homeFilters, setHomeFilters] = useState<ReportFilters | null>(null);
   if (view === 'batch' && !batchOpened) setBatchOpened(true);
-  // A report waiting for a template of its own: the Templates tab opens a
+  // A report waiting for a template of its own: Admin > Templates opens a
   // prefilled form for it, and when a template is saved the intake flow reads
   // the report again (templateCreated; its nonce changes on every save).
   const [templateRequest, setTemplateRequest] = useState<TemplateRequest | null>(null);
@@ -127,22 +153,22 @@ export default function App() {
     setPendingLeave({ run, message: opts.message ?? 'You have changes on this screen that are not saved.', revert: opts.revert });
   }, []);
 
-  // A report or instrument page opened from Home or the Instruments tab: its Back returns there, not to the
+  // A report or instrument page opened from Home or Admin > Instruments: its Back returns there, not to the
   // Reports list (issue #558). Set by those two openers only; a page opened inside Reports keeps its own Back.
   // Choosing a tab, or leaving the Reports tab any other way, forgets it.
   const [reportsFrom, setReportsFrom] = useState<'home' | 'instruments' | null>(null);
 
   // Go to a screen: the address bar changes (a new history entry) and the app follows it.
   // `force` skips the question, for moves that lose nothing (the intake flow keeps its state while the
-  // Templates tab builds a template for it). New report with no report named goes back to the flow that
+  // Templates screen builds a template for it). New report with no report named goes back to the flow that
   // is there, a continued report included; `fresh` starts a new one instead.
   const navigate = useCallback(
     (next: View, sub = '', opts: { force?: boolean; fresh?: boolean; from?: 'home' | 'instruments' | null } = {}) => {
       if (next === 'new' && !sub && !opts.fresh) sub = resumeRef.current ?? '';
-      const hash = `#/${next}${sub ? `/${sub}` : ''}`;
+      const hash = hashOf({ view: next, sub });
       const go = () => {
-        // A pending template request only lives while the Templates tab is showing it.
-        if (next !== 'templates') setTemplateRequest(null);
+        // A pending template request only lives while Admin > Templates is showing it.
+        if (!showsTemplates(next, sub)) setTemplateRequest(null);
         // Set only once the move happens, so "Stay" on the leave question keeps the page's Back as it was.
         if (opts.from) setReportsFrom(opts.from);
         else if (next !== 'reports' || !sub || opts.from === null) setReportsFrom(null);
@@ -159,14 +185,14 @@ export default function App() {
   const openFrom = (from: 'home' | 'instruments', sub: string) => navigate('reports', sub, { from });
   const selectView = (next: View) => navigate(next, '', { from: null });
 
-  // A question about instruments ("more than 2 repairs this year") is answered on the Instruments tab, not by a report search.
+  // A question about instruments ("more than 2 repairs this year") is answered on Admin > Instruments, not by a report search.
   const [instrumentAsk, setInstrumentAsk] = useState<InstrumentAsk | null>(null);
   const instrumentAskApi = useMemo(
     () => ({
       ask: instrumentAsk,
       open: (next: InstrumentAsk) => {
         setInstrumentAsk(next);
-        navigate('instruments');
+        navigate('admin', 'instruments');
       },
       clear: () => setInstrumentAsk(null),
     }),
@@ -188,8 +214,11 @@ export default function App() {
       const next = parseHash(hash);
       requestLeave(
         () => {
-          shownHash.current = hash;
-          if (next.view !== 'templates') setTemplateRequest(null);
+          // An old Templates or Instruments address is put right in the address bar (its place in Admin).
+          const shown = movedToAdmin(hash) ? hashOf(next) : hash;
+          if (shown !== hash) window.history.replaceState(null, '', shown);
+          shownHash.current = shown;
+          if (!showsTemplates(next.view, next.sub)) setTemplateRequest(null);
           if (next.view !== 'reports' || !next.sub) setReportsFrom(null);
           if (next.view === 'new') setResumeReportId(next.sub || undefined);
           setRoute(next);
@@ -320,7 +349,7 @@ export default function App() {
               templateCreated={templateCreated}
               onCreateTemplate={(request) => {
                 setTemplateRequest(request);
-                navigate('templates', '', { force: true });
+                navigate('admin', 'templates', { force: true });
               }}
               onOpenBatch={() => navigate('batch')}
               onBatchFiles={openBatchWith}
@@ -350,7 +379,7 @@ export default function App() {
             onOpenInstrument={(instrumentId) => openFrom('home', `instrument/${instrumentId}`)}
             onNewReport={() => selectView('new')}
             onOpenReports={() => selectView('reports')}
-            onOpenInstruments={() => selectView('instruments')}
+            onOpenInstruments={() => navigate('admin', 'instruments', { from: null })}
             onAsk={(filters) => {
               setHomeFilters(filters);
               navigate('reports');
@@ -363,42 +392,45 @@ export default function App() {
             <AnalyticsScreen />
           </KeptSearchGate>
         )}
-        {view === 'admin' && <AdminScreen instruments={instruments} section={route.sub} onSection={(sub) => navigate('admin', sub)} />}
+        {view === 'admin' && (
+          <AdminScreen
+            instruments={instruments}
+            section={route.sub}
+            onSection={(sub) => navigate('admin', sub)}
+            templatesScreen={
+              <TemplateManagerScreen
+                knownModels={[...new Set(instruments.map((i) => i.model))].sort()}
+                request={templateRequest}
+                onRequestClose={(saved) => {
+                  setTemplateRequest(null);
+                  // Saved or cancelled, the waiting report is on the New report tab:
+                  // after a save it reads itself again with the new template.
+                  if (saved) setTemplateCreated({ template: saved, nonce: Date.now() });
+                  navigate('new', resumeReportId ?? '', { force: true });
+                }}
+              />
+            }
+            instrumentsScreen={
+              <InstrumentManagerScreen
+                instruments={instruments}
+                loading={instrumentsLoading}
+                error={instrumentsError}
+                onRefresh={refreshInstruments}
+                onOpenTrend={(instrumentId) => openFrom('instruments', `instrument/${instrumentId}/trend`)}
+              />
+            }
+          />
+        )}
         {view === 'more' && (
           <nav className="more-screen" aria-label="More" data-testid="more-screen">
             <h1 className="more-title">More</h1>
-            <button type="button" className="more-item" onClick={() => selectView('home')}>
+            <button type="button" className="more-item" data-testid="more-screen-home" onClick={() => selectView('home')}>
               <span><strong>Home</strong><small>What needs your attention</small></span>
             </button>
-            <button type="button" className="more-item" onClick={() => selectView('templates')}>
-              <span><strong>Templates</strong><small>What we read from each report type</small></span>
-            </button>
-            <button type="button" className="more-item" onClick={() => selectView('admin')}>
-              <span><strong>Admin</strong><small>Data export, field aliases</small></span>
+            <button type="button" className="more-item" data-testid="more-screen-admin" onClick={() => selectView('admin')}>
+              <span><strong>Admin</strong><small>Email intake, templates, instruments, help</small></span>
             </button>
           </nav>
-        )}
-        {view === 'templates' && (
-          <TemplateManagerScreen
-            knownModels={[...new Set(instruments.map((i) => i.model))].sort()}
-            request={templateRequest}
-            onRequestClose={(saved) => {
-              setTemplateRequest(null);
-              // Saved or cancelled, the waiting report is on the New report tab:
-              // after a save it reads itself again with the new template.
-              if (saved) setTemplateCreated({ template: saved, nonce: Date.now() });
-              navigate('new', resumeReportId ?? '', { force: true });
-            }}
-          />
-        )}
-        {view === 'instruments' && (
-          <InstrumentManagerScreen
-            instruments={instruments}
-            loading={instrumentsLoading}
-            error={instrumentsError}
-            onRefresh={refreshInstruments}
-            onOpenTrend={(instrumentId) => openFrom('instruments', `instrument/${instrumentId}/trend`)}
-          />
         )}
         {view === 'reports' && (
           <KeptSearchGate>
@@ -413,9 +445,13 @@ export default function App() {
               outsideBack={
                 reportsFrom
                   ? {
-                      label: reportsFrom === 'home' ? 'Back to Home' : 'Back to Instruments',
+                      // Instruments lives in Admin (SL-240): Back returns to Admin > Instruments.
+                      label: reportsFrom === 'home' ? 'Back to Home' : 'Back to Admin',
                       // The page's own Back has already asked about unsaved edits, so this does not ask again.
-                      go: () => navigate(reportsFrom, '', { force: true, from: null }),
+                      go: () =>
+                        reportsFrom === 'home'
+                          ? navigate('home', '', { force: true, from: null })
+                          : navigate('admin', 'instruments', { force: true, from: null }),
                     }
                   : undefined
               }

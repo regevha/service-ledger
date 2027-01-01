@@ -2,7 +2,7 @@ import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
 import { TIMEOUT } from './timeouts';
 import { clearSavedFilters, API_BASE } from './helpers/api';
-import { openReports } from './helpers/ui';
+import { openAdminSection, openReports } from './helpers/ui';
 
 // The model filter: every unit of one model record. The Reports and Analytics tabs share one filter
 // bar, which now has a Model choice (the instrument choice narrows to it); the Instruments list has
@@ -119,7 +119,7 @@ test('Instruments: the list can be narrowed to one model', async ({ page, reques
   const a = await unitWithReport(request, stamp, 'A');
   const b = await unitWithReport(request, stamp, 'B');
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   const rowA = page.getByTestId('instrument-row').filter({ hasText: a.name });
   const rowB = page.getByTestId('instrument-row').filter({ hasText: b.name });
   await expect(rowA).toBeVisible();

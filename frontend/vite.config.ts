@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import istanbul from 'vite-plugin-istanbul'
+import { execSync } from 'node:child_process'
 
 // https://vite.dev/config/
 //
@@ -20,7 +21,22 @@ const sameOriginApi = process.env.VITE_API_BASE_URL === ''
 // face-detector/ is the self-hosted face model (report photos, SL-162), served from public/.
 const viteOwn = /^\/($|@|src\/|node_modules\/|assets\/|face-detector\/|__|index\.html)|\.(ts|tsx|css|svg|ico|png|js|map|wasm)(\?|$)/
 
-export default defineConfig({
+// Admin > About (SL-240): the version and build date, fixed when the app is built. APP_VERSION wins when the
+// build sets it (a release tag, say); otherwise a build uses the commit it was built from. The dev server (and
+// Vitest) says "development" for both unless APP_VERSION is set.
+function commitVersion(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
+export default defineConfig(({ command }) => ({
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.APP_VERSION || (command === 'build' ? commitVersion() : 'development')),
+    __BUILD_DATE__: JSON.stringify(command === 'build' ? new Date().toISOString() : 'development'),
+  },
   plugins: [
     react(),
     ...(coverage
@@ -47,4 +63,4 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
-})
+}))

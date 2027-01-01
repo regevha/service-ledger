@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE } from './helpers/api';
 
 // Field aliases (phase 2 of the template-comparison proposal): a hand-kept list
@@ -9,7 +10,7 @@ import { API_BASE } from './helpers/api';
 
 async function openAliases(page: Page) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('#field-aliases');
   await expect(page.getByText('Field aliases', { exact: true }).first()).toBeVisible();
 }
@@ -121,7 +122,7 @@ test('differently named fields in one group show as a possible match in a compar
   try {
     const compare = async () => {
       await page.goto('/#/new');
-      await page.getByTestId('tab-templates').click();
+      await openAdminSection(page, 'templates');
       await page.click('#compare-templates');
       const pick = async (selector: string, pattern: RegExp) => {
         const options = await page
@@ -158,7 +159,7 @@ test('differently named fields in one group show as a possible match in a compar
     await expect(page.locator('tr[data-status="possible_match"]')).toHaveCount(1);
 
     // The comparison links to the aliases screen.
-    await page.getByRole('button', { name: 'field aliases' }).click();
+    await page.getByRole('button', { name: 'field aliases', exact: true }).click();
     await expect(group(page, label)).toHaveCount(1);
 
     // Deleting the group takes the possible match away; nothing about the templates changed.

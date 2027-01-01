@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { seedReport } from './helpers/api';
 
 // The "Pick fields from a PDF" panel in the template editor: choose a stored report's PDF, click its text,
@@ -15,7 +16,7 @@ test('click a word on a stored PDF to add it as a template field', async ({ page
   });
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('button:has-text("+ New template")');
   await page.getByTestId('form-label').filter({ hasText: 'Model' }).locator('input').fill(model);
 
@@ -59,7 +60,7 @@ test('click a word on a stored PDF to add it as a template field', async ({ page
 test('the picker shows an empty state when no PDF is stored for the template', async ({ page }) => {
   await page.route('**/report-templates/sample-scans*', (route) => route.fulfill({ json: [] }));
   await page.goto('/#/new');
-  await page.getByTestId('tab-templates').click();
+  await openAdminSection(page, 'templates');
   await page.click('button:has-text("+ New template")');
   await page.getByTestId('pdf-picker-open').click();
   await expect(page.getByTestId('pdf-picker-empty')).toBeVisible();

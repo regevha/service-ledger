@@ -31,7 +31,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
   });
 
   test('Instruments: Delete is in a ⋯ menu, and still asks before deleting', async ({ page }) => {
-    await page.goto('/#/instruments');
+    await page.goto('/#/admin/instruments');
     await expect(page.getByTestId('instrument-row').first()).toBeVisible({ timeout: TIMEOUT.ui });
     await expect(page.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: /^More actions for/ }).first().click();
@@ -40,7 +40,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
   });
 
   test('Templates: the title has its own line and Compare, field aliases, export and import are in the menu', async ({ page }) => {
-    await page.goto('/#/templates');
+    await page.goto('/#/admin/templates');
     const title = page.locator('.templates-head .section-title');
     await expect(title).toBeVisible({ timeout: TIMEOUT.ui });
     const newBtn = page.getByRole('button', { name: '+ New template' });
@@ -87,7 +87,7 @@ test('on a wide screen: Delete stays a button, the sort row stays, the old wordi
   // The sort row only shows above a list with reports in it.
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `E2E-WideSort-${Date.now()}` });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/#/instruments');
+  await page.goto('/#/admin/instruments');
   await expect(page.getByRole('button', { name: 'Delete', exact: true }).first()).toBeVisible({ timeout: TIMEOUT.ui });
   await page.goto('/#/reports');
   await showFlatList(page);

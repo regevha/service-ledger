@@ -4,7 +4,7 @@ import { test, expect } from './coverage';
 import { uniqueFixture } from './unique-upload';
 import { TIMEOUT } from './timeouts';
 import { API_BASE, seedReport } from './helpers/api';
-import { nextReportId } from './helpers/ui';
+import { nextReportId, openAdminSection } from './helpers/ui';
 
 import { finalizeFromReview } from './finalize-helper';
 // UI review items #16-#19: the processing panel (what is being read, how long, a way out), the
@@ -29,18 +29,29 @@ async function finalizeOne(page: import('@playwright/test').Page): Promise<strin
 
 test.describe('address bar', () => {
   test('tabs are addressable: the hash follows, Refresh keeps the tab, Back returns to the last one', async ({ page }) => {
+    const current = page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]');
     await page.goto('/#/new');
-    await page.getByTestId('tab-instruments').click();
-    await expect(page).toHaveURL(/#\/instruments$/);
-    await page.getByTestId('tab-templates').click();
-    await expect(page).toHaveURL(/#\/templates$/);
+    await page.getByTestId('tab-analytics').click();
+    await expect(page).toHaveURL(/#\/analytics$/);
+    // Templates and Instruments are Admin sections since SL-240, each with its own address.
+    await openAdminSection(page, 'instruments');
+    await expect(page).toHaveURL(/#\/admin\/instruments$/);
+    await page.getByTestId('admin-nav-templates').click();
+    await expect(page).toHaveURL(/#\/admin\/templates$/);
 
     await page.reload();
-    await expect(page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]')).toHaveText('Templates');
+    await expect(current).toHaveText('Admin');
+    await expect(page.getByTestId('admin-nav-templates')).toHaveAttribute('aria-current', 'page');
 
     await page.goBack();
-    await expect(page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]')).toHaveText('Instruments');
-    await expect(page).toHaveURL(/#\/instruments$/);
+    await expect(page.getByTestId('admin-nav-instruments')).toHaveAttribute('aria-current', 'page');
+    await expect(page).toHaveURL(/#\/admin\/instruments$/);
+    // Back past Admin's first page (Email intake) returns to the last tab.
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/admin$/);
+    await page.goBack();
+    await expect(current).toHaveText('Analytics');
+    await expect(page).toHaveURL(/#\/analytics$/);
   });
 
   test('an unknown address falls back to Home', async ({ page }) => {

@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE } from './helpers/api';
 
 // Places as records (places plan, step 2): a Places list under the Instruments tab, suggestions on
@@ -15,7 +16,7 @@ async function makeUnit(request: APIRequestContext, tag: string, institution: st
 
 async function openPlaces(page: Page) {
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('.sub-switch button:has-text("Places")');
   await expect(page.locator('#places-section')).toBeVisible();
 }
@@ -107,7 +108,7 @@ test('the instrument form says whether the institution and room are new or exist
   await makeUnit(request, 'f', uni, 'Lab 7');
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('button:has-text("+ New instrument")');
   const inst = page.getByTestId('form-label').filter({ hasText: 'Institution' }).locator('input');
   const room = page.getByTestId('form-label').filter({ hasText: 'Room name' }).locator('input');

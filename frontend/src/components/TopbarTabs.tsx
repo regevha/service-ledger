@@ -3,9 +3,10 @@ import { flushSync } from 'react-dom';
 import { PHONE_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { shownTabs } from '../topbarOverflow';
 
-type IconName = 'home' | 'new' | 'reports' | 'analytics' | 'templates' | 'instruments' | 'more';
+type IconName = 'home' | 'new' | 'reports' | 'analytics' | 'more';
 
-export type TabTarget = 'home' | 'new' | 'reports' | 'analytics' | 'templates' | 'instruments' | 'admin' | 'more';
+// Templates and Instruments have no tab of their own: they live under Admin > Setup on every screen size (owner, #675).
+export type TabTarget = 'home' | 'new' | 'reports' | 'analytics' | 'admin' | 'more';
 
 // Small outline icons for the phone's bottom bar (hidden on wide screens, where the tabs are text only).
 function TabIcon({ name }: { name: IconName }) {
@@ -19,25 +20,19 @@ function TabIcon({ name }: { name: IconName }) {
       return (<svg {...common}><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" /></svg>);
     case 'analytics':
       return (<svg {...common}><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" /></svg>);
-    case 'templates':
-      return (<svg {...common}><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 10h16M10 10v10" /></svg>);
     case 'more':
       return (<svg {...common}><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>);
-    case 'instruments':
-      return (<svg {...common}><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3" /><path d="M8 15h8" /></svg>);
   }
 }
 
 type Tab = { id: Exclude<TabTarget, 'more'>; label: string; icon?: IconName; wideOnly: boolean; isActive: (view: string) => boolean };
 
-// In row order. On a phone only the tabs without `wideOnly` show, plus the phone's own More tab.
+// In row order. On a phone only the tabs without `wideOnly` show, plus the phone's own More tab (which leads to Home and Admin).
 const TABS: Tab[] = [
   { id: 'home', label: 'Home', icon: 'home', wideOnly: true, isActive: (v) => v === 'home' },
   { id: 'new', label: 'New report', icon: 'new', wideOnly: false, isActive: (v) => v === 'new' || v === 'batch' },
   { id: 'reports', label: 'Reports', icon: 'reports', wideOnly: false, isActive: (v) => v === 'reports' },
   { id: 'analytics', label: 'Analytics', icon: 'analytics', wideOnly: false, isActive: (v) => v === 'analytics' },
-  { id: 'templates', label: 'Templates', icon: 'templates', wideOnly: true, isActive: (v) => v === 'templates' },
-  { id: 'instruments', label: 'Instruments', icon: 'instruments', wideOnly: false, isActive: (v) => v === 'instruments' },
   { id: 'admin', label: 'Admin', wideOnly: true, isActive: (v) => v === 'admin' },
 ];
 
@@ -188,7 +183,7 @@ export function TopbarTabs({ view, onSelect }: { view: string; onSelect: (view: 
         );
       })}
       {/* The phone's own More tab: opens the More screen. */}
-      <button className={`view-tab tab-phone-only ${view === 'more' ? 'active' : ''} ${view === 'templates' || view === 'admin' ? 'within' : ''}`} data-testid="tab-more" aria-current={view === 'more' ? 'page' : undefined} onClick={() => onSelect('more')}>
+      <button className={`view-tab tab-phone-only ${view === 'more' ? 'active' : ''} ${view === 'admin' ? 'within' : ''}`} data-testid="tab-more" aria-current={view === 'more' ? 'page' : undefined} onClick={() => onSelect('more')}>
         <TabIcon name="more" />
         <span className="tab-label">More</span>
       </button>

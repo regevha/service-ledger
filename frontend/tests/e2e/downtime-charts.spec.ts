@@ -1,7 +1,7 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
 import { API_BASE, deleteReports, okJson, seedReport } from './helpers/api';
-import { openTrendFold } from './helpers/ui';
+import { openAdminSection, openTrendFold } from './helpers/ui';
 
 // Downtime charts (SL-139): the instrument's Work dates timeline draws a bar for a repair with downtime and
 // its table has a Downtime column (blank when unknown); the model page has a monthly Downtime table and chart
@@ -69,7 +69,7 @@ test('the model page shows downtime per month and how many repairs it counted', 
   await seedFourRepairs(request, model);
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('.sub-switch button:has-text("Models")');
   await page.locator('.model-name', { hasText: new RegExp(`^${model}$`) }).click();
 
@@ -95,7 +95,7 @@ test('a model with no downtime entered says so', async ({ page, request }) => {
   await repair(request, s, '2026-02-04', null);
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await page.click('.sub-switch button:has-text("Models")');
   await page.locator('.model-name', { hasText: new RegExp(`^${model}$`) }).click();
 

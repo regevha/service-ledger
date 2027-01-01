@@ -1,4 +1,5 @@
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 
 // The Instruments tab (InstrumentManager.tsx) replaces "POST /instruments
 // from a script or curl, then edit the DB by hand for anything else" as the
@@ -19,7 +20,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   const serial = `E2E-SN-${Date.now()}`;
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await expect(page.locator('.section-title')).toContainText('Instruments');
 
   // ---- Create ----
@@ -54,7 +55,7 @@ test('create an instrument, see it in the Reports filter, then edit it', async (
   // filter-row select — not the instrument's name.) ----
   await page.getByTestId('tab-reports').click();
   await expect(page.getByLabel('Instrument', { exact: true }).locator('option', { hasText: serial })).toHaveCount(1);
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
 
   // ---- Edit: rename, relocate, and retire it ----
   await listRow.locator('button:has-text("Edit")').click();
@@ -97,7 +98,7 @@ test('editing an instrument to reuse another one\'s serial number shows an error
   }
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   await createInstrument(nameA, serialA);
   await createInstrument(nameB, serialB);
 

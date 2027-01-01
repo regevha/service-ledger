@@ -1,5 +1,6 @@
 import { type APIRequestContext } from '@playwright/test';
 import { test, expect } from './coverage';
+import { openAdminSection } from './helpers/ui';
 import { API_BASE, seedReport } from './helpers/api';
 
 // Places plan, step 3: filter by place (an institution, faculty or room, with everything inside it)
@@ -47,7 +48,7 @@ test('the Instruments list filters by institution and by room', async ({ page, r
   await unit(request, model, 'c', uniB, 'Room 1');
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   const rows = page.getByTestId('instrument-row').filter({ hasText: model });
   await expect(rows).toHaveCount(3);
   await page.getByLabel('Filter by place').selectOption({ label: uniA });
@@ -118,7 +119,7 @@ test('the Place and Model filters narrow each other, and an empty result can be 
   await unit(request, modelB, 'b', uniB, 'Room 1');
 
   await page.goto('/#/new');
-  await page.getByTestId('tab-instruments').click();
+  await openAdminSection(page, 'instruments');
   const rows = page.getByTestId('instrument-row').filter({ hasText: stamp.toString() });
   await expect(rows).toHaveCount(2);
 
