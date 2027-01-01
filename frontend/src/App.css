@@ -16,3 +16,88 @@
 @import './styles/15-report-photos.css';
 @import './styles/16-ios-touch.css';
 @import './styles/17-reread-compare.css';
+
+/* Admin in three groups, Intake, Setup and General (SL-240, #675). Here and not in a numbered file because the task
+   may change only App.css; a later tidy-up can move it to styles/18-admin-groups.css. */
+.admin-nav {
+  gap: var(--space-4);
+}
+.admin-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.admin-nav-heading {
+  margin: 0;
+  padding: 0 12px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+/* Templates and Instruments bring their own section padding; inside Admin the Admin padding is enough at the sides. */
+.admin-screen-wide .admin-body > .section {
+  padding-left: 0;
+  padding-right: 0;
+  padding-top: 0;
+}
+/* Tablet and phone: the menu sits on top; each group is a heading line, then its items in a wrapping row. */
+@media (max-width: 900px) {
+  .admin-nav {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+  }
+  .admin-nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .admin-nav-heading {
+    flex-basis: 100%;
+  }
+}
+.admin-help-heading {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.admin-help-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.admin-help-item dt {
+  font-weight: 600;
+}
+.admin-help-item dd {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+}
+.admin-help-steps {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.admin-about-list {
+  margin: 0 0 var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+.admin-about-list > div {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.admin-about-list dt {
+  color: var(--text-muted);
+}
+.admin-about-list dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
