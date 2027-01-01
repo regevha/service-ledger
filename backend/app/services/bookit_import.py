@@ -59,6 +59,15 @@ logger = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 50_000
 MAX_UPLOAD_LABEL = "10 MB"
+# Excel uploads are switched off for now (owner decision, 2027-01-01): a crafted .xlsx of a few megabytes can make
+# openpyxl use gigabytes of memory (it builds an object per entry of parts it loads whole, such as the styles),
+# and a size limit alone does not stop that. An .xlsx gets 415 with XLSX_NOT_ACCEPTED; the reader below stays for
+# when Excel files can be read safely (for example in a separate process with a hard memory cap; see the issue).
+XLSX_ACCEPTED = False
+XLSX_NOT_ACCEPTED = (
+    "Excel files can't be uploaded yet. Save the BookitLab export as .csv (in Excel: File, Save As, "
+    "CSV UTF-8) and upload that."
+)
 # An .xlsx is a zip, and openpyxl loads some of its parts whole (the shared strings, styles and others) at many
 # times their size in memory. So an .xlsx whose members would unpack to more than this in all is refused (415)
 # before openpyxl opens it, whatever its parts claim to be (owner decision, 2027-01-01): a larger export goes in as
@@ -324,6 +333,8 @@ def read_table(body: bytes, needed: Mapping[str, str], kept: Mapping[str, str]) 
     if not body:
         raise InvalidError("The uploaded file is empty. Send the export in the form field `file`.")
     if body.startswith(_ZIP_SIGNATURE):
+        if not XLSX_ACCEPTED:
+            raise UnsupportedFileError(XLSX_NOT_ACCEPTED)
         return _read_xlsx(body, needed, kept)
     if body.startswith(_OLE_SIGNATURE):
         raise UnsupportedFileError(OLD_EXCEL)

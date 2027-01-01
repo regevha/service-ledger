@@ -11,6 +11,7 @@ from sqlalchemy import inspect, text
 
 from app.config import get_settings
 from app.models import BookitReservation
+from app.services import bookit_import
 from tests.conftest import TestSessionLocal
 from tests.test_bookit_import import (
     DROPPED_VALUES,
@@ -42,6 +43,8 @@ def table_text(table: str) -> str:
 def test_dropped_columns_are_never_stored_returned_or_logged(client, caplog, kind, monkeypatch, tmp_path):
     # Its own storage folder: the default one is shared by every test worker, so another file's uploads would show.
     monkeypatch.setattr(get_settings(), "attachment_storage_dir", str(tmp_path / "attachments"))
+    # Excel uploads are off for now; the reader is still checked so it is safe when they come back.
+    monkeypatch.setattr(bookit_import, "XLSX_ACCEPTED", True)
     caplog.set_level(logging.DEBUG)
     unit = add_instrument("TST-S001", name="Invented Cytometer A")
     rows = [reservation(id="TST-R1", asset="TST-A001"), reservation(id="TST-R2", asset="TST-A002", status="")]

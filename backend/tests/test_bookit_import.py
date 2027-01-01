@@ -100,6 +100,22 @@ def xlsx_bytes(*sheets: tuple[str, list[str], list[list[Any]]], blank_rows_above
     return out.getvalue()
 
 
+@pytest.fixture(autouse=True)
+def _excel_reader_on(monkeypatch):
+    """Excel uploads are off for now (owner, 2027-01-01); the reader's own tests run with it switched on, so it is
+    ready when Excel comes back. test_bookit_upload_api.py checks that the real default refuses an .xlsx."""
+    monkeypatch.setattr(svc, "XLSX_ACCEPTED", True)
+
+
+def test_an_xlsx_is_refused_while_excel_uploads_are_off(monkeypatch):
+    monkeypatch.setattr(svc, "XLSX_ACCEPTED", False)
+    opened: list[object] = []
+    monkeypatch.setattr(svc.openpyxl, "load_workbook", lambda *args, **kwargs: opened.append(args))
+    with pytest.raises(svc.UnsupportedFileError, match=r"\.csv"):
+        read_reservations(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])))
+    assert opened == []
+
+
 def read_reservations(body: bytes) -> list[svc.RawRow]:
     return svc.read_table(body, svc.RESERVATION_NEEDED, svc.RESERVATION_KEPT)
 
