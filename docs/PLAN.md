@@ -469,12 +469,16 @@ Conventions: setting `REPEAT_REPAIR_WINDOW_DAYS` (`Settings.repeat_repair_window
 
 ### Waits for the new UI
 
-The instrument page's "Repeat repairs" notice and the "Repeat repair" mark in its report history (AC-02 to AC-04), the two report-page lines (AC-06, AC-07), the model page's repeat-repairs line, per-unit column and not-checked note (AC-09 to AC-11), the relabel of the "repeat fault" tag to "recurring on one unit" in `frontend/src/components/ModelReliabilitySection.tsx` (AC-12), and the Home card with its "see all" link (AC-13 to AC-15). The review-screen hint (AC-19) is `later` in the brief and not planned. The lead files one issue for these.
+The instrument page's "Repeat repairs" notice and the "Repeat repair" mark in its report history (AC-02 to AC-04), the two report-page lines (AC-06, AC-07), the model page's repeat-repairs line, per-unit column and not-checked note (AC-09 to AC-11), the relabel of the "repeat fault" tag to "recurring on one unit" in `frontend/src/components/ModelReliabilitySection.tsx` (AC-12), and the Home card with its "see all" link (AC-13 to AC-15). The review-screen hint (AC-19) is `later` in the brief and not planned. The lead files one issue for these: #683.
 
 ### Contract change requests
 
 | Date | From | Change | Status |
 |---|---|---|---|
+| 2027-01-01 | owner | Uploads accept `.csv` only for now: an `.xlsx` gets `415` asking for `.csv` (a crafted `.xlsx` can use gigabytes of memory in openpyxl); the reader stays, switched off, for #681 | done (API.md) |
+| 2027-01-01 | reviewer | "Three upload endpoints" is two (reservations, instrument-list suggestions); the editor-only write endpoints are those two plus PUT and DELETE on matches | done (API.md) |
+| 2027-01-01 | backend-dev | A required `ID`, `Asset ID` or `Status` longer than its 64-character column makes the row `missing_value` | done (API.md) |
+| 2027-01-01 | backend-dev | `BookitMatchOut.reservations` and `UnmatchedAssetOut.reservations` count every status; a month's `reservations` in the usage figure counts only reservations that count as use | done (API.md) |
 
 ## iOS review, fault category accept level, re-read compare (issues #644, #645, #643)
 
@@ -533,11 +537,11 @@ The December 31 [product brief](features/bookit-usage/PRODUCT.md) (task SL-233) 
 
 | ID | Title | Owner | Wave | Depends on | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|
-| SL-235 | New packages `openpyxl` and `defusedxml` for reading `.xlsx` uploads | lead (direct) | 1 | | AC-01 (`.xlsx`) | todo |
-| SL-236 | Migration 0034 (`instruments.bookit_asset_id`, table `bookit_reservations`), models, invented-data demo seed, tests | db-engineer | 1 | | AC-04, AC-05 (data), AC-09 (no column for dropped data) | todo |
-| SL-237 | Reading the files, reservation upload, instrument list suggestions, confirm and clear matches, matches and unmatched lists, not-counted status setting, router, generated API types, tests | backend-dev | 2 | SL-235, SL-236 | AC-01 to AC-05, AC-05a, AC-09, AC-10 | todo |
-| SL-238 | Figures: hours per month per instrument, repairs per 100 hours per model, booked hours inside a repair's downtime; `DEMO.md` with invented sample files; generated API types, tests | backend-dev | 3 | SL-237 | AC-06, AC-07, AC-08 | todo |
-| SL-239 | Invented sample BookitLab export files (reservations and instrument list, `.xlsx` and `.csv`) and their generator, to try the uploads | lead (direct) | 2 | SL-235 | AC-01, AC-05a, AC-09 (sample data) | todo |
+| SL-235 | New packages `openpyxl` and `defusedxml` for reading `.xlsx` uploads | lead (direct) | 1 | | AC-01 (`.xlsx`) | done |
+| SL-236 | Migration 0034 (`instruments.bookit_asset_id`, table `bookit_reservations`), models, invented-data demo seed, tests | db-engineer | 1 | | AC-04, AC-05 (data), AC-09 (no column for dropped data) | done |
+| SL-237 | Reading the files, reservation upload, instrument list suggestions, confirm and clear matches, matches and unmatched lists, not-counted status setting, router, generated API types, tests | backend-dev | 2 | SL-235, SL-236 | AC-01 to AC-05, AC-05a, AC-09, AC-10 | done (CSV only for now, owner decision 2027-01-01; Excel back in #681) |
+| SL-238 | Figures: hours per month per instrument, repairs per 100 hours per model, booked hours inside a repair's downtime; `DEMO.md` with invented sample files; generated API types, tests | backend-dev | 3 | SL-237 | AC-06, AC-07, AC-08 | done |
+| SL-239 | Invented sample BookitLab export files (reservations and instrument list, `.xlsx` and `.csv`) and their generator, to try the uploads | lead (direct) | 2 | SL-235 | AC-01, AC-05a, AC-09 (sample data) | done |
 
 Order: W1 runs SL-235 and SL-236 in parallel (disjoint files; one migration). SL-237 starts from both merged. SL-238 follows SL-237: both change the new router, its schemas and `api-schema.ts`. Each task writes and runs its own tests with invented data only (`TST-` serials and asset IDs, `Invented ...` names); no separate tester task. Specs: `docs/tasks/SL-235.yml` to `SL-238.yml`. Migration 0034 needs the coordinator's (or the owner's) approval before SL-236 merges: it adds a column and a table, alters no existing row, and is reversible.
 
