@@ -101,3 +101,28 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+/* Work dates rows open their report (SL-241, #677): the table replaced the instrument page's Report history. Here and
+   not in a numbered file because the task may change only App.css; a later tidy-up can move it to a numbered file. */
+.work-dates-row-open {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .work-dates-row-open:hover td {
+    background: var(--accent-soft);
+  }
+}
+.work-dates-row-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.work-dates-table .photo-count-pill {
+  margin-left: 6px;
+  font-family: var(--font-ui);
+}
+@media (max-width: 620px) {
+  /* A row is a touch target: at least 44 px tall. */
+  .work-dates-row-open td {
+    height: 44px;
+  }
+}

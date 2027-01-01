@@ -4,13 +4,14 @@ import { listReports, useReportPhotosEnabled, type Instrument, type ReportListIt
 import { useAsyncEffect } from '../hooks/useAsyncEffect';
 import { LoadError } from './LoadError';
 import { MaintenanceBadge } from './MaintenanceBadge';
-import { INSTRUMENT_STATUS_LABEL, REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
+import { INSTRUMENT_STATUS_LABEL, REPORT_TYPE_LABEL } from '../labels';
 import { InstrumentTrendSection } from './InstrumentTrendChart';
-import { photoCountPill } from '../photoStrip';
 
 /**
- * One instrument's detail page — its header/status, the trend chart
- * (InstrumentTrendChart.tsx), and its full report history. Reached from
+ * One instrument's detail page — its header/status, the Trend section
+ * (InstrumentTrendChart.tsx), whose work dates table lists every report and
+ * opens each one (it replaced the old Report history list, issue #677), and
+ * two stat tiles. Reached from
  * ReportsListScreen.tsx's nav stack (either the filter row's "View
  * instrument details" shortcut or a report's own "View instrument" link),
  * which is also how a report opened from here returns to this same page
@@ -96,11 +97,18 @@ export function InstrumentDetailScreen({
             </span>
           </div>
 
-          <InstrumentTrendSection instrumentId={instrumentId} reports={items} focus={focusTrend} />
+          <InstrumentTrendSection
+            instrumentId={instrumentId}
+            reports={items}
+            focus={focusTrend}
+            onOpenReport={onOpenReport}
+            photosEnabled={photosEnabled}
+            reportsLoading={loading}
+            reportsFailed={!!error}
+          />
 
           {/* While the reports failed to load, no counts or "No reports on file": the error above says what happened. */}
           {!error && (
-          <>
           <div className="stat-row">
             <div className="stat-tile">
               <span className="stat-value">{items.length}</span>
@@ -117,42 +125,6 @@ export function InstrumentDetailScreen({
               </span>
             </div>
           </div>
-
-          <div className="section-title" style={{ marginTop: 18 }}>
-            Report history
-          </div>
-
-          {loading ? (
-            <div className="working-panel">
-              <div className="spinner" />
-              <div>Loading report history…</div>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="empty-hint">No reports on file for this instrument yet.</div>
-          ) : (
-            <div className="instrument-report-table">
-              <div className="instrument-report-row instrument-report-row-head">
-                <span>Type</span>
-                <span>Lab manager</span>
-                <span>Report date</span>
-                <span>Status</span>
-              </div>
-              {items.map((r) => (
-                <button className="instrument-report-row instrument-report-row-body" key={r.id} onClick={() => onOpenReport(r)}>
-                  <span data-label="Type">{r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}</span>
-                  <span data-label="Lab manager">{r.technician_name ?? '—'}</span>
-                  <span data-label="Report date">{formatDate(r.report_date)}</span>
-                  <span data-label="Status">
-                    <span className={`status-pill status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
-                    {photoCountPill(r.photo_count, photosEnabled) && (
-                      <span className="status-pill photo-count-pill" data-testid="photo-count-pill">{photoCountPill(r.photo_count, photosEnabled)}</span>
-                    )}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          </>
           )}
         </>
       )}

@@ -351,18 +351,32 @@ export function InstrumentTrendSection({
   instrumentId,
   reports,
   focus = false,
+  onOpenReport,
+  photosEnabled = false,
+  reportsLoading = false,
+  reportsFailed = false,
 }: {
   instrumentId: string;
   reports: ReportListItem[];
-  /** Open the (phone-folded) section and bring it into view, for a "Trend" link. */
+  /** Bring the section into view, for a "Trend" link. */
   focus?: boolean;
+  /** Opens a report from a row of the work dates table. */
+  onOpenReport?: (item: ReportListItem) => void;
+  /** Photo counts in the work dates table (only while report photos are on). */
+  photosEnabled?: boolean;
+  /** The page's reports are still loading: the work dates show a spinner, not "no reports". */
+  reportsLoading?: boolean;
+  /** The page's reports failed to load: the page's own notice says so, and the work dates show nothing. */
+  reportsFailed?: boolean;
 }) {
   const [fields, setFields] = useState<TrendField[] | null>(null);
-  const [selectedField, setSelectedField] = useState<string>('');
+  // The work dates come first (issue #449), and show before (or without) the field list: they need only the reports.
+  const [selectedField, setSelectedField] = useState<string>(WORK_DATES);
   const [trend, setTrend] = useState<InstrumentTrend | null>(null);
-  // On a phone the whole section is folded, closed at first, so it costs one line of the page.
+  // On a phone the section can be folded, but it starts open: its work dates table is the instrument's list of
+  // reports now that the page has no separate Report history (issue #677).
   const phone = useMediaQuery('(max-width: 620px)');
-  const [open, setOpen] = useState(focus);
+  const [open, setOpen] = useState(true);
   const sectionRef = useRef<HTMLDivElement>(null);
   const scrolled = useRef(false);
   const ready = fields !== null;
@@ -404,48 +418,43 @@ export function InstrumentTrendSection({
     </button>
   );
 
-  if (fields === null) {
-    if (!fieldsError) return null; // still loading the field list — the page's own history table below carries the loading state
-    return (
-      <div ref={sectionRef} className={`trend-section${phone ? ' trend-section-fold' : ''}`} data-testid="trend-section">
-        {toggle}
-        {!folded && (
-          <>
-            {!phone && (
-              <div className="section-title-row">
-                <div className="section-title">Trend</div>
-              </div>
-            )}
-            <LoadError message={fieldsError} onRetry={retryFields} />
-          </>
-        )}
-      </div>
-    );
-  }
-
-  const timeline = selectedField === WORK_DATES;
-  const fieldMeta = fields.find((f) => f.name === selectedField) ?? fields[0];
+  // The work dates show while the field list loads and when it fails (issue #677); a numeric field replaces them.
+  const timeline = fields === null || selectedField === WORK_DATES;
+  const fieldMeta = fields?.find((f) => f.name === selectedField) ?? fields?.[0];
+  const workDates = reportsFailed ? null : reportsLoading ? (
+    <div className="working-panel">
+      <div className="spinner" />
+      <div>Loading reports…</div>
+    </div>
+  ) : (
+    <WorkTimeline reports={reports} onOpenReport={onOpenReport} photosEnabled={photosEnabled} />
+  );
 
   return (
     <div ref={sectionRef} className={`trend-section${phone ? ' trend-section-fold' : ''}`} data-testid="trend-section">
       {toggle}
       {!folded && (
         <>
-      <div className="section-title-row">
-        {!phone && <div className="section-title">Trend</div>}
-        <select value={selectedField} onChange={(e) => setSelectedField(e.target.value)} aria-label="Field to chart">
-          {fields.map((f) => (
-            <option key={f.name} value={f.name}>
-              {fieldLabel(f.name, f.unit)}
-              {f.unit ? ` (${f.unit})` : ''}
-            </option>
-          ))}
-          <option value={WORK_DATES}>Work dates (timeline)</option>
-        </select>
-      </div>
+      {(!phone || fields) && (
+        <div className="section-title-row">
+          {!phone && <div className="section-title">Trend</div>}
+          {fields && (
+            <select value={selectedField} onChange={(e) => setSelectedField(e.target.value)} aria-label="Field to chart">
+              {fields.map((f) => (
+                <option key={f.name} value={f.name}>
+                  {fieldLabel(f.name, f.unit)}
+                  {f.unit ? ` (${f.unit})` : ''}
+                </option>
+              ))}
+              <option value={WORK_DATES}>Work dates (timeline)</option>
+            </select>
+          )}
+        </div>
+      )}
+      {fieldsError && <LoadError message={fieldsError} onRetry={retryFields} />}
 
-      {timeline ? (
-        <WorkTimeline reports={reports} />
+      {timeline || !fieldMeta ? (
+        workDates
       ) : error ? (
         // A failed load is not "no data" and does not spin: the notice with Try again only.
         <LoadError message={error} onRetry={retry} />
