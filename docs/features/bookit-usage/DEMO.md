@@ -87,11 +87,17 @@ curl -s -F "file=@docs/features/bookit-usage/demo/reservations.csv" $B/bookit/re
 `BOOKIT_NOT_COUNTED_STATUSES`). No person, group, budget or remark appears.
 
 ```bash
+curl -s -F "file=@docs/features/bookit-usage/demo/reservations.csv" $B/bookit/reservations/upload
+```
+
+The same file again: 0 added, 13 `skipped_unchanged`, 1 invalid (AC-02: nothing is counted twice).
+
+```bash
 curl -s -F "file=@docs/features/bookit-usage/demo/bookitlab-export.xlsx" $B/bookit/reservations/upload
 ```
 
-The same 14 reservations from the workbook's second sheet: 0 added, 13 `skipped_unchanged`, 1 invalid (AC-02:
-nothing is counted twice).
+Excel files are not accepted for now (owner decision, 2027-01-01): `415` with a message to save the export as
+`.csv`, and nothing is stored. The workbook stays in the folder for when Excel uploads come back (#681).
 
 ```bash
 curl -s -F "file=@docs/features/bookit-usage/demo/instrument-list.csv" $B/bookit/instrument-list/suggestions
