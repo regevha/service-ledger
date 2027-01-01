@@ -104,7 +104,7 @@ curl -s -F "file=@docs/features/bookit-usage/demo/instrument-list.csv" $B/bookit
 ```
 
 `TST-A003` suggested for `TST-U003` by serial number, `TST-A099` unmatched (`none`), `TST-A001` and `TST-A002`
-already matched. Nothing is stored. The workbook gives the same answer from its first sheet.
+already matched. Nothing is stored. The workbook gets `415` here too while Excel uploads are off.
 
 After the reservation upload the figures grow into December: `TST-U001` covers to 2026-12-15 with 65.75 hours
 (December 11.75 hours, 4 reservations), `TST-U002` to 2026-12-22 with 75 hours, and the model shows 140.75 hours
