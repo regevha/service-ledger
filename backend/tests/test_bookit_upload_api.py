@@ -163,7 +163,23 @@ def test_default_not_counted_statuses_reach_the_service(client):
                                                       "noshow"})
 
 
-def test_xlsx_workbook_with_the_instrument_list_and_the_reservations_on_two_sheets(client):
+def test_xlsx_is_refused_while_excel_uploads_are_off_and_nothing_is_stored(client):
+    """The real default (owner, 2027-01-01): an .xlsx gets 415 pointing to .csv, on both upload endpoints."""
+    assert svc.XLSX_ACCEPTED is False
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
+    response = upload(client, body, "invented.xlsx")
+    assert response.status_code == 415 and ".csv" in response.json()["detail"]
+    listing = client.post(
+        "/bookit/instrument-list/suggestions",
+        files={"file": ("invented.xlsx", xlsx_bytes(("Sheet1", INSTRUMENT_LIST_HEADINGS, [listed("TST-A001", "Invented Cytometer A")])), "application/octet-stream")},
+    )
+    assert listing.status_code == 415
+    with TestSessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(BookitReservation)) == 0
+
+
+def test_xlsx_workbook_with_the_instrument_list_and_the_reservations_on_two_sheets(client, monkeypatch):
+    monkeypatch.setattr(svc, "XLSX_ACCEPTED", True)  # the reader, kept for when Excel uploads come back
     body = xlsx_bytes(
         ("Sheet1", INSTRUMENT_LIST_HEADINGS, [listed("TST-A001", "Invented Cytometer A", "TST-S001")]),
         ("Sheet2", RESERVATION_HEADINGS, [reservation(id=1001.0, start=datetime(2026, 6, 1, 9),
@@ -237,6 +253,7 @@ def test_415_for_a_file_that_is_not_xlsx_or_csv(client, body):
 
 
 def test_415_for_an_xlsx_that_unpacks_past_the_limit(client, monkeypatch):
+    monkeypatch.setattr(svc, "XLSX_ACCEPTED", True)
     monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
     body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 2 * 1024 * 1024)
     response = upload(client, body, "invented.xlsx")
