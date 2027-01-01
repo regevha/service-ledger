@@ -159,7 +159,7 @@ test('differently named fields in one group show as a possible match in a compar
     await expect(page.locator('tr[data-status="possible_match"]')).toHaveCount(1);
 
     // The comparison links to the aliases screen.
-    await page.getByRole('button', { name: 'field aliases' }).click();
+    await page.getByRole('button', { name: 'field aliases', exact: true }).click();
     await expect(group(page, label)).toHaveCount(1);
 
     // Deleting the group takes the possible match away; nothing about the templates changed.
