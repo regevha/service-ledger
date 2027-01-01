@@ -21,6 +21,7 @@ files_touched:
 - frontend/src/vite-env.d.ts
 - frontend/tests/e2e/helpers/ui.ts
 - frontend/tests/e2e/admin-groups.spec.ts
+- frontend/tests/e2e/instrument-ask.spec.ts
 - frontend/tests/e2e/accessibility-dark.spec.ts
 - frontend/tests/e2e/accessibility.spec.ts
 - frontend/tests/e2e/back-where-you-came-from.spec.ts
@@ -77,6 +78,7 @@ read_first:
 - frontend/src/components/AdminScreen.tsx and AdminScreen.test.tsx
 - frontend/tests/e2e/helpers/ui.ts
 - frontend/tests/e2e/admin-groups.spec.ts
+- frontend/tests/e2e/instrument-ask.spec.ts
 mode: team
 ui: true
 acceptance:
