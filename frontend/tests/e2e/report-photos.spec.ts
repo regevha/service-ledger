@@ -853,12 +853,12 @@ test.describe('report photos', () => {
 
     await openReport(page, reportId);
     await page.locator('button:has-text("View instrument: LSRFortessa")').click();
-    const row = page.locator('.instrument-report-row-body', { hasText: marker });
+    const row = page.getByTestId('work-dates-row').filter({ hasText: marker });
     const pill = row.getByTestId('photo-count-pill');
     await expect(pill).toHaveText('1 photo', { timeout: TIMEOUT.ui });
-    await expect(row.locator('.status-pill.status-finalized')).toBeVisible();
+    await expect(row.locator('[data-label="Status"]')).toContainText('Finalized');
     // The table clips what runs past its edge (overflow: hidden), so the pill must sit wholly inside it.
-    const [pillBox, tableBox] = await Promise.all([pill.boundingBox(), page.locator('.instrument-report-table').boundingBox()]);
+    const [pillBox, tableBox] = await Promise.all([pill.boundingBox(), page.locator('.work-dates-table').boundingBox()]);
     expect(pillBox!.x + pillBox!.width, 'the photo count pill ends inside the table').toBeLessThanOrEqual(tableBox!.x + tableBox!.width - 1);
   });
 

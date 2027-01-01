@@ -64,18 +64,28 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     expect(overlap).toBe(false);
   });
 
-  test("an instrument's report history keeps the type and the date on one line each", async ({ page, request }) => {
+  test("an instrument's work timeline rows keep the type and the date on one line each", async ({ page, request }) => {
     const { instrumentId } = await seed(request);
     await page.goto(`/#/reports/instrument/${instrumentId}`);
-    const row = page.locator('.instrument-report-row-body').first();
+    const row = page.getByTestId('work-dates-row').first();
     await expect(row).toBeVisible({ timeout: TIMEOUT.ui });
-    const type = await row.locator('[data-label="Type"]').boundingBox();
-    const date = await row.locator('[data-label="Report date"]').boundingBox();
-    const tech = await row.locator('[data-label="Lab manager"]').boundingBox();
-    expect(type!.height).toBeLessThan(26); // "Installation / upgrade" is one line
-    expect(date!.height).toBeLessThan(24); // 2026-05-09 is not split
-    expect(tech!.height).toBeLessThan(24); // the long lab-manager text is cut with an ellipsis, not wrapped
-    expect(tech!.y).toBeGreaterThan(date!.y); // under the date
+    // A row is a 44 px touch target on a phone, so count the lines of the cell's text, not the cell's height
+    // (the Type cell's colour chip is taller than a line of text).
+    const lines = (label: string) =>
+      row.locator(`[data-label="${label}"]`).evaluate((el) => {
+        const tops = new Set<number>();
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) tops.add(Math.round(rect.top));
+        }
+        return tops.size;
+      });
+    expect(await lines('Type')).toBe(1); // "Installation / upgrade" is one line
+    expect(await lines('Report date')).toBe(1); // 2026-05-09 is not split
+    // The long lab-manager text may wrap in this table (it did not in Report history, which cut it with an ellipsis).
   });
 
   test('Edit on a finalized report: Cancel in the confirm keeps it locked, Reopen puts it in review', async ({ page, request }) => {
