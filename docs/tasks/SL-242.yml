@@ -1,0 +1,40 @@
+id: SL-242
+title: 'Report photos: drop the server face check, with OpenCV and NumPy; the browser blur stays'
+owner: lead
+branch: SL-242-drop-server-face-check
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- backend/app/services/photo_faces.py
+- backend/app/services/report_photos.py
+- backend/app/routers/report_photos.py
+- backend/app/models/report_photos.py
+- backend/app/schemas/report_photos.py
+- backend/app/seed_demo_photos.py
+- backend/app/assets/face-detector/
+- backend/requirements.txt
+- backend/Dockerfile
+- backend/tests/test_photo_faces.py
+- backend/tests/test_report_photos_service.py
+- backend/tests/test_report_photos_api.py
+- backend/tests/test_report_photos_privacy.py
+- backend/tests/test_report_photos_rotation.py
+- backend/tests/test_seed_demo_photos.py
+- backend/tests/fixtures/photo_faces/
+- docs/LICENSES.md
+- docs/features/report-photos/
+- frontend/src/generated/api-schema.ts
+- docs/tasks/SL-242.yml
+- docs/PLAN.md
+- docs/tasks/SL-242.md
+ui: false
+acceptance:
+- The server no longer looks for or blurs faces in an uploaded report photo; the rest of its pipeline (type and size checks, decoding, metadata removal, re-encoding, thumbnail, nothing on disk before it is done) is unchanged.
+- The browser's face blur before upload is unchanged.
+- opencv-python-headless and numpy are gone from backend/requirements.txt, with the YuNet model in backend/app/assets/face-detector/ and the Dockerfile's check of it; nothing else imports cv2 or numpy.
+- The report_photos.server_blurred column stays (no migration); new photos store false, and the API still returns the field.
+- Tests and the report-photos docs say what the server does now; the licensed test faces used only by the removed tests go, with their licence entries.
+- Backend suite and coverage gate pass in CI.
+# Owner decision (Jan 1, 2027, in the sl-test thread): "Lets drop the server face check". Keeping the column and
+# not writing to it is the coordinator's answer under the owner's rule (dropping a column with data needs his yes).

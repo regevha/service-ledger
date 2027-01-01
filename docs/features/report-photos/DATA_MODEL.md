@@ -14,7 +14,7 @@ Draft by the architect, 2026-12-13. Built by SL-163 (migration `0031_report_phot
 | `width` | `integer` not null | stored photo, after the server pipeline |
 | `height` | `integer` not null | |
 | `size_bytes` | `integer` not null | stored photo; for logs and the limit, never shown |
-| `server_blurred` | `boolean` not null default `false` | the server found a face the browser missed (AC-14) |
+| `server_blurred` | `boolean` not null default `false` | the server found a face the browser missed (AC-14). Since SL-242 (Jan 1, 2027) the server no longer checks, so new photos store false; the column stays for older photos and could be dropped later with the owner's yes |
 | `created_at` | `timestamptz` not null default `now()` | also gives the order on the report (AC-07) |
 
 Index: `ix_report_photos_report_id_created_at` on `(report_id, created_at)`, for the strip and the grouped `photo_count`. Changed in SL-163: no separate single-column index on `report_id`. The composite index starts with `report_id`, so it already serves every lookup by `report_id` alone, including the cascade when a report is deleted; a second index would only cost writes.

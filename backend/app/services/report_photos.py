@@ -1,14 +1,14 @@
 """Photos on a report: the server pipeline, removal, captions and the download name.
 
-docs/features/report-photos/API.md. The browser has already shrunk the photo, blurred faces and re-encoded it,
-but the server trusts none of that (AC-14, AC-19, R-1): `add_photo` checks the type and size, decodes the photo,
-drops every piece of metadata, blurs any face it finds and re-encodes it, all in memory. Nothing reaches the disk
-before the face check, and there is never a temporary file. Then the photo and its thumbnail are written under
-`<storage root>/<report id>/photos/` and the row is committed.
+docs/features/report-photos/API.md. The browser has already shrunk the photo, blurred faces and re-encoded it.
+The server does not look for faces (owner, Jan 1 2027, SL-242: the browser's blur is the face step), but it trusts
+nothing else (AC-19, R-1): `add_photo` checks the type and size, decodes the photo, drops every piece of metadata
+and re-encodes it, all in memory. Nothing reaches the disk before that is done, and there is never a temporary
+file. Then the photo and its thumbnail are written under `<storage root>/<report id>/photos/` and the row is
+committed. `server_blurred` is kept on the row and in the API for older photos; new photos store false.
 
-Everything here is synchronous on purpose: the face check (photo_faces.detect_and_blur) is CPU-bound, takes 0.2 to
-0.4 s and holds a process-wide lock, so a route calls these functions from a plain `def` handler (FastAPI runs it
-in a worker thread), never from an `async def` one.
+Everything here is synchronous on purpose: decoding and re-encoding are CPU-bound, so a route calls these
+functions from a plain `def` handler (FastAPI runs it in a worker thread), never from an `async def` one.
 
 Logs name the photo id, the report id, the stored size and `server_blurred`, never a caption, the bytes or a file
 name (AC-30).
@@ -33,7 +33,6 @@ from app.config import get_settings
 from .documents import detect_media_type
 from .domain_errors import ConflictError, DomainError, InvalidError, NotFoundError
 from .image_size import image_dimensions
-from .photo_faces import detect_and_blur
 from .privacy import scrub_text
 
 logger = logging.getLogger(__name__)
@@ -51,7 +50,6 @@ LIMIT_MESSAGE = f"This report already has {MAX_PHOTOS_PER_REPORT} photos."
 TOO_LARGE_MESSAGE = "This photo is too large (over 5 MB)."
 TYPE_MESSAGE = "Only JPEG, PNG and WebP photos can be added."
 UNREADABLE_MESSAGE = "This photo could not be read."
-CHECK_FAILED_MESSAGE = "The photo could not be checked. Nothing was saved."
 CAPTION_MESSAGE = f"A caption can be at most {MAX_CAPTION_LENGTH} characters."
 _MB = 1024 * 1024  # as in "over 5 MB" for max_image_upload_bytes
 
@@ -85,11 +83,6 @@ class PhotoTypeError(DomainError):
 
 class PhotoUnreadableError(InvalidError):
     """The photo cannot be decoded, or is over the pixel ceiling (422)."""
-
-
-class PhotoCheckFailedError(DomainError):
-    """The face check could not run, so nothing was written (500, R-1). Not mapped in app/main.py: the route
-    answers 500 with this message."""
 
 
 @dataclass(frozen=True)
@@ -175,29 +168,22 @@ def _encode(image: Image.Image) -> bytes:
 
 
 def prepare_photo(data: bytes) -> PreparedPhoto:
-    """Steps 1 to 6 of API.md, in memory only. Raises PhotoTooLargeError, PhotoTypeError, PhotoUnreadableError
-    or PhotoCheckFailedError, in that order of checks; writes nothing."""
+    """The steps of API.md, in memory only. Raises PhotoTooLargeError, PhotoTypeError or PhotoUnreadableError,
+    in that order of checks; writes nothing."""
     limit = get_settings().max_image_upload_bytes
     if len(data) > limit:
         raise PhotoTooLargeError(TOO_LARGE_MESSAGE)
     if detect_media_type(data) not in PHOTO_TYPES:
         raise PhotoTypeError(TYPE_MESSAGE)
     _check_pixel_ceiling(data)
-    # Shrunk before the face check rather than after (API.md lists it after): photo_faces is tuned for the photo
-    # at its stored size, and the pixels it checks are then exactly the ones stored.
     image = _decode(data)
-    try:
-        image, faces = detect_and_blur(image)
-    except Exception as exc:  # noqa: BLE001 - any failure of the face step refuses the upload (R-1)
-        logger.error("Face check failed, photo refused and nothing written: %s", type(exc).__name__)
-        raise PhotoCheckFailedError(CHECK_FAILED_MESSAGE) from None
     jpeg = _encode(image)
     if len(jpeg) > limit:
         raise PhotoTooLargeError(TOO_LARGE_MESSAGE)
     thumb = image.copy()
     thumb.thumbnail((THUMBNAIL_MAX_SIDE, THUMBNAIL_MAX_SIDE), Image.Resampling.LANCZOS)
     return PreparedPhoto(
-        jpeg=jpeg, thumbnail=_encode(thumb), width=image.width, height=image.height, server_blurred=faces > 0
+        jpeg=jpeg, thumbnail=_encode(thumb), width=image.width, height=image.height, server_blurred=False
     )
 
 
@@ -267,7 +253,7 @@ def add_photo(db: Session, report: models.Report, data: bytes) -> models.ReportP
     """Add one photo to `report` and commit (API.md, POST /reports/{report_id}/photos).
 
     Checks in the order of API.md: ReportFinalizedError (409), PhotoLimitError (409), PhotoTooLargeError (413), PhotoTypeError (415),
-    PhotoUnreadableError (422), PhotoCheckFailedError (500), PhotoTooLargeError for the encoded photo (413), then
+    PhotoUnreadableError (422), PhotoTooLargeError for the encoded photo (413), then
     PhotoTotalTooLargeError (409) when the encoded photo would take the report's stored photos over
     report_photos_max_total_bytes. The status and the count are checked first without a lock (so a finalized or
     full report answers 409 before the photo is processed) and again under a row lock on the report just before

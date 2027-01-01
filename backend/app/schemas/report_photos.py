@@ -23,7 +23,8 @@ class ReportPhotoOut(BaseModel):
     created_at: datetime
     file_url: str
     thumbnail_url: str
-    # The server found and blurred a face the browser missed (AC-14).
+    # The server found and blurred a face the browser missed (AC-14). Always false for photos added since the
+    # server stopped checking for faces (SL-242); kept for older photos.
     server_blurred: bool
 
 
