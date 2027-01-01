@@ -64,18 +64,21 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     expect(overlap).toBe(false);
   });
 
-  test("an instrument's report history keeps the type and the date on one line each", async ({ page, request }) => {
+  test("an instrument's work timeline rows keep the type and the date on one line each", async ({ page, request }) => {
     const { instrumentId } = await seed(request);
     await page.goto(`/#/reports/instrument/${instrumentId}`);
-    const row = page.locator('.instrument-report-row-body').first();
+    const row = page.getByTestId('work-dates-row').first();
     await expect(row).toBeVisible({ timeout: TIMEOUT.ui });
-    const type = await row.locator('[data-label="Type"]').boundingBox();
-    const date = await row.locator('[data-label="Report date"]').boundingBox();
-    const tech = await row.locator('[data-label="Lab manager"]').boundingBox();
-    expect(type!.height).toBeLessThan(26); // "Installation / upgrade" is one line
-    expect(date!.height).toBeLessThan(24); // 2026-05-09 is not split
-    expect(tech!.height).toBeLessThan(24); // the long lab-manager text is cut with an ellipsis, not wrapped
-    expect(tech!.y).toBeGreaterThan(date!.y); // under the date
+    // A row is a 44 px touch target on a phone, so measure the text itself, not the cell.
+    const textHeight = (label: string) =>
+      row.locator(`[data-label="${label}"]`).evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().height;
+      });
+    expect(await textHeight('Type')).toBeLessThan(26); // "Installation / upgrade" is one line
+    expect(await textHeight('Report date')).toBeLessThan(24); // 2026-05-09 is not split
+    expect(await textHeight('Lab manager')).toBeLessThan(26); // the long lab-manager text stays on one line (the table scrolls sideways)
   });
 
   test('Edit on a finalized report: Cancel in the confirm keeps it locked, Reopen puts it in review', async ({ page, request }) => {

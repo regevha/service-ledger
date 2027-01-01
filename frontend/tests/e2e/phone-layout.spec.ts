@@ -164,7 +164,7 @@ test('a table that scrolls sideways shows soft edges (a hint that there is more)
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE });
 
-  test('the Trend section is folded and closed on a phone, and its table is capped to a few rows', async ({ page, request }) => {
+  test('the Trend section starts open on a phone, can be folded, and its table is capped to a few rows', async ({ page, request }) => {
     const marker = `E2E-Phone-Fold-${Date.now()}`;
     const instrumentId = await newInstrument(request, marker);
     for (let m = 1; m <= 9; m++) {
@@ -172,7 +172,10 @@ test.describe('on a phone', () => {
     }
     await openInstrument(page, instrumentId);
 
+    // Open at first (SL-241: the work timeline replaced Report history, so it shows without a tap); the toggle folds it.
     const toggle = page.locator('.trend-section .trend-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('.trend-table-wrap')).toHaveCount(0);
     await expect(page.locator('[aria-label="Field to chart"]')).toHaveCount(0);
