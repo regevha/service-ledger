@@ -18,7 +18,6 @@ import codecs
 import csv
 import io
 import logging
-import posixpath
 import re
 import uuid
 import zipfile
@@ -60,21 +59,18 @@ logger = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_ROWS = 50_000
 MAX_UPLOAD_LABEL = "10 MB"
-# An .xlsx is a zip: refused (415) before openpyxl opens it when its members would unpack to more than this, or
-# when it has more members than this (a small, highly compressed body must not unpack to gigabytes).
-MAX_XLSX_UNPACKED_BYTES = 200 * 1024 * 1024
+# An .xlsx is a zip, and openpyxl loads some of its parts whole (the shared strings, styles and others) at many
+# times their size in memory. So an .xlsx whose members would unpack to more than this in all is refused (415)
+# before openpyxl opens it, whatever its parts claim to be (owner decision, 2027-01-01): a larger export goes in as
+# .csv. The servers have 1 GiB; the worst part measured (styles, parsed at about 18 times its size) makes this about
+# 0.5 GB at most.
+MAX_XLSX_UNPACKED_BYTES = 30 * 1024 * 1024
+MAX_XLSX_UNPACKED_LABEL = "30 MB"
+XLSX_TOO_LARGE = (
+    f"This Excel file is too large to read here (over {MAX_XLSX_UNPACKED_LABEL} once unpacked). "
+    "Save the BookitLab export as .csv and upload that."
+)
 MAX_XLSX_MEMBERS = 1000
-# openpyxl streams the worksheets in read-only mode but loads every other part whole (the shared strings above all,
-# at several times their size in memory), so the parts that are not worksheets may unpack to at most this much
-# together. A full export (50 000 rows) is almost all worksheet; the servers have 1 GiB.
-MAX_XLSX_NON_SHEET_BYTES = 30 * 1024 * 1024
-WORKSHEET_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
-CONTENT_TYPES_PART = "[Content_Types].xml"
-MAX_CONTENT_TYPES_BYTES = 1024 * 1024
-WORKBOOK_RELS_PART = "xl/_rels/workbook.xml.rels"
-# Only a part named like the worksheets Excel writes can be left out of the non-sheet count: a part openpyxl reads
-# by its fixed name (styles, theme, workbook, properties, .rels files) never matches.
-WORKSHEET_PART_NAME = re.compile(r"xl/worksheets/sheet[0-9]+\.xml")
 # An .xlsx sheet yields a row for every row number up to its last row, empty or not, so a few written cells far
 # down a sheet can mean millions of empty rows. Every row read counts: past MAX_ROWS plus this margin the file is
 # refused with the too-many-rows answer (422).
@@ -275,83 +271,20 @@ def _xlsx_rows(sheet: Any, heading_row: int, columns: Mapping[str, int]) -> Iter
         yield number, {key: (cells[offset] if offset < len(cells) else None) for key, offset in offsets.items()}
 
 
-def _safe_xml(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> Any:
-    """One small XML part, parsed with defusedxml; too large, unreadable or unsafe is refused like a broken zip."""
-    from defusedxml import ElementTree as SafeET  # type: ignore[import-untyped]
-
-    if info.file_size > MAX_CONTENT_TYPES_BYTES:
-        raise UnsupportedFileError(ACCEPTED_FORMATS)
-    try:
-        return SafeET.fromstring(archive.read(info))
-    except Exception:  # the parser's text is never passed on
-        raise UnsupportedFileError(ACCEPTED_FORMATS) from None
-
-
-def _local(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1]
-
-
-def _worksheet_parts(archive: zipfile.ZipFile) -> set[str]:
-    """The parts openpyxl streams in read-only mode, so they need not count toward MAX_XLSX_NON_SHEET_BYTES. A part
-    is left out of the count only when all of these hold (anything else counts, which errs on the safe side):
-    - its name is a worksheet name (`xl/worksheets/sheetN.xml`), never one openpyxl reads by a fixed name;
-    - [Content_Types].xml declares it, and every declaration of it (names read as openpyxl reads them, with or without
-      the leading slash) is the worksheet type, so a part also declared as shared strings still counts;
-    - the workbook's links point to it as a worksheet, and no link anywhere points to it as anything else (a
-      chartsheet, a drawing...), since openpyxl would load such a part whole."""
-    try:
-        types_info = archive.getinfo(CONTENT_TYPES_PART)
-    except KeyError:
-        raise UnsupportedFileError(ACCEPTED_FORMATS) from None
-    declared: dict[str, set[str]] = {}
-    for element in _safe_xml(archive, types_info):
-        if _local(element.tag) == "Override":
-            name = (element.get("PartName") or "").lstrip("/")
-            declared.setdefault(name, set()).add(element.get("ContentType") or "")
-    linked_as: dict[str, set[str]] = {}
-    for info in archive.infolist():
-        if not info.filename.endswith(".rels"):
-            continue
-        folder, _, rels_name = info.filename.rpartition("/")
-        source_folder = folder[: -len("_rels")].rstrip("/") if folder.endswith("_rels") else folder
-        for element in _safe_xml(archive, info):
-            if _local(element.tag) != "Relationship" or element.get("TargetMode") == "External":
-                continue
-            target = element.get("Target") or ""
-            path = target.lstrip("/") if target.startswith("/") else posixpath.join(source_folder, target)
-            kind = (element.get("Type") or "").rsplit("/", 1)[-1]
-            source = "workbook" if info.filename == WORKBOOK_RELS_PART else rels_name
-            linked_as.setdefault(posixpath.normpath(path), set()).add(f"{source}:{kind}")
-    return {
-        name
-        for name, types in declared.items()
-        if WORKSHEET_PART_NAME.fullmatch(name)
-        and types == {WORKSHEET_CONTENT_TYPE}
-        and linked_as.get(name) == {"workbook:worksheet"}
-    }
-
-
 def _check_unpacked_size(body: bytes) -> None:
     """Refuses (415) a zip before openpyxl opens it when its members would unpack to more than
-    MAX_XLSX_UNPACKED_BYTES, when the parts other than worksheets would unpack to more than MAX_XLSX_NON_SHEET_BYTES
-    (openpyxl loads those whole), or when it has more than MAX_XLSX_MEMBERS members. Sizes come from the zip's
+    MAX_XLSX_UNPACKED_BYTES in all, or when it has more than MAX_XLSX_MEMBERS members. Sizes come from the zip's
     directory; zipfile stops a member at its listed size, so a directory that understates a size cannot unpack more
     than it lists."""
     try:
         with zipfile.ZipFile(io.BytesIO(body)) as archive:
             members = archive.infolist()
-            if len(members) > MAX_XLSX_MEMBERS or sum(member.file_size for member in members) > MAX_XLSX_UNPACKED_BYTES:
-                raise UnsupportedFileError(ACCEPTED_FORMATS)
-            # Parts that could never be left out already count: refuse before parsing any XML.
-            if sum(m.file_size for m in members if not WORKSHEET_PART_NAME.fullmatch(m.filename)) > MAX_XLSX_NON_SHEET_BYTES:
-                raise UnsupportedFileError(ACCEPTED_FORMATS)
-            sheets = _worksheet_parts(archive)
-    except UnsupportedFileError:
-        raise
     except Exception:  # not a readable zip: the parser's text is never passed on
         raise UnsupportedFileError(ACCEPTED_FORMATS) from None
-    if sum(member.file_size for member in members if member.filename not in sheets) > MAX_XLSX_NON_SHEET_BYTES:
+    if len(members) > MAX_XLSX_MEMBERS:
         raise UnsupportedFileError(ACCEPTED_FORMATS)
+    if sum(member.file_size for member in members) > MAX_XLSX_UNPACKED_BYTES:
+        raise UnsupportedFileError(XLSX_TOO_LARGE)
 
 
 def _read_xlsx(body: bytes, needed: Mapping[str, str], kept: Mapping[str, str]) -> list[RawRow]:

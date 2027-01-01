@@ -313,37 +313,31 @@ def test_xlsx_that_unpacks_past_the_limit_is_refused_before_openpyxl_opens_it(mo
 
     opened: list[object] = []
     monkeypatch.setattr(svc.openpyxl, "load_workbook", lambda *args, **kwargs: opened.append(args))
-    with pytest.raises(svc.UnsupportedFileError, match=r"\.xlsx or \.csv") as error:
+    with pytest.raises(svc.UnsupportedFileError, match=r"\.csv") as error:
         read_reservations(body)
     assert opened == []  # refused before openpyxl was asked to open it
     assert "a" * 20 not in str(error.value)
 
 
-def test_xlsx_whose_non_sheet_parts_unpack_past_their_limit_is_refused(monkeypatch):
-    """openpyxl loads every part but the worksheets whole (the shared strings above all), so those parts have their
-    own, lower limit, under the total one."""
-    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+def test_the_unpacked_limit_is_30_mb_and_its_message_points_to_csv(monkeypatch):
+    assert svc.MAX_XLSX_UNPACKED_BYTES == 30 * 1024 * 1024
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
     body = with_padding_member(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), 2 * 1024 * 1024)
-    assert 2 * 1024 * 1024 < svc.MAX_XLSX_UNPACKED_BYTES
-    opened: list[object] = []
-    monkeypatch.setattr(svc.openpyxl, "load_workbook", lambda *args, **kwargs: opened.append(args))
-    with pytest.raises(svc.UnsupportedFileError):
+    with pytest.raises(svc.UnsupportedFileError, match=r"30 MB.*\.csv"):
         read_reservations(body)
-    assert opened == []
 
 
-def test_a_large_worksheet_does_not_count_toward_the_non_sheet_limit(monkeypatch):
-    """Worksheets are streamed, so a sheet bigger than the non-sheet limit is still read."""
-    rows = [reservation(id=f"TST-R{n:05d}") for n in range(400)]
-    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, rows))
+def test_a_large_worksheet_counts_toward_the_limit_too(monkeypatch):
+    """Whatever a part claims to be, every member counts: a big worksheet alone is refused."""
+    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation(id=f"TST-R{n:05d}") for n in range(400)]))
     import zipfile
 
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
-        sheet_size = archive.getinfo("xl/worksheets/sheet1.xml").file_size
-        other_size = sum(i.file_size for i in archive.infolist() if i.filename != "xl/worksheets/sheet1.xml")
-    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", other_size + 1)
-    assert sheet_size > other_size + 1
-    assert len(read_reservations(body)) == 400
+        sheet = archive.getinfo("xl/worksheets/sheet1.xml").file_size
+        total = sum(i.file_size for i in archive.infolist())
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", total - 1)
+    assert sheet > 0
+    _refused_before_openpyxl(monkeypatch, body)
 
 
 def _rewritten(body: bytes, replace: dict[str, bytes | None] | None = None, add: dict[str, bytes] | None = None) -> bytes:
@@ -379,25 +373,14 @@ def _refused_before_openpyxl(monkeypatch, body: bytes) -> None:
     assert opened == []
 
 
-def test_xlsx_without_a_content_types_list_is_refused(monkeypatch):
-    body = _rewritten(xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()])), {"[Content_Types].xml": None})
-    _refused_before_openpyxl(monkeypatch, body)
-
-
-def test_xlsx_with_an_oversized_content_types_list_is_refused(monkeypatch):
-    body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
-    types = _content_types(body).replace("</Types>", "<!--" + "x" * (svc.MAX_CONTENT_TYPES_BYTES + 1) + "--></Types>")
-    _refused_before_openpyxl(monkeypatch, _rewritten(body, {"[Content_Types].xml": types.encode()}))
-
-
 SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 
 
 @pytest.mark.parametrize("slash", ["/", ""])
-def test_shared_strings_also_declared_as_a_worksheet_still_count(monkeypatch, slash):
+def test_shared_strings_also_declared_as_a_worksheet_are_refused(monkeypatch, slash):
     """A second declaration of the shared strings as a worksheet must not take them out of the count (openpyxl still
     finds and loads them whole), with or without the leading slash."""
-    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
     body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
     big = "<sst xmlns='http://schemas.openxmlformats.org/spreadsheetml/2006/main'>" + "<si><t>a</t></si>" * 150_000 + "</sst>"
     types = _content_types(body).replace(
@@ -416,18 +399,18 @@ def test_shared_strings_also_declared_as_a_worksheet_still_count(monkeypatch, sl
     _refused_before_openpyxl(monkeypatch, _rewritten(body, replace, add))
 
 
-def test_styles_declared_as_a_worksheet_still_count(monkeypatch):
+def test_styles_declared_as_a_worksheet_are_refused(monkeypatch):
     """openpyxl reads xl/styles.xml by its fixed name and parses it whole, whatever it is declared as."""
-    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
     body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
     types = _content_types(body).replace("</Types>", f'<Override PartName="/xl/styles.xml" ContentType="{SHEET_TYPE}"/></Types>')
     big_styles = b"<styleSheet>" + b"<x/>" * 400_000 + b"</styleSheet>"
     _refused_before_openpyxl(monkeypatch, _rewritten(body, {"[Content_Types].xml": types.encode(), "xl/styles.xml": big_styles}))
 
 
-def test_a_sheet_named_part_linked_as_a_chartsheet_still_counts(monkeypatch):
+def test_a_sheet_named_part_linked_as_a_chartsheet_is_refused(monkeypatch):
     """A part with a worksheet name and type that the workbook links as a chartsheet is loaded whole by openpyxl."""
-    monkeypatch.setattr(svc, "MAX_XLSX_NON_SHEET_BYTES", 1024 * 1024)
+    monkeypatch.setattr(svc, "MAX_XLSX_UNPACKED_BYTES", 1024 * 1024)
     body = xlsx_bytes(("Sheet1", RESERVATION_HEADINGS, [reservation()]))
     import zipfile
 
