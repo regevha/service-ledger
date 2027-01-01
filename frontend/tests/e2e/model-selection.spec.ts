@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './coverage';
 
 type Provider = 'codex' | 'claude' | 'claude_cli';
 type Choice = { model: string; effort: string | null };
