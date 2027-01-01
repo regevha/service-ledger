@@ -22,9 +22,9 @@ const sameOriginApi = process.env.VITE_API_BASE_URL === ''
 // face-detector/ is the self-hosted face model (report photos, SL-162), served from public/.
 const viteOwn = /^\/($|@|src\/|node_modules\/|assets\/|face-detector\/|__|index\.html)|\.(ts|tsx|css|svg|ico|png|js|map|wasm)(\?|$)/
 
-// Admin > About (SL-240): the version and build date, fixed when the app is built. APP_VERSION wins when the
-// build sets it (a release tag, say); otherwise a build uses the commit it was built from. The dev server (and
-// Vitest) says "development" for both unless APP_VERSION is set.
+// Admin > About (SL-240): the version and build date. APP_VERSION wins when it is set (a release tag, say);
+// otherwise a build and the dev server show the commit they run from (owner, Jan 1: the WSL dev server too).
+// The build date is fixed by a build; the dev server says "development". Vitest says "development" for both.
 function commitVersion(): string {
   try {
     return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'unknown'
@@ -35,7 +35,7 @@ function commitVersion(): string {
 
 export default defineConfig(({ command }) => ({
   define: {
-    __APP_VERSION__: JSON.stringify(process.env.APP_VERSION || (command === 'build' ? commitVersion() : 'development')),
+    __APP_VERSION__: JSON.stringify(process.env.APP_VERSION || (process.env.VITEST ? 'development' : commitVersion())),
     __BUILD_DATE__: JSON.stringify(command === 'build' ? new Date().toISOString() : 'development'),
   },
   plugins: [

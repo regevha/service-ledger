@@ -8,7 +8,7 @@ function shownBuildDate(value: string): string {
 
 /**
  * Admin > About: the app version and the build date (owner, #675), handy when reporting a problem.
- * Both are set at build time (vite.config.ts `define`); the dev server says "development".
+ * Both are set by vite.config.ts `define`: the commit (or APP_VERSION) and the build date; the dev server has no build date.
  */
 export function AdminAbout() {
   const version = __APP_VERSION__;
