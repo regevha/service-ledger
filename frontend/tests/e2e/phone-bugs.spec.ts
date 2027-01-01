@@ -69,16 +69,23 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await page.goto(`/#/reports/instrument/${instrumentId}`);
     const row = page.getByTestId('work-dates-row').first();
     await expect(row).toBeVisible({ timeout: TIMEOUT.ui });
-    // A row is a 44 px touch target on a phone, so measure the text itself, not the cell.
-    const textHeight = (label: string) =>
+    // A row is a 44 px touch target on a phone, so count the lines of the cell's text, not the cell's height
+    // (the Type cell's colour chip is taller than a line of text).
+    const lines = (label: string) =>
       row.locator(`[data-label="${label}"]`).evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return range.getBoundingClientRect().height;
+        const tops = new Set<number>();
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) tops.add(Math.round(rect.top));
+        }
+        return tops.size;
       });
-    expect(await textHeight('Type')).toBeLessThan(26); // "Installation / upgrade" is one line
-    expect(await textHeight('Report date')).toBeLessThan(24); // 2026-05-09 is not split
-    expect(await textHeight('Lab manager')).toBeLessThan(26); // the long lab-manager text stays on one line (the table scrolls sideways)
+    expect(await lines('Type')).toBe(1); // "Installation / upgrade" is one line
+    expect(await lines('Report date')).toBe(1); // 2026-05-09 is not split
+    expect(await lines('Lab manager')).toBe(1); // the long lab-manager text stays on one line (the table scrolls sideways)
   });
 
   test('Edit on a finalized report: Cancel in the confirm keeps it locked, Reopen puts it in review', async ({ page, request }) => {
