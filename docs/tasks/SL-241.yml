@@ -20,6 +20,7 @@ files_touched:
 - frontend/tests/e2e/instrument-trend.spec.ts
 - frontend/tests/e2e/lab-manager.spec.ts
 - frontend/tests/e2e/phone-bugs.spec.ts
+- frontend/tests/e2e/phone-layout.spec.ts
 - frontend/tests/e2e/report-photos.spec.ts
 - docs/tasks/SL-241.yml
 - docs/tasks/SL-241.md
