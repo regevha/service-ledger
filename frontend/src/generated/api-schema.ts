@@ -1899,6 +1899,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bookit/reservations/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Bookit Reservations
+         * @description Reads the reservation export and stores its reservations by BookitLab ID; a reservation already stored is
+         *     updated only when its Last Modified At is newer (AC-02). Only the allowlisted columns are read (AC-09); the
+         *     file is not kept (AC-10).
+         */
+        post: operations["upload_bookit_reservations_bookit_reservations_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookit/instrument-list/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Bookit Matches
+         * @description Suggests a Service Ledger instrument for each BookitLab instrument, by serial number first and name second
+         *     (AC-05a). Stores nothing; a person confirms each match with PUT /bookit/matches/{instrument_id}.
+         */
+        post: operations["suggest_bookit_matches_bookit_instrument_list_suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookit/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bookit Matches
+         * @description Every instrument with a BookitLab Asset ID, by instrument name, with its reservations and counted hours.
+         */
+        get: operations["list_bookit_matches_bookit_matches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookit/matches/{instrument_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Bookit Match
+         * @description Confirms a match (AC-04, AC-05a): stores the Asset ID on the instrument and moves that Asset ID's
+         *     reservations to it, in one transaction. Setting the value it already has changes nothing.
+         */
+        put: operations["set_bookit_match_bookit_matches__instrument_id__put"];
+        post?: never;
+        /**
+         * Clear Bookit Match
+         * @description Clears the instrument's Asset ID; its reservations become unmatched and are kept (AC-05).
+         */
+        delete: operations["clear_bookit_match_bookit_matches__instrument_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookit/unmatched": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bookit Unmatched
+         * @description Reservations whose Asset ID matches no instrument, one row per Asset ID, most counted hours first.
+         */
+        get: operations["list_bookit_unmatched_bookit_unmatched_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/read-accuracy": {
         parameters: {
             query?: never;
@@ -2140,6 +2248,14 @@ export interface components {
             /** Interval Minutes */
             interval_minutes: number;
         };
+        /** Body_suggest_bookit_matches_bookit_instrument_list_suggestions_post */
+        Body_suggest_bookit_matches_bookit_instrument_list_suggestions_post: {
+            /**
+             * File
+             * @description The BookitLab instrument list export (.xlsx or .csv).
+             */
+            file?: string | null;
+        };
         /** Body_upload_attachment_reports__report_id__attachments_post */
         Body_upload_attachment_reports__report_id__attachments_post: {
             /**
@@ -2147,6 +2263,87 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** Body_upload_bookit_reservations_bookit_reservations_upload_post */
+        Body_upload_bookit_reservations_bookit_reservations_upload_post: {
+            /**
+             * File
+             * @description The BookitLab reservation export (.xlsx or .csv).
+             */
+            file?: string | null;
+        };
+        /** BookitInvalidRowOut */
+        BookitInvalidRowOut: {
+            /**
+             * Row
+             * @description The row number in the sheet or file (the heading row counts).
+             */
+            row: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "missing_value" | "unreadable_time" | "unreadable_duration" | "end_before_start";
+        };
+        /** BookitMatchConflictOut */
+        BookitMatchConflictOut: {
+            /** Detail */
+            detail: string;
+            /**
+             * Instrument Id
+             * Format: uuid
+             * @description The instrument that already has this Asset ID.
+             */
+            instrument_id: string;
+        };
+        /** BookitMatchIn */
+        BookitMatchIn: {
+            /**
+             * Asset Id
+             * @description BookitLab's Asset ID; trimmed, 1 to 64 characters.
+             */
+            asset_id: string;
+        };
+        /** BookitMatchOut */
+        BookitMatchOut: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /** Name */
+            name: string;
+            /** Serial Number */
+            serial_number: string;
+            /** Asset Id */
+            asset_id: string;
+            /**
+             * Reservations
+             * @description Reservations with this Asset ID, any status.
+             */
+            reservations: number;
+            /**
+             * Hours
+             * @description Hours of the reservations that count as use (R-4).
+             */
+            hours: number;
+        };
+        /** BookitStatusValueOut */
+        BookitStatusValueOut: {
+            /** Status */
+            status: string;
+            /** Rows */
+            rows: number;
+            /**
+             * Counted
+             * @description False when the status is in BOOKIT_NOT_COUNTED_STATUSES (R-4).
+             */
+            counted: boolean;
+            /**
+             * New
+             * @description True when no reservation stored before this upload had this status.
+             */
+            new: boolean;
         };
         /**
          * CouldNotCompareOut
@@ -3090,6 +3287,35 @@ export interface components {
             serial_number: string;
             /** Location */
             location?: string | null;
+        };
+        /** InstrumentListSuggestionOut */
+        InstrumentListSuggestionOut: {
+            /** Asset Id */
+            asset_id: string;
+            /** Bookit Name */
+            bookit_name: string;
+            /** Brand Barcode Number */
+            brand_barcode_number: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "suggested" | "unmatched" | "matched";
+            /** By */
+            by: ("serial" | "name") | null;
+            /** Reason */
+            reason: ("several" | "none") | null;
+            instrument: components["schemas"]["SuggestionInstrumentOut"] | null;
+        };
+        /** InstrumentListSuggestionsOut */
+        InstrumentListSuggestionsOut: {
+            /** Rows Read */
+            rows_read: number;
+            /** Skipped Invalid */
+            skipped_invalid: number;
+            /** Items */
+            items: components["schemas"]["InstrumentListSuggestionOut"][];
+            counts: components["schemas"]["SuggestionCountsOut"];
         };
         /** InstrumentModelCreate */
         InstrumentModelCreate: {
@@ -4469,6 +4695,36 @@ export interface components {
          * @enum {string}
          */
         ReportType: "repair" | "preventive_maintenance" | "installation_upgrade";
+        /** ReservationUploadOut */
+        ReservationUploadOut: {
+            /** Rows Read */
+            rows_read: number;
+            /** Added */
+            added: number;
+            /** Updated */
+            updated: number;
+            /** Skipped */
+            skipped: number;
+            /** Skipped Unchanged */
+            skipped_unchanged: number;
+            /** Skipped Invalid */
+            skipped_invalid: number;
+            /**
+             * Invalid Rows
+             * @description At most 50, in sheet order.
+             */
+            invalid_rows: components["schemas"]["BookitInvalidRowOut"][];
+            /** Unmatched Rows */
+            unmatched_rows: number;
+            /** Unmatched Assets */
+            unmatched_assets: number;
+            /** Covers From */
+            covers_from: string | null;
+            /** Covers To */
+            covers_to: string | null;
+            /** Status Values */
+            status_values: components["schemas"]["BookitStatusValueOut"][];
+        };
         /**
          * SampleScanOut
          * @description GET /report-templates/sample-scans: a stored PDF the template editor can
@@ -4578,6 +4834,27 @@ export interface components {
             text: string;
             /** Matched */
             matched: boolean;
+        };
+        /** SuggestionCountsOut */
+        SuggestionCountsOut: {
+            /** Suggested */
+            suggested: number;
+            /** Unmatched */
+            unmatched: number;
+            /** Matched */
+            matched: number;
+        };
+        /** SuggestionInstrumentOut */
+        SuggestionInstrumentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Serial Number */
+            serial_number: string;
         };
         /**
          * TemplateBundle
@@ -4995,6 +5272,27 @@ export interface components {
             total_labor_hours: number;
             /** Parts Replaced Qty */
             parts_replaced_qty: number;
+        };
+        /** UnmatchedAssetOut */
+        UnmatchedAssetOut: {
+            /** Asset Id */
+            asset_id: string;
+            /** Instrument Name */
+            instrument_name: string;
+            /** Reservations */
+            reservations: number;
+            /** Hours */
+            hours: number;
+            /**
+             * First Start
+             * Format: date-time
+             */
+            first_start: string;
+            /**
+             * Last End
+             * Format: date-time
+             */
+            last_end: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -8603,6 +8901,221 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_bookit_reservations_bookit_reservations_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_bookit_reservations_bookit_reservations_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationUploadOut"];
+                };
+            };
+            /** @description The body is over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an .xlsx or .csv file (also old .xls, an unreadable zip, undecodable text). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `file` field or an empty file; no heading row, a needed heading missing or repeated; more than 50000 data rows. Nothing is stored. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    suggest_bookit_matches_bookit_instrument_list_suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_suggest_bookit_matches_bookit_instrument_list_suggestions_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstrumentListSuggestionsOut"];
+                };
+            };
+            /** @description The body is over 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an .xlsx or .csv file (also old .xls, an unreadable zip, undecodable text). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No `file` field or an empty file; no heading row, a needed heading missing or repeated; more than 50000 data rows. Nothing is stored. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_bookit_matches_bookit_matches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookitMatchOut"][];
+                };
+            };
+        };
+    };
+    set_bookit_match_bookit_matches__instrument_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookitMatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookitMatchOut"];
+                };
+            };
+            /** @description Unknown instrument. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The Asset ID is on another instrument. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookitMatchConflictOut"];
+                };
+            };
+            /** @description The Asset ID is blank or longer than 64 characters. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    clear_bookit_match_bookit_matches__instrument_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown instrument. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_bookit_unmatched_bookit_unmatched_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnmatchedAssetOut"][];
                 };
             };
         };

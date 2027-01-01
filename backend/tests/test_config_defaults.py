@@ -35,3 +35,20 @@ def test_repeat_repair_window_must_be_a_whole_number_of_at_least_1(monkeypatch: 
     monkeypatch.setenv("REPEAT_REPAIR_WINDOW_DAYS", value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_bookit_not_counted_statuses_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    # BookitLab usage R-4: cancelled, rejected and no-show spellings are not use, unless the setting says otherwise.
+    monkeypatch.delenv("BOOKIT_NOT_COUNTED_STATUSES", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.bookit_not_counted_statuses == "Cancelled,Canceled,Rejected,No Show,No-Show,NoShow"
+    assert settings.bookit_not_counted_status_set == frozenset(
+        {"cancelled", "canceled", "rejected", "no show", "no-show", "noshow"}
+    )
+
+
+def test_bookit_not_counted_statuses_are_trimmed_without_blanks_and_ignore_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BOOKIT_NOT_COUNTED_STATUSES", " Cancelled , ,INVENTED HOLD,")
+    assert Settings(_env_file=None).bookit_not_counted_status_set == frozenset({"cancelled", "invented hold"})
+    monkeypatch.setenv("BOOKIT_NOT_COUNTED_STATUSES", "")
+    assert Settings(_env_file=None).bookit_not_counted_status_set == frozenset()

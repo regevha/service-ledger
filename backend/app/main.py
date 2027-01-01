@@ -18,6 +18,7 @@ from app.routers import (
     accuracy,
     analytics,
     attachments,
+    bookit_usage,
     email_intake,
     email_unsubscribe,
     field_aliases,
@@ -168,6 +169,7 @@ app.include_router(translations.settings_router)
 app.include_router(analytics.router)
 app.include_router(home.router)
 app.include_router(repeat_repairs.router)
+app.include_router(bookit_usage.router)
 app.include_router(accuracy.router)
 app.include_router(worker_status.router)
 

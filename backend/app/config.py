@@ -251,6 +251,11 @@ class Settings(BaseSettings):
     # report date) is at most this many days after the earlier repair's report date. Default 365 (one
     # year); a whole number of at least 1, else the app refuses to start.
     repeat_repair_window_days: int = 365
+    # BookitLab usage (docs/features/bookit-usage, R-4): the reservation `Status` values that are not use,
+    # comma separated; each value is trimmed, blanks are dropped, and they are compared ignoring case. Every
+    # other status counts as use. Default: cancelled, rejected and no-show spellings. Read as a set through
+    # bookit_not_counted_status_set; services take it as an argument.
+    bookit_not_counted_statuses: str = "Cancelled,Canceled,Rejected,No Show,No-Show,NoShow"
     worker_retention_interval_seconds: float = 3600.0
 
     # On-demand worker (`python -m app.worker --once`): instead of one process polling
@@ -339,6 +344,11 @@ class Settings(BaseSettings):
         if not self.frontend_dist_dir:
             return ["*"]
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip() and o.strip() != "*"]
+
+    @property
+    def bookit_not_counted_status_set(self) -> frozenset[str]:
+        """BOOKIT_NOT_COUNTED_STATUSES as lower-case values, trimmed, blanks dropped."""
+        return frozenset(v.strip().lower() for v in self.bookit_not_counted_statuses.split(",") if v.strip())
 
     @property
     def stub_mode_warning(self) -> str | None:
