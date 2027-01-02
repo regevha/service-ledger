@@ -24,3 +24,4 @@ scripts/team/lead_lock.py
 .github/workflows/pr-handoff.yml
 docs/team/SYNC_FILES
 scripts/team/team_status.py
+scripts/team/check_evidence.py

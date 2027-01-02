@@ -25,10 +25,12 @@ read_first:                 # exact files (and doc sections) the agent needs; th
   - docs/API.md#jobs
   - server/app/repos/jobs.py
   - docs/tasks/T05.md         # hand-offs of the tasks it depends on
-mode: team                  # team | direct (direct = lead-made small change; see "Team or direct" in docs/team/lead.md)
+mode: team                  # team | direct (direct = small change made by the lead, or, for a small fix inside one area of a project with areas, by a build agent; see "Team or direct" in docs/team/lead.md)
 ui: false                   # true only if the task changes what a user sees; gates screenshots, browser smoke test and ux-reviewer
 acceptance: [AC-04, AC-05]  # AC-nn IDs from docs/PRODUCT.md
 issue: 12                   # GitHub issue number, once it exists
+decisions:                  # optional (T250): in-area answers the area owner settles for the build agent
+  - "test_jobs.py was added by T05, so new cases may go there"
 ```
 
 ## `read_first` and `ui`
