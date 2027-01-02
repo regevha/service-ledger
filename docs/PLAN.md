@@ -627,3 +627,11 @@ Owner pick of January 2, 2027 ("Yes, in that order"), each its own PR. UI fixes 
 | SL-246 | Dates day-first across the app (13/08/2026); the API keeps ISO | lead | 1 | none | `docs/tasks/SL-246.yml` (issue #360) | unverified: merged in #702; unit and browser tests green, nobody has looked at the dates on the running screen; the receipt email and PDF exports are #704 |
 | SL-247 | iPad and phone layout fixes | lead | 1 | SL-246 | `docs/tasks/SL-247.yml` (issues #626, #647, #648, #651, #652, #653) | unverified: merged in #703; a browser test measures each fix at iPad mini and phone sizes in Chromium, nobody has looked on an iPad; the New report gap (#626) was already gone |
 
+## Admin home page of cards (SL-248)
+
+Owner request of January 2, 2027: make Admin more user friendly, for example cards for each group; "Build it" to the coordinator's proposal (a home page of cards, one section per group, live status, attention first, About as a footer line).
+
+| ID | Title | Owner | Wave | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|---|
+| SL-248 | Admin opens on a page of cards, one section per group, a card per tool with its live status | lead | 1 | none | `docs/tasks/SL-248.yml` | todo |
+
