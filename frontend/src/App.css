@@ -145,8 +145,15 @@
   color: var(--text-muted);
   font-size: 0.88rem;
 }
+.admin-back,
+.admin-home-footer .link-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
 .admin-back {
   margin-bottom: var(--space-3, 12px);
+  gap: 4px;
 }
 /* Beside a tool, the grouped menu stays on a wide screen; narrower, Back to Admin and the home page's cards do its job. */
 @media (max-width: 900px) {

@@ -14,7 +14,7 @@ export function emailCardStatus(status: EmailIntakeStatus | null, held: number |
     never_run: { text: 'No automatic check yet', attention: false },
     healthy: { text: 'Automatic checks working', attention: false },
     failing: { text: 'Automatic checks failing', attention: true },
-    stale: { text: 'Automatic checks stopped', attention: true },
+    stale: { text: 'No recent automatic check', attention: true },
   }[status.automatic_status];
   out.push(automatic);
   if (held) out.push({ text: `${held} ${held === 1 ? 'file' : 'files'} to check`, attention: true });

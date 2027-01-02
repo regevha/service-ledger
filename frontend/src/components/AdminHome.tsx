@@ -38,7 +38,7 @@ export function AdminHome({ onSection, instrumentCount, providerEnabled }: {
   function statusOf(id: AdminSection): CardStatus[] {
     if (id === 'email') return emailCardStatus(email, held);
     if (id === 'translation-review' && translationShown !== null) {
-      return [{ text: translationShown ? 'Translation shown for a check' : 'Translation used without a check', attention: false }];
+      return [{ text: translationShown ? 'Translation checked before reading' : 'Translation not checked before reading', attention: false }];
     }
     if (id === 'instruments') return [{ text: `${instrumentCount} ${instrumentCount === 1 ? 'instrument' : 'instruments'}`, attention: false }];
     if (id === 'model-provider' && provider?.enabled) {
@@ -78,11 +78,13 @@ export function AdminHome({ onSection, instrumentCount, providerEnabled }: {
 
 function ToolCard({ tool, status, attention, onOpen }: { tool: AdminTool; status: CardStatus[]; attention: boolean; onOpen: () => void }) {
   return (
-    <button type="button" className="admin-tool-card" data-testid={`admin-nav-${tool.id}`} data-attention={attention || undefined} onClick={onOpen}>
-      <span className="admin-tool-name">{tool.label}</span>
-      <span className="admin-tool-text">{tool.text}</span>
+    // The name is the button's name; what it is for and how it stands are its description, for screen readers.
+    <button type="button" className="admin-tool-card" data-testid={`admin-nav-${tool.id}`} data-attention={attention || undefined} onClick={onOpen}
+      aria-labelledby={`admin-card-${tool.id}`} aria-describedby={`admin-card-${tool.id}-text${status.length ? ` admin-card-${tool.id}-status` : ''}`}>
+      <span className="admin-tool-name" id={`admin-card-${tool.id}`}>{tool.label}</span>
+      <span className="admin-tool-text" id={`admin-card-${tool.id}-text`}>{tool.text}</span>
       {status.length > 0 && (
-        <span className="admin-tool-status" data-testid={`admin-status-${tool.id}`}>
+        <span className="admin-tool-status" id={`admin-card-${tool.id}-status`} data-testid={`admin-status-${tool.id}`}>
           {status.map((s) => <span key={s.text} className="status-pill" data-tone={s.attention ? 'warning' : 'neutral'}>{s.text}</span>)}
         </span>
       )}

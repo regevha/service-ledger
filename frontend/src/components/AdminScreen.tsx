@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { alwaysOnWarningHours, countReports, getWorkerStatus, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { DateInput } from './DateInput';
@@ -63,6 +63,13 @@ export function AdminScreen({
   }, [], '');
   // Admin opens on its home page of cards (SL-248); every tool has its own address, e.g. #/admin/export.
   const current = adminSectionOf(section, providerEnabled);
+  // Opening a tool from its card removes the card, so focus moves to Back to Admin rather than the page body.
+  const backLink = useRef<HTMLButtonElement>(null);
+  const opened = useRef(current);
+  useEffect(() => {
+    if (opened.current === 'home' && current !== 'home') backLink.current?.focus({ preventScroll: true });
+    opened.current = current;
+  }, [current]);
   const notice = alwaysOnHours !== null && (
     <div className="banner banner-crit" role="status" data-testid="always-on-worker-notice">
       The always-on worker has been running for {alwaysOnHours} {alwaysOnHours === 1 ? 'hour' : 'hours'}. It bills continuously. Switch to the on-demand worker (<code>WORKER_MODE=job</code>) unless this is intended.
@@ -101,8 +108,8 @@ export function AdminScreen({
         ))}
       </nav>
       <div className="admin-body">
-        <button type="button" className="link-button admin-back" data-testid="admin-back" onClick={() => onSection('')}>
-          ‹ Back to Admin
+        <button ref={backLink} type="button" className="link-button admin-back" data-testid="admin-back" onClick={() => onSection('')}>
+          <span aria-hidden="true">‹</span> Back to Admin
         </button>
         {notice}
         {current === 'email' ? (

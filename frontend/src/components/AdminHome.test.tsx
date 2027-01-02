@@ -53,9 +53,9 @@ describe('AdminHome', () => {
     state.held = 2;
     render(<AdminHome onSection={() => {}} instrumentCount={0} providerEnabled={false} />);
     await waitFor(() => expect(screen.getByTestId('admin-status-email').textContent).toContain('2 files to check'));
-    expect(screen.getByTestId('admin-status-email').textContent).toContain('Automatic checks stopped');
+    expect(screen.getByTestId('admin-status-email').textContent).toContain('No recent automatic check');
     expect(screen.getByTestId('admin-nav-email').getAttribute('data-attention')).toBe('true');
-    expect(screen.getByTestId('admin-status-translation-review').textContent).toBe('Translation shown for a check');
+    expect(screen.getByTestId('admin-status-translation-review').textContent).toBe('Translation checked before reading');
   });
 
   it('shows Model provider under Setup only where it is switched on', () => {
