@@ -565,6 +565,16 @@
     padding: 0 4px;
     font-size: 0.92rem;
   }
+  /* Four tabs (Instruments, Models, Manufacturers, Places) do not fit one row: "Manufacturers" ran into "Places"
+     (#712). They sit two by two, each label whole in its own tab. */
+  .sub-switch:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .sub-switch:has(> :nth-child(4)) button {
+    white-space: nowrap;
+  }
   .instrument-filters {
     display: block;
   }
