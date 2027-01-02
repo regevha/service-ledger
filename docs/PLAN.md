@@ -598,7 +598,7 @@ Owner requests of December 31, 2026 (voice call), queued after the BookitLab usa
 
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
-| SL-214 | Local selectable model provider and per-task routing | backend-dev / frontend-dev | 1 | none | docs/tasks/SL-214.yml; Setup placement prepared on provisional SL-240; refresh merged main before publication | in-review |
+| SL-214 | Local selectable model provider and per-task routing | backend-dev / frontend-dev | 1 | none | docs/tasks/SL-214.yml; Setup placement prepared on provisional SL-240; refresh merged main before publication | unverified: merged in #408 on the owner's word ("Merge now, test later"); the live Claude API and Claude Code CLI reads are #694 |
 
 ## Drop the server face check (SL-242)
 
@@ -606,7 +606,7 @@ Owner request of January 1, 2027: the server no longer checks report photos for 
 
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
-| SL-242 | Report photos: drop the server face check, with OpenCV and NumPy; the browser blur stays | lead | 1 | none | `docs/tasks/SL-242.yml` | todo |
+| SL-242 | Report photos: drop the server face check, with OpenCV and NumPy; the browser blur stays | lead | 1 | none | `docs/tasks/SL-242.yml` | blocked: PR #695 parked as a draft until SL-176 (the browser also blurs faces on screens); owner, Jan 2: "Keep holding" |
 
 ## Flaky phone test and review suggestions (SL-243, SL-244)
 
@@ -614,5 +614,5 @@ Owner pick of January 2, 2027 ("Flaky test, then badge"), each its own PR.
 
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
-| SL-243 | Flaky phone test: Home after the top-bar name opens the report the test seeded | lead | 1 | none | `docs/tasks/SL-243.yml` (issue #674) | todo |
-| SL-244 | No "checked" badge on a field nobody marked; Delete banners scroll into view again | lead | 1 | none | `docs/tasks/SL-244.yml` (issue #634) | todo |
+| SL-243 | Flaky phone test: Home after the top-bar name opens the report the test seeded | lead | 1 | none | `docs/tasks/SL-243.yml` (issue #674) | done: merged in #697; the phone test passed in CI |
+| SL-244 | No "checked" badge on a field nobody marked; Delete banners scroll into view again | lead | 1 | none | `docs/tasks/SL-244.yml` (issue #634) | unverified: merged in #698; component tests green, nobody has looked at the badge or the banners in the running app |
