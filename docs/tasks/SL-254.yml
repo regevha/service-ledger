@@ -1,0 +1,23 @@
+id: SL-254
+title: Accuracy re-reads keep the model name and never save a stub reading; search check and preview server follow-ups to the model picker
+owner: lead
+branch: SL-254-reread-model-name
+wave: 1
+depends_on: [SL-214]
+migration: false
+files_touched:
+- backend/scripts/reread_baseline.py
+- backend/app/tools/search_eval.py
+- backend/tests/test_reread_baseline.py
+- frontend/localProviderDevGuard.ts
+- frontend/src/localProviderDevGuard.test.ts
+- frontend/vite.config.ts
+- docs/tasks/SL-254.yml
+- docs/tasks/SL-254.md
+mode: direct
+ui: false
+acceptance:
+- A re-read saved with `reread_baseline --run --save` records the model the reply named (SL-70); a reply that named none is stored as unknown.
+- With the local picker set up and live model calls off, `--save` is refused even when USE_LIVE_CLAUDE is true, and nothing is stored.
+- '`app.tools.search_eval` always measures the Claude API, whatever the local picker has chosen.'
+- '`vite preview` refuses non-local requests to the picker, as the dev server does.'
