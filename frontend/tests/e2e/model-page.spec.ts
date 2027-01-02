@@ -48,7 +48,7 @@ test('the model page lists its instruments with last service and its reports, wi
 
   const a = page.getByTestId('model-unit-row').filter({ hasText: `E2E a ${model}` });
   await expect(a.locator('[data-label="Last service"]')).toContainText('2026');
-  await expect(a.locator('[data-label="Last service"]')).toContainText('May');
+  await expect(a.locator('[data-label="Last service"]')).toContainText('09/05/2026');
   await expect(a.locator('[data-label="Reports"]')).toHaveText('1');
   const b = page.getByTestId('model-unit-row').filter({ hasText: `E2E b ${model}` });
   await expect(b.locator('[data-label="Last service"]')).toHaveText('None yet');

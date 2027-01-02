@@ -1,11 +1,14 @@
 import { useRef, useState } from 'react';
+import { dayFirstText, parseDayFirst } from '../dates';
 import { isIsoDay } from '../isoDay';
 
 /**
- * A date field that always reads YYYY-MM-DD, like every table in the app, whatever the browser's
- * own locale does to a native date box (mm/dd/yyyy in some, dd.mm.yyyy in others). The text can be
- * typed or pasted; the calendar button opens the browser's own picker. A half-typed or impossible
- * date is not passed on: `onChange` only hears about a whole valid day, or '' when the box is emptied.
+ * A date field that always reads day first, DD/MM/YYYY, like every date on screen (issue #360), whatever
+ * the browser's own locale does to a native date box (mm/dd/yyyy in some). The text can be typed or
+ * pasted ("13/08/2026", "13.8.2026", or a YYYY-MM-DD copied from a file); the calendar button opens the
+ * browser's own picker. `value` and `onChange` stay YYYY-MM-DD, as the API has it. A half-typed or
+ * impossible date is not passed on: `onChange` only hears about a whole valid day, or '' when the box
+ * is emptied, and leaving the box puts back the last good day.
  */
 export function DateInput({
   value,
@@ -21,19 +24,20 @@ export function DateInput({
   className?: string;
 }) {
   // What is being typed; follows `value` whenever the outside changes it.
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useState(() => dayFirstText(value));
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
     setSeen(value);
-    setDraft(value);
+    setDraft(dayFirstText(value));
   }
   const picker = useRef<HTMLInputElement>(null);
-  const invalid = draft !== '' && !isIsoDay(draft);
+  const invalid = draft !== '' && parseDayFirst(draft) === null;
 
   function type(text: string) {
     setDraft(text);
-    if (text === '') onChange('');
-    else if (isIsoDay(text)) onChange(text);
+    if (text === '') { onChange(''); return; }
+    const day = parseDayFirst(text);
+    if (day !== null) onChange(day);
   }
 
   function openPicker() {
@@ -52,7 +56,7 @@ export function DateInput({
         id={id}
         type="text"
         inputMode="numeric"
-        placeholder="YYYY-MM-DD"
+        placeholder="DD/MM/YYYY"
         maxLength={10}
         aria-label={ariaLabel}
         aria-invalid={invalid || undefined}
@@ -60,7 +64,9 @@ export function DateInput({
         onChange={(e) => type(e.target.value.trim())}
         onBlur={() => {
           // Leaving a half-typed date puts back the last good one rather than leaving text that was never used.
-          if (invalid) setDraft(value);
+          if (invalid) setDraft(dayFirstText(value));
+          // A good day typed as 13.8.2026 settles into the one way dates are written.
+          else if (draft !== '') setDraft(dayFirstText(parseDayFirst(draft) ?? draft));
         }}
       />
       <button type="button" className="date-input-pick" aria-label="Open calendar" onClick={openPicker}>
@@ -78,7 +84,7 @@ export function DateInput({
         aria-hidden="true"
         value={isIsoDay(value) ? value : ''}
         onChange={(e) => {
-          if (e.target.value) type(e.target.value);
+          if (e.target.value) type(dayFirstText(e.target.value));
         }}
       />
     </span>

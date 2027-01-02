@@ -37,7 +37,7 @@ test('a fault date can be entered, saved, corrected and cleared on a draft repai
 
   // It is still there after leaving and coming back.
   await openReviewFromList(page, marker);
-  await expect(page.locator('#review-fault-date')).toHaveValue('2026-12-08');
+  await expect(page.locator('#review-fault-date')).toHaveValue('08/12/2026');
   await expect(result(page)).toHaveText('Downtime: 2.5 working days');
 
   // Clearing the date clears the downtime: unknown, not zero.
@@ -52,10 +52,10 @@ test('an impossible entry shows the error and keeps the form', async ({ page, re
   await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: marker, reportDate: SERVICE_DATE });
   await openReviewFromList(page, marker);
 
-  await page.fill('#review-fault-date', '2026-12-11'); // the day after the service
+  await page.fill('#review-fault-date', '11/12/2026'); // the day after the service
   await page.click('button:has-text("Save corrections")');
   await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.locator('#review-fault-date')).toHaveValue('2026-12-11');
+  await expect(page.locator('#review-fault-date')).toHaveValue('11/12/2026');
   await expect(result(page)).not.toContainText('Downtime:');
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../api/http';
+import { formatDateTime } from '../dates';
 import {
   type CallStats, formatCount, formatDuration, newestCallsFirst, nextOrder, type SortOrder, sortByTokens, type TokenColumn,
 } from '../modelCallStats';
@@ -255,7 +256,7 @@ function RecentModelCalls({ refreshVersion }: { refreshVersion: number }) {
           call.request_id && `Request ${call.request_id}`,
           call.retries != null && `${call.retries} ${call.retries === 1 ? 'retry' : 'retries'}`].filter(Boolean).join(' · ');
         return <tr key={`${job.job_id}-${index}`}>
-          <td>{when ? <time dateTime={when}>{new Date(when).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time> : '—'}</td>
+          <td>{when ? <time dateTime={when}>{formatDateTime(when, { seconds: true })}</time> : '—'}</td>
           <td>{TASK_NAME[call.task] ?? call.task}</td>
           <td>{PROVIDER_NAME[call.provider] ?? call.provider}</td>
           <td>{call.actual_model ?? <>{call.requested_model}<span className="muted">*</span></>}</td>

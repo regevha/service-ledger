@@ -108,7 +108,7 @@ Branches:
 
 ### 3.2 Dates and sizes
 
-- Received time on Admin screens and the source line: the browser's locale, day, short month, year, hours and minutes, for example "13 Nov 2026, 09:14": `toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })`. Put it in `<time dateTime={iso}>`. Local time, as everywhere else in the app.
+- Received time on Admin screens and the source line: day first with the 24-hour time, for example "13/11/2026, 09:14", through `formatDateTime` in `frontend/src/dates.ts` (issue #360, the one date format of the app). Put it in `<time dateTime={iso}>`. Local time, as everywhere else in the app.
 - On the Reports list the date stays in the list's own ISO style ("received 2026-11-13"), to match "uploaded 2026-11-13" next to it.
 - Sizes: under 1 MB in KB with no decimals ("179 KB"); from 1 MB with one decimal ("4.2 MB"). Pages: "1 page", "2 pages".
 

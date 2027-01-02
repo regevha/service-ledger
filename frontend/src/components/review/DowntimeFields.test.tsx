@@ -23,7 +23,7 @@ describe('DowntimeFields', () => {
 
   it('service ended shows the report\'s service date next to the half', () => {
     renderFields({ ...EMPTY_DOWNTIME, faultDate: '2026-12-01' }, { serviceDate: '2026-12-04' });
-    expect(screen.getByTestId('downtime-end-date').textContent).toBe('Dec 4, 2026');
+    expect(screen.getByTestId('downtime-end-date').textContent).toBe('04/12/2026');
   });
 
   it('service ended defaults to the afternoon', () => {

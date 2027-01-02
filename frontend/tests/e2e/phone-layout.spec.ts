@@ -83,10 +83,10 @@ test.describe('a finalized report on a phone', { tag: '@phone' }, () => {
     await page.goto(`/#/reports/${reportId}`);
     await expect(page.locator('[data-testid="field-list"][data-read-only="true"]').first()).toBeVisible({ timeout: TIMEOUT.ui });
 
-    // The browser's own date box stays invisible, so only the app's YYYY-MM-DD text shows.
+    // The browser's own date box stays invisible, so only the app's DD/MM/YYYY text shows.
     const native = page.locator('.date-input-native').first();
     expect(await native.evaluate((el) => getComputedStyle(el).opacity)).toBe('0');
-    await expect(page.locator('.date-input input[type="text"]').first()).toHaveValue('2026-09-08');
+    await expect(page.locator('.date-input input[type="text"]').first()).toHaveValue('08/09/2026');
 
     // Nothing is cut off: the box is as tall as its text.
     const box = page.locator('[data-testid="field-list"][data-read-only="true"] textarea').first();
@@ -112,7 +112,7 @@ test.describe('the instrument page on a phone', { tag: '@phone' }, () => {
     await seedFinalized(request, { instrumentId, model: marker, fields: { fluidics_pressure_psi: 6 }, reportDate: '2026-10-25' });
     await openInstrument(page, instrumentId);
     const tile = page.locator('.stat-tile', { hasText: 'Most recent activity' }).locator('.stat-value');
-    await expect(tile).toContainText('Oct 25, 2026');
+    await expect(tile).toContainText('25/10/2026');
     // One line, whatever the font: all the text's pieces share the same top edge.
     const lines = await tile.evaluate((el) => {
       const range = document.createRange();
