@@ -111,17 +111,41 @@ if [[ "$ACTION" == "status" ]]; then
     echo "   Key Vault $VAULT: not found"
   fi
   echo "   API $API:"; show_env app "$API"
+  # Issue #627: the app shows "No recent check" when this job has stopped running, and it cannot see why.
+  # The last line names the cause, from what Azure reports.
+  diagnosis=""
   if poller_exists; then
-    echo "   Poller $POLLER: schedule '$(az containerapp job show -g "$RG" -n "$POLLER" --query properties.configuration.scheduleTriggerConfig.cronExpression -o tsv)'"
+    cron="$(az containerapp job show -g "$RG" -n "$POLLER" --query properties.configuration.scheduleTriggerConfig.cronExpression -o tsv)"
+    held="$(az containerapp job show -g "$RG" -n "$POLLER" -o tsv \
+      --query "properties.template.containers[0].env[?name=='PAUSED_CRON'].value | [0]" 2>/dev/null || true)"
+    job_enabled="$(az containerapp job show -g "$RG" -n "$POLLER" -o tsv \
+      --query "properties.template.containers[0].env[?name=='EMAIL_INTAKE_ENABLED'].value | [0]" 2>/dev/null || true)"
+    echo "   Poller $POLLER: schedule '$cron'"
     api_image="$(az containerapp show -g "$RG" -n "$API" --query 'properties.template.containers[0].image' -o tsv)"
     job_image="$(az containerapp job show -g "$RG" -n "$POLLER" --query 'properties.template.containers[0].image' -o tsv)"
     [[ "$api_image" == "$job_image" ]] && echo "     same image as the API" || echo "     image differs from the API ($job_image vs $api_image): run apply or update.sh"
     show_env job "$POLLER"
     echo "     last runs:"
-    az containerapp job execution list -g "$RG" -n "$POLLER" --query '[:3].[name, properties.status, properties.startTime]' -o tsv | sed 's/^/       /'
+    runs="$(az containerapp job execution list -g "$RG" -n "$POLLER" --query '[:3].[name, properties.status, properties.startTime]' -o tsv)"
+    sed 's/^/       /' <<<"$runs"
+    if [[ -n "$held" || "$cron" == "0 0 1 1 *" ]]; then
+      diagnosis="the schedule is held by pause.sh or restore.sh (kept: '${held:-unknown}'); run ./deploy/azure/resume.sh $NAME"
+    elif [[ "${job_enabled,,}" != "true" ]]; then
+      diagnosis="email intake is off on the job (EMAIL_INTAKE_ENABLED='$job_enabled'), so each run exits at once; run ./deploy/azure/setup-email-intake.sh $NAME"
+    elif [[ -z "$runs" ]]; then
+      diagnosis="the job has no recent runs; check its schedule above and run ./deploy/azure/setup-email-intake.sh $NAME"
+    elif [[ ! "$(head -1 <<<"$runs" | cut -f2)" =~ ^(Succeeded|Running)$ ]]; then
+      diagnosis="the latest run did not succeed; read its log: az containerapp job logs show -g $RG -n $POLLER --execution $(head -1 <<<"$runs" | cut -f1) --container poller"
+    elif [[ "$api_image" != "$job_image" ]]; then
+      diagnosis="the job runs an older image than the API; run ./deploy/azure/update.sh $NAME or apply"
+    else
+      diagnosis="the job runs and succeeds; if the app still says \"No recent check\", check that the app and the job use the same database"
+    fi
   else
     echo "   Poller $POLLER: not created"
+    diagnosis="the poller job was never created here; run ./deploy/azure/setup-email-intake.sh $NAME"
   fi
+  echo "   Automatic polling: $diagnosis"
   exit 0
 fi
 
