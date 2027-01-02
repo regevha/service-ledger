@@ -19,6 +19,6 @@ files_touched:
 ui: true
 acceptance:
 - 'The reports list item gains `summary`: one line from the report''s own fields, the fault description on a repair and the work performed (else the service description) on other reports, at most 120 characters, cut at a word with an ellipsis; null when the report has none. No migration.'
-- The Work dates table under an instrument's timeline has a Summary column after Type; a report with no summary shows a dash. On a phone the summary has its own labelled line in the row's card; on an iPad it wraps within its cell and the table does not scroll sideways.
+- The Work dates table under an instrument's timeline has a Summary column after Type, at most two lines per row with the whole text in the cell's tooltip; a report with no summary shows a dash. On an iPad and a desktop the table does not scroll sideways; on a phone it may scroll sideways, as the table already does.
 - 'Owner decision, January 2, 2027: option 1 (the summary, not the file name).'
 - Backend tests for the summary rules; component test for the column; browser test at phone, iPad and desktop widths with pictures in the test output.
