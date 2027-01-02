@@ -54,6 +54,8 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.view-tab.within')).toContainText('More');
     await measure('Admin');
     for (const section of ADMIN_SECTIONS) {
+    // On a phone the menu beside a tool is hidden: Back to Admin, then the next card (SL-248).
+    if (await page.getByTestId('admin-back').isVisible()) await page.getByTestId('admin-back').click();
       await page.getByTestId(`admin-nav-${section}`).click();
       await expect(page.getByTestId(`admin-nav-${section}`)).toHaveAttribute('aria-current', 'page');
       await measure(`Admin > ${section}`);

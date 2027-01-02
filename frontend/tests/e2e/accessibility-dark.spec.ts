@@ -82,17 +82,17 @@ test('dark: templates', async ({ page }) => {
   await scanDark(page, 'templates');
 });
 
-for (const [section, link, ready] of [
-  ['data export', 'Data export', '.admin-title'],
-  ['field aliases', 'Field aliases', '.admin-body .section-title'],
+for (const [section, id, ready] of [
+  ['data export', 'export', '.admin-title'],
+  ['field aliases', 'aliases', '.admin-body .section-title'],
   // SL-240: Appearance is gone; Help and About are new.
-  ['help', 'Help', '[data-testid="admin-help"]'],
-  ['about', 'About', '[data-testid="admin-about"]'],
+  ['help', 'help', '[data-testid="admin-help"]'],
+  ['about', 'about', '[data-testid="admin-about"]'],
 ] as const) {
   test(`dark: admin: ${section}`, async ({ page }) => {
     await page.goto('/#/new');
     await page.getByTestId('tab-admin').click();
-    await page.click(`.admin-nav-item:has-text("${link}")`);
+    await page.getByTestId(`admin-nav-${id}`).click(); // a card on Admin's home page (SL-248)
     await expect(page.locator(ready).first()).toBeVisible();
     await scanDark(page, `admin-${section.replace(' ', '-')}`);
   });
