@@ -623,7 +623,7 @@ Owner pick of January 2, 2027 ("Yes, in that order"), each its own PR. UI fixes 
 
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
-| SL-245 | Email intake: say why automatic checks stopped; the setup script names the cause | lead | 1 | none | `docs/tasks/SL-245.yml` (issue #627) | todo |
-| SL-246 | Dates day-first across the app (13/08/2026); the API keeps ISO | lead | 1 | none | `docs/tasks/SL-246.yml` (issue #360) | todo |
-| SL-247 | iPad and phone layout fixes | lead | 1 | SL-246 | `docs/tasks/SL-247.yml` (issues #626, #647, #648, #651, #652, #653) | todo |
+| SL-245 | Email intake: say why automatic checks stopped; the setup script names the cause | lead | 1 | none | `docs/tasks/SL-245.yml` (issue #627) | unverified: merged in #701; the cause is on Azure, so the owner runs `setup-email-intake.sh sl-test status` and the command it names; nobody has looked at the new line on the screen |
+| SL-246 | Dates day-first across the app (13/08/2026); the API keeps ISO | lead | 1 | none | `docs/tasks/SL-246.yml` (issue #360) | unverified: merged in #702; unit and browser tests green, nobody has looked at the dates on the running screen; the receipt email and PDF exports are #704 |
+| SL-247 | iPad and phone layout fixes | lead | 1 | SL-246 | `docs/tasks/SL-247.yml` (issues #626, #647, #648, #651, #652, #653) | unverified: merged in #703; a browser test measures each fix at iPad mini and phone sizes in Chromium, nobody has looked on an iPad; the New report gap (#626) was already gone |
 
