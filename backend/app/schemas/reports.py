@@ -158,6 +158,9 @@ class ReportListItemOut(BaseModel):
     # How many photos the report has (AC-10), 0 when none: one grouped count per page of reports
     # (app/routers/reports.py), never one query per row.
     photo_count: int = 0
+    # One line on what the report was (issue #708): the fault description on a repair, the work performed (else
+    # the service description) on other reports, cut to SUMMARY_LENGTH characters; None when it has none.
+    summary: str | None = None
     # Only when the list was searched (`q`): a short excerpt around the first
     # match, and the label of the field it came from.
     snippet: list[SnippetPiece] | None = None

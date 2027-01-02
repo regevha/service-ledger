@@ -101,4 +101,13 @@ describe('Work dates table', () => {
     rerender(<WorkTimeline reports={[DATED_EARLY, DATED_LATE, UNDATED]} photosEnabled={false} />);
     expect(screen.queryByTestId('photo-count-pill')).toBeNull();
   });
+  it('has a Summary column after Type: the report\'s own summary, or a dash (#708)', () => {
+    render(<WorkTimeline reports={[{ ...DATED_EARLY, summary: 'No signal on the violet laser' }, { ...DATED_LATE, summary: null }]} />);
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads.slice(0, 3)).toEqual(['Date', 'Type', 'Summary']);
+    const cells = screen.getAllByTestId('summary-cell');
+    expect(cells[0].textContent).toBe('No signal on the violet laser');
+    expect(cells[0].querySelector('span')?.getAttribute('title')).toBe('No signal on the violet laser');
+    expect(cells[1].textContent).toBe('—');
+  });
 });

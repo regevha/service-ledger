@@ -214,6 +214,8 @@ export interface ReportListItem {
   matched_field?: string | null;
   /** Photos on the report (report photos AC-10); hide it while `report_photos_enabled` is false. */
   photo_count?: number;
+  /** One line on what the report was (#708): the fault description on a repair, the work performed otherwise. */
+  summary?: string | null;
 }
 
 export interface Attachment {
