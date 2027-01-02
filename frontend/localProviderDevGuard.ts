@@ -24,3 +24,18 @@ export function denyLocalProviderProxy(url: string, address: string | undefined,
   const origin = headers.origin;
   return origin !== undefined && (typeof origin !== 'string' || !localAuthority(origin, true));
 }
+
+type Request = { url?: string; socket: { remoteAddress?: string }; headers: Headers };
+type Response = { statusCode: number; end(): unknown };
+type Server = { middlewares: { use(handler: (req: Request, res: Response, next: () => void) => void): unknown } };
+// `vite preview` takes the dev server's proxy unless it has its own, so the boundary goes on both servers.
+export function localProviderBoundary() {
+  const guard = (server: Server) => {
+    server.middlewares.use((req, res, next) => {
+      if (!denyLocalProviderProxy(req.url ?? '', req.socket.remoteAddress, req.headers)) return next();
+      res.statusCode = 404;
+      res.end();
+    });
+  };
+  return { name: 'local-provider-boundary', configureServer: guard, configurePreviewServer: guard };
+}

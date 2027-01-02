@@ -10,7 +10,8 @@ confidence bands as the page. It is an estimate: a model can answer a little dif
     python -m scripts.reread_baseline --run --save       # also store each re-read as the report's first reading
 
 Run it from backend/ on your own machine, against your own database. A live run needs USE_LIVE_CLAUDE=true and
-your own key in the environment (never written to a file). In stub mode the numbers are not real.
+your own key in the environment (never written to a file), or, with the local model picker, a chosen provider and
+LOCAL_MODEL_LIVE_CALLS=true (docs/LOCAL-CODEX.md). In stub mode the numbers are not real.
 Writes nothing to the database unless --save is given (live runs only: a stub reading is invented and must never
 be stored). --save fills `original_fields` of a report that has none, never replaces one, and adds an extract job
 row marked `params.baseline = "reread"`, so the accuracy page shows the report and says it comes from a re-read.
@@ -32,6 +33,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.config import get_settings
 from app.db import SessionLocal
+from app.services import model_provider
 from app.services.extraction import extract, prompt_fingerprint
 from app.services.read_accuracy import BANDS, _band
 from app.services.read_compare import blank as _blank
@@ -77,6 +79,7 @@ class Reading(NamedTuple):
     values: dict
     confidences: dict
     attachment_id: object
+    model: str | None = None  # the model the reply named, None when it named none
 
 
 def _error_kind(error: BaseException) -> str:
@@ -95,7 +98,8 @@ def reread(db: Session, report: models.Report) -> Reading | str:
     if attachment is None:
         return "no document"
     try:
-        result = extract(attachment, template)
+        with model_provider.recording_calls() as calls:
+            result = extract(attachment, template)
     except Exception as error:  # noqa: BLE001 - one unreadable report must not stop the run; its message may hold a path
         return _error_kind(error)
     kept = report.extracted_fields or {}
@@ -104,7 +108,10 @@ def reread(db: Session, report: models.Report) -> Reading | str:
         for name, value in result.extracted_fields.items()
         if not _blank(value)
     ]
-    return Reading(rows, dict(result.extracted_fields), dict(result.field_confidences), attachment.id)
+    return Reading(
+        rows, dict(result.extracted_fields), dict(result.field_confidences), attachment.id,
+        model_provider.actual_model_of("extract", calls),
+    )
 
 
 def save_reading(db: Session, report: models.Report, reading: Reading) -> bool:
@@ -122,7 +129,7 @@ def save_reading(db: Session, report: models.Report, reading: Reading) -> bool:
             kind=models.ExtractionJobKind.extract,
             status=models.ExtractionJobStatus.succeeded,
             field_confidences=reading.confidences,
-            params={"baseline": "reread", **(prompt_fingerprint(template) if template is not None else {})},
+            params={"baseline": "reread", **(prompt_fingerprint(template, reading.model) if template is not None else {})},
             started_at=now,
             completed_at=now,
         )
@@ -174,8 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     limit = max(0, min(args.limit, MAX_PER_RUN))
     if args.save and not args.run:
         parser.error("--save needs --run")
-    if args.save and not get_settings().use_live_claude:
-        print("--save is refused: USE_LIVE_CLAUDE is not true, so the reading is invented and must not be stored.", file=sys.stderr)
+    # The switch extract() itself goes by: with the local picker on, USE_LIVE_CLAUDE alone still gives a stub reading.
+    if args.save and not get_settings().model_calls_enabled:
+        print("--save is refused: live model calls are off, so the reading is invented and must not be stored.", file=sys.stderr)
         return 2
 
     with SessionLocal() as db:
@@ -187,8 +195,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.run:
             print(f"A run with --limit {limit} would re-read {len(batch)} reports: {len(batch)} Claude calls in a live run. Add --run to do it.")
             return 0
-        if not get_settings().use_live_claude:
-            print("USE_LIVE_CLAUDE is not true: this is the stub reading, the numbers below are not real.", file=sys.stderr)
+        if not get_settings().model_calls_enabled:
+            print("Live model calls are off: this is the stub reading, the numbers below are not real.", file=sys.stderr)
         # The app's own logging prints the file name (and a stack trace) of a document that fails; those names can
         # hold a person's name. Nothing but this script's summary may reach the terminal.
         logging.disable(logging.CRITICAL)
