@@ -2,7 +2,7 @@
 // SL-199 (issue #566): Email intake is the first item in the Admin menu and where Admin opens.
 // SL-240 (issue #675): the menu is in three groups, Templates and Instruments live here, Appearance is gone.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),
@@ -33,6 +33,20 @@ describe('AdminScreen menu (SL-199, SL-240)', () => {
     ]);
     // Each group is named by its heading, for screen readers.
     expect(menu().getByRole('group', { name: 'Setup' })).toBeTruthy();
+  });
+
+  it('adds Model provider only under Setup when the local capability is enabled', () => {
+    const onSection = vi.fn();
+    const { rerender } = render(<AdminScreen section="" onSection={onSection} instruments={[]} providerEnabled />);
+    const setup = within(menu().getByRole('group', { name: 'Setup' }));
+    expect(setup.getAllByRole('button').map((b) => b.textContent)).toEqual(
+      ['Templates', 'Instruments', 'Field aliases', 'Model provider'],
+    );
+    fireEvent.click(setup.getByRole('button', { name: 'Model provider' }));
+    expect(onSection).toHaveBeenCalledWith('model-provider');
+    rerender(<AdminScreen section="model-provider" onSection={onSection} instruments={[]} providerEnabled={false} />);
+    expect(menu().queryByRole('button', { name: 'Model provider' })).toBeNull();
+    expect(menu().getByRole('button', { name: 'Email intake' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('lists Email intake first and has no Appearance', () => {

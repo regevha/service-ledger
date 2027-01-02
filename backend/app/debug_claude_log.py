@@ -75,8 +75,8 @@ def announce_debug_log() -> None:
         log_dir(),
         settings.debug_claude_log_days,
     )
-    if not settings.use_live_claude:
-        logger.warning("USE_LIVE_CLAUDE is false (stub mode): no Claude calls happen, so nothing will be recorded.")
+    if not settings.model_calls_enabled:
+        logger.warning("Model calls are disabled (stub mode): nothing will be recorded.")
 
 
 def _scrub(text: str) -> str:
@@ -90,6 +90,7 @@ def _describe_request(request_kwargs: dict[str, Any], deep: bool) -> dict[str, A
     out: dict[str, Any] = {
         "model": request_kwargs.get("model"),
         "max_tokens": request_kwargs.get("max_tokens"),
+        "effort": (request_kwargs.get("output_config") or {}).get("effort"),
         "tool_choice": request_kwargs.get("tool_choice"),
         "tools": [t.get("name") for t in request_kwargs.get("tools") or []],
         "documents": [],

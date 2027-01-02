@@ -288,6 +288,58 @@ class Settings(BaseSettings):
     view_prompts: bool = False
 
     use_live_claude: bool = False
+    # Deprecated. Reject true instead of silently rerouting it to paid API.
+    use_local_codex: bool = False
+
+    @field_validator("use_local_codex")
+    @classmethod
+    def no_legacy_codex(cls, value: bool) -> bool:
+        if value:
+            raise ValueError("USE_LOCAL_CODEX is obsolete; configure the local model picker")
+        return value
+    # Set to one absolute, private path shared by the local API and worker to enable the picker.
+    local_model_provider_file: Path | None = None
+    # Configuring the picker or choosing a provider never enables outbound inference.
+    local_model_live_calls: bool = False
+
+    @field_validator("local_model_provider_file")
+    @classmethod
+    def absolute_provider_file(cls, value: Path | None) -> Path | None:
+        if value is not None and not value.is_absolute():
+            raise ValueError("LOCAL_MODEL_PROVIDER_FILE must be absolute")
+        return value
+
+    @property
+    def model_provider(self) -> Literal["codex", "claude", "claude_cli"] | None:
+        if self.local_model_provider_file is not None:
+            from app.services.model_provider import saved_provider
+
+            return saved_provider(self.local_model_provider_file)
+        return "claude"
+
+    @property
+    def model_calls_enabled(self) -> bool:
+        if self.local_model_provider_file is not None:
+            return self.local_model_live_calls
+        return self.use_live_claude
+
+    # Absolute path of the Codex CLI program, for installs the automatic search
+    # (services/model_provider.codex_executable) does not find.
+    codex_executable: Path | None = None
+    codex_timeout_seconds: float = 300.0
+    # Recommended per task group when no model is saved in Admin > Model provider.
+    codex_document_model: str = "gpt-6.1-terra"
+    codex_search_model: str = "gpt-6-luna"
+    # Replaces the level declared per task (model_provider.TASK_EFFORT) for every Codex task.
+    codex_default_effort: str | None = None
+    # Local development only: the signed-in Claude Code CLI (its own claude.ai sign-in; no
+    # ANTHROPIC_* or CLAUDE_CODE_* variable is passed to it). These name the recommended tier
+    # ("sonnet", "haiku"); the CLI runs that tier's newest model, and a job records the model
+    # the CLI's reply named, or unknown.
+    claude_cli_executable: Path | None = None
+    claude_cli_timeout_seconds: float = 300.0
+    claude_cli_document_model: str = "claude-sonnet-5-5"
+    claude_cli_search_model: str = "claude-haiku-5-5"
     # Stub mode only (ignored when use_live_claude is true). On (the default):
     # extraction reads the PDF's own text (services/text_extraction.py) and
     # leaves what it cannot read empty at confidence 0; a document with no text
@@ -354,7 +406,7 @@ class Settings(BaseSettings):
     def stub_mode_warning(self) -> str | None:
         """Said at startup by the API and the worker when no real model is used, so
         stand-in values are not mistaken for a reading of the document."""
-        if self.use_live_claude:
+        if self.model_calls_enabled:
             return None
         if self.stub_extract_from_text:
             extraction = (

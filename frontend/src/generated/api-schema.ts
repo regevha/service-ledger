@@ -1705,6 +1705,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/model-provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_admin_model_provider_get"];
+        /** Choose */
+        put: operations["choose_admin_model_provider_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/model-provider/recent-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent Calls
+         * @description The last report-reading jobs that called a model and the last AI search calls, newest
+         *     first, each call as recorded when it ran (failed ones included).
+         */
+        get: operations["recent_calls_admin_model_provider_recent_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/model-provider/job-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job Limit */
+        get: operations["job_limit_admin_model_provider_job_limit_get"];
+        /** Set Job Limit */
+        put: operations["set_job_limit_admin_model_provider_job_limit_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/model-provider/{provider}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Available Models */
+        get: operations["available_models_admin_model_provider__provider__models_get"];
+        /** Choose Models */
+        put: operations["choose_models_admin_model_provider__provider__models_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analytics/fleet": {
         parameters: {
             query?: never;
@@ -2407,6 +2482,24 @@ export interface components {
              * @description True when no reservation stored before this upload had this status.
              */
             new: boolean;
+        };
+        /** Catalog */
+        Catalog: {
+            /** Models */
+            models: components["schemas"]["ModelOption"][] | null;
+            rules: components["schemas"]["ModelRules"];
+            /** Recommended */
+            recommended: {
+                [key: string]: components["schemas"]["Recommendation"];
+            };
+        };
+        /** Choice */
+        Choice: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "codex" | "claude" | "claude_cli";
         };
         /**
          * CouldNotCompareOut
@@ -3786,6 +3879,22 @@ export interface components {
             name: string;
             type: components["schemas"]["TemplateFieldType"];
         };
+        /** JobLimit */
+        JobLimit: {
+            /** Daily Job Cap */
+            daily_job_cap: number;
+            /** Server Default */
+            server_default: number;
+            /** Saved */
+            saved: boolean;
+            /** Used Last 24H */
+            used_last_24h: number;
+        };
+        /** JobLimitChoice */
+        JobLimitChoice: {
+            /** Daily Job Cap */
+            daily_job_cap?: number | null;
+        };
         /** MakerDefinition */
         MakerDefinition: {
             /** Name */
@@ -3850,6 +3959,48 @@ export interface components {
             part_number: string | null;
             /** Label */
             label: string;
+        };
+        /** ModelCallOut */
+        ModelCallOut: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "codex" | "claude" | "claude_cli";
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "classify" | "extract" | "translate" | "language_check" | "search";
+            /** Requested Model */
+            requested_model: string;
+            /** Effort */
+            effort: string | null;
+            /** Source */
+            source: string;
+            /** Actual Model */
+            actual_model: string | null;
+            /** Input Tokens */
+            input_tokens?: number | null;
+            /** Cached Input Tokens */
+            cached_input_tokens?: number | null;
+            /** Output Tokens */
+            output_tokens?: number | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /**
+             * Outcome
+             * @default succeeded
+             */
+            outcome: string;
+            /** Retries */
+            retries?: number | null;
+            /** Request Id */
+            request_id?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Wanted Effort */
+            wanted_effort?: string | null;
         };
         /**
          * ModelComparisonOut
@@ -3920,6 +4071,17 @@ export interface components {
             left_out: components["schemas"]["FaultPatternLeftOutOut"];
             /** Patterns */
             patterns: components["schemas"]["FaultPatternOut"][];
+        };
+        /** ModelOption */
+        ModelOption: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Image */
+            image: boolean;
+            /** Efforts */
+            efforts: string[];
         };
         /**
          * ModelReliabilityOut
@@ -4000,6 +4162,26 @@ export interface components {
             serial_number: string;
             /** Repeat Count */
             repeat_count: number;
+        };
+        /** ModelRule */
+        ModelRule: {
+            /** Model */
+            model: string;
+            /** Effort */
+            effort?: string | null;
+        };
+        /**
+         * ModelRules
+         * @description `document` and `search` are the two simple rows ("Read reports", "AI search");
+         *     the four document tasks may each override `document` (Advanced: per task).
+         */
+        ModelRules: {
+            document?: components["schemas"]["ModelRule"] | null;
+            search?: components["schemas"]["ModelRule"] | null;
+            classify?: components["schemas"]["ModelRule"] | null;
+            extract?: components["schemas"]["ModelRule"] | null;
+            translate?: components["schemas"]["ModelRule"] | null;
+            language_check?: components["schemas"]["ModelRule"] | null;
         };
         /**
          * ModelTrendOut
@@ -4238,6 +4420,30 @@ export interface components {
             /** Parent Id */
             parent_id?: string | null;
         };
+        /** ProviderStatus */
+        ProviderStatus: {
+            /** Enabled */
+            enabled: boolean;
+            /** Dispatch Enabled */
+            dispatch_enabled: boolean;
+            /** Selected */
+            selected: ("codex" | "claude" | "claude_cli") | null;
+            /**
+             * Codex
+             * @enum {string}
+             */
+            codex: "missing" | "sign_in_needed" | "not_subscription" | "ready" | "unavailable";
+            /**
+             * Claude Cli
+             * @enum {string}
+             */
+            claude_cli: "missing" | "sign_in_needed" | "not_subscription" | "ready" | "unavailable";
+            /**
+             * Claude
+             * @enum {string}
+             */
+            claude: "needs_key" | "configured" | "verified" | "unavailable";
+        };
         /**
          * ReadAccuracyConfidenceOut
          * @description Fields whose reading had a confidence in this band when the report was read: how many, how many kept.
@@ -4419,6 +4625,34 @@ export interface components {
             changes: components["schemas"]["PhraseChangeOut"][];
             /** Translated */
             translated: boolean;
+        };
+        /**
+         * RecentJob
+         * @description A report-reading job, or (kind "search") one AI search call kept on this computer.
+         */
+        RecentJob: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Attachment Id */
+            attachment_id: string | null;
+            /** Kind */
+            kind: string;
+            /** Status */
+            status: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Calls */
+            calls: components["schemas"]["ModelCallOut"][];
+        };
+        /** Recommendation */
+        Recommendation: {
+            /** Model */
+            model: string;
+            /** Effort */
+            effort: string | null;
         };
         /**
          * RectOut
@@ -8783,6 +9017,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TranslationReviewSetting"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    status_admin_model_provider_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderStatus"];
+                };
+            };
+        };
+    };
+    choose_admin_model_provider_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_calls_admin_model_provider_recent_calls_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentJob"][];
+                };
+            };
+        };
+    };
+    job_limit_admin_model_provider_job_limit_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLimit"];
+                };
+            };
+        };
+    };
+    set_job_limit_admin_model_provider_job_limit_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobLimitChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLimit"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    available_models_admin_model_provider__provider__models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "codex" | "claude" | "claude_cli";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_models_admin_model_provider__provider__models_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: "codex" | "claude" | "claude_cli";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelRules"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalog"];
                 };
             };
             /** @description Validation Error */

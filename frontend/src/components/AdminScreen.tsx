@@ -9,9 +9,10 @@ import { EmailIntakeScreen } from './email/EmailIntakeScreen';
 import { FieldAliasManagerScreen } from './FieldAliasManager';
 import { TranslationReviewSettings } from './TranslationReviewSettings';
 import { AdminHelp } from './AdminHelp';
+import { ModelProviderSettings } from './ModelProviderSettings';
 import { AdminAbout } from './AdminAbout';
 
-type Section = 'email' | 'translation-review' | 'accuracy' | 'templates' | 'instruments' | 'aliases' | 'export' | 'help' | 'about';
+type Section = 'email' | 'translation-review' | 'accuracy' | 'templates' | 'instruments' | 'aliases' | 'export' | 'help' | 'about' | 'model-provider';
 
 /**
  * The Admin menu, in three groups in this order (owner, #675). Email intake comes first and is where Admin
@@ -35,6 +36,7 @@ const GROUPS: { id: string; label: string; items: { id: Section; label: string }
       { id: 'templates', label: 'Templates' },
       { id: 'instruments', label: 'Instruments' },
       { id: 'aliases', label: 'Field aliases' },
+      { id: 'model-provider', label: 'Model provider' },
     ],
   },
   {
@@ -50,8 +52,9 @@ const GROUPS: { id: string; label: string; items: { id: Section; label: string }
 const SECTIONS: Section[] = GROUPS.flatMap((g) => g.items.map((i) => i.id));
 
 /** The Admin section an address names: the part after #/admin/ up to the next slash. Unknown or empty opens Email intake. */
-function adminSectionOf(sub: string): Section {
+function adminSectionOf(sub: string, providerEnabled: boolean): Section {
   const first = sub.split('/')[0];
+  if (first === 'model-provider' && !providerEnabled) return 'email';
   return SECTIONS.find((s) => s === first) ?? 'email';
 }
 
@@ -66,12 +69,14 @@ export function AdminScreen({
   instruments,
   templatesScreen,
   instrumentsScreen,
+  providerEnabled = false,
 }: {
   section: string;
   onSection: (s: string) => void;
   instruments: Instrument[];
   templatesScreen?: ReactNode;
   instrumentsScreen?: ReactNode;
+  providerEnabled?: boolean;
 }) {
   const [heldCount, setHeldCount] = useState<number | null>(null);
   useAsyncEffect(async (isCancelled) => {
@@ -88,14 +93,14 @@ export function AdminScreen({
   }, [], '');
   // Admin opens on Email intake (owner, #566); every other section has its own address, e.g. #/admin/export.
   // An old address (the removed #/admin/appearance) opens Email intake too.
-  const current = adminSectionOf(section);
+  const current = adminSectionOf(section, providerEnabled);
   return (
     <div className={`admin-screen${current === 'templates' || current === 'instruments' ? ' admin-screen-wide' : ''}`} data-testid="admin-screen">
       <nav className="admin-nav" aria-label="Admin sections">
         {GROUPS.map((group) => (
           <div key={group.id} className="admin-nav-group" role="group" aria-labelledby={`admin-group-${group.id}`} data-testid={`admin-group-${group.id}`}>
             <h2 className="admin-nav-heading" id={`admin-group-${group.id}`}>{group.label}</h2>
-            {group.items.map((item) => (
+            {group.items.filter((item) => item.id !== 'model-provider' || providerEnabled).map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -129,8 +134,10 @@ export function AdminScreen({
           instrumentsScreen
         ) : current === 'aliases' ? (
           <FieldAliasManagerScreen />
+        ) : current === 'model-provider' ? (
+          <ModelProviderSettings />
         ) : current === 'help' ? (
-          <AdminHelp onSection={onSection} />
+          <AdminHelp onSection={onSection} providerEnabled={providerEnabled} />
         ) : current === 'about' ? (
           <AdminAbout />
         ) : (

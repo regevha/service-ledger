@@ -27,6 +27,7 @@ from app.routers import (
     instrument_types,
     instruments,
     manufacturers,
+    model_provider,
     places,
     repeat_repairs,
     report_photos,
@@ -166,6 +167,7 @@ app.include_router(email_intake.router)
 app.include_router(email_unsubscribe.router)
 app.include_router(translations.router)
 app.include_router(translations.settings_router)
+app.include_router(model_provider.router)
 app.include_router(analytics.router)
 app.include_router(home.router)
 app.include_router(repeat_repairs.router)
@@ -211,7 +213,7 @@ def get_app_config():
     return schemas.AppConfigOut(
         field_confidence_threshold=settings.field_confidence_threshold,
         classification_confidence_threshold=settings.classification_confidence_threshold,
-        live_claude=settings.use_live_claude,
+        live_claude=settings.model_calls_enabled,
         report_photos_enabled=settings.report_photos_enabled,
     )
 

@@ -17,6 +17,7 @@ const SECTIONS: { group: string; items: { id: string; label: string; text: strin
       { id: 'templates', label: 'Templates', text: 'Sets what is read from each type of report, field by field.' },
       { id: 'instruments', label: 'Instruments', text: 'Lists the instruments you look after, with their models, manufacturers and places.' },
       { id: 'aliases', label: 'Field aliases', text: 'Groups field names that mean the same thing, so comparing templates can point out a possible match.' },
+      { id: 'model-provider', label: 'Model provider', text: 'Chooses which local model reads reports and supports AI search; selecting a provider does not turn live calls on.' },
     ],
   },
   {
@@ -29,7 +30,7 @@ const SECTIONS: { group: string; items: { id: string; label: string; text: strin
   },
 ];
 
-export function AdminHelp({ onSection }: { onSection: (s: string) => void }) {
+export function AdminHelp({ onSection, providerEnabled = false }: { onSection: (s: string) => void; providerEnabled?: boolean }) {
   return (
     <section className="admin-card admin-help" data-testid="admin-help">
       <h1 className="admin-title">Help</h1>
@@ -38,7 +39,7 @@ export function AdminHelp({ onSection }: { onSection: (s: string) => void }) {
         <div key={group.group} className="admin-help-group">
           <h2 className="admin-help-heading">{group.group}</h2>
           <dl className="admin-help-list">
-            {group.items.map((item) => (
+            {group.items.filter((item) => item.id !== 'model-provider' || providerEnabled).map((item) => (
               <div key={item.id} className="admin-help-item">
                 <dt>
                   {item.id === 'help' ? (

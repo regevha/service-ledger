@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 import istanbul from 'vite-plugin-istanbul'
 import { execSync } from 'node:child_process'
+import { denyLocalProviderProxy } from './localProviderDevGuard.js'
 
 // https://vite.dev/config/
 //
@@ -39,6 +40,16 @@ export default defineConfig(({ command }) => ({
   },
   plugins: [
     react(),
+    ...(sameOriginApi ? [{
+      name: 'local-provider-boundary',
+      configureServer(server: import('vite').ViteDevServer) {
+        server.middlewares.use((req, res, next) => {
+          if (!denyLocalProviderProxy(req.url ?? '', req.socket.remoteAddress, req.headers)) return next();
+          res.statusCode = 404;
+          res.end();
+        });
+      },
+    }] : []),
     ...(coverage
       ? [istanbul({ include: 'src/*', exclude: ['node_modules', 'src/generated/*', 'src/**/*.test.ts'], extension: ['.ts', '.tsx'], requireEnv: false, forceBuildInstrument: false })]
       : []),

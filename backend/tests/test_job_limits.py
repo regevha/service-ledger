@@ -128,3 +128,62 @@ def test_a_job_that_did_call_the_model_still_counts(client, db_session, monkeypa
         )
     db_session.commit()
     assert client.post(f"/attachments/{att}/classify").status_code == 429
+
+
+def test_the_limit_saved_on_the_screen_replaces_the_server_setting(client, db_session, monkeypatch, tmp_path):
+    from app.services import model_provider
+
+    state = tmp_path / "provider"
+    monkeypatch.setattr(get_settings(), "daily_job_cap", 5)
+    monkeypatch.setattr(get_settings(), "local_model_provider_file", state)
+    att = _upload(client)
+    other = _upload(client, "other.pdf")
+    _add_jobs(db_session, other, 5, status=models.ExtractionJobStatus.succeeded)
+    model_provider.save_daily_job_cap(state, 10)
+    assert client.post(f"/attachments/{att}/classify").status_code == 429
+    model_provider.save_daily_job_cap(state, 3)
+    resp = client.post(f"/attachments/{att}/translate")
+    assert resp.status_code == 429 and "daily limit of 3" in resp.json()["detail"]
+    model_provider._cap_path(state).write_text('{"daily_job_cap": 0}')
+    assert client.post(f"/attachments/{att}/translate").status_code == 429
+
+
+def test_job_limit_endpoint_is_local_only_and_validated(db_session, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    monkeypatch.setattr(get_settings(), "daily_job_cap", 60)
+    monkeypatch.setattr(get_settings(), "local_model_provider_file", tmp_path / "provider")
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 5000)) as local:
+        start = local.get("/admin/model-provider/job-limit").json()
+        assert (start["daily_job_cap"], start["server_default"], start["saved"]) == (60, 60, False)
+        assert isinstance(start["used_last_24h"], int)
+        assert local.put("/admin/model-provider/job-limit", json={"daily_job_cap": 250}).status_code == 422
+        assert local.put("/admin/model-provider/job-limit", json={"daily_job_cap": 0}).status_code == 422
+        saved = local.put("/admin/model-provider/job-limit", json={"daily_job_cap": 25}).json()
+        assert (saved["daily_job_cap"], saved["saved"]) == (25, True)
+        monkeypatch.setattr(get_settings(), "daily_job_cap", 15)
+        assert local.put("/admin/model-provider/job-limit", json={"daily_job_cap": 20}).status_code == 422
+        assert local.get("/admin/model-provider/job-limit").json()["daily_job_cap"] == 15
+        monkeypatch.setattr(get_settings(), "daily_job_cap", 60)
+        assert local.put("/admin/model-provider/job-limit", json={"daily_job_cap": -1}).status_code == 422
+        back = local.put("/admin/model-provider/job-limit", json={"daily_job_cap": None}).json()
+        assert (back["daily_job_cap"], back["saved"]) == (60, False)
+    with TestClient(app, base_url="http://127.0.0.1", client=("192.0.2.1", 5000)) as remote:
+        assert remote.get("/admin/model-provider/job-limit").status_code == 404
+        assert remote.put("/admin/model-provider/job-limit", json={"daily_job_cap": 1}).status_code == 404
+
+
+def test_local_legacy_limit_values_and_server_setting_cannot_raise_ceiling(tmp_path):
+    from app.config import Settings
+    from app.services import model_provider
+
+    path = tmp_path / "provider"
+    for bad in (0, 100000, -1, True):
+        import json
+        model_provider._cap_path(path).write_text(json.dumps({"daily_job_cap": bad}))
+        assert model_provider.saved_daily_job_cap(path) is None
+        assert model_provider.daily_job_cap(Settings(local_model_provider_file=path, daily_job_cap=0)) == 60
+        assert model_provider.daily_job_cap(Settings(local_model_provider_file=path, daily_job_cap=10)) == 10
+    assert model_provider.daily_job_cap(Settings(daily_job_cap=0)) == 0

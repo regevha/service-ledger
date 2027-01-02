@@ -47,7 +47,7 @@ from app.job_queue import (
     run_lock,
     set_email_job_state,
 )
-from app.services import prompt_gate
+from app.services import model_provider, prompt_gate
 from app.services.classification import classify as run_classify
 from app.services.duplicates import normalize_work_order
 from app.services.errors import ClassificationError, ExtractionError, TranslationError
@@ -182,7 +182,7 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
     # job must not use up the daily cap, which counts model jobs.
     layer_share = text_layer_hebrew_share(attachment)
     no_model = (
-        settings.use_live_claude
+        settings.model_calls_enabled
         and not include_pages
         and layer_share is not None
         and layer_share <= settings.hebrew_letter_threshold
@@ -223,7 +223,7 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
             included_pages=[],
             identifier_check={},
             notes=[],
-            reader="model" if settings.use_live_claude else "stub",
+            reader="model" if settings.model_calls_enabled else "stub",
         )
     else:
         original_text = ""
@@ -246,7 +246,10 @@ def _run_translate_job(db: Session, job: models.ExtractionJob) -> None:
             identifier_check=identifier_check(result.identifiers, result.translated_text, original_text),
             notes=result.notes,
             reader=result.reader,
-            model=settings.anthropic_model if result.reader == "model" else None,
+            # The model the translate call's response named; None when it named none or no
+            # model read the document. Never the saved setting, which may have changed meanwhile.
+            model=model_provider.actual_model_of("translate", model_provider.recorded_calls())
+            if result.reader == "model" else None,
         )
     db.add(row)
     job.status = models.ExtractionJobStatus.succeeded
@@ -319,7 +322,7 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
         job.field_confidences = result.field_confidences
         job.params = {
             **(job.params or {}),
-            **prompt_fingerprint(template),
+            **prompt_fingerprint(template, _read_by("extract")),
             "preview_result": {
                 "fields": result.extracted_fields,
                 "report_date": result.report_date.isoformat() if result.report_date else None,
@@ -345,11 +348,39 @@ def _run_extract_job(db: Session, job: models.ExtractionJob) -> None:
     report.status = models.ReportStatus.extracted
     job.field_confidences = result.field_confidences
     if template is not None:  # always true here: the template id was matched above
-        job.params = {**(job.params or {}), **prompt_fingerprint(template)}
+        job.params = {**(job.params or {}), **prompt_fingerprint(template, _read_by("extract"))}
     job.status = models.ExtractionJobStatus.succeeded
     job.completed_at = datetime.now(timezone.utc)
     set_email_job_state(job, None)
     db.commit()
+
+
+def _read_by(task: model_provider.Task) -> str | None:
+    """The model a job records for accuracy comparison: the one this job's `task` call
+    reported (None when it named none: unknown). In stub mode, where no model is called,
+    "stub"; with model calls on but no `task` call made, None, never a model from settings."""
+    calls = model_provider.recorded_calls()
+    if any(call.task == task for call in calls):
+        return model_provider.actual_model_of(task, calls)
+    return "stub" if not settings.model_calls_enabled else None
+
+
+def _save_model_calls(db: Session, job_id, calls: list[model_provider.ModelCall]) -> None:
+    """Keep each call this job made on the job: provider, task, requested model and level,
+    and the model the response named. Kept whatever the outcome, so a discarded or failed
+    result still shows what it ran on."""
+    if not calls:
+        return
+    try:
+        row = db.get(models.ExtractionJob, job_id, with_for_update=True, populate_existing=True)
+        if row is not None and row.worker_id == current_worker_id():
+            row.params = {**(row.params or {}), "model_calls": [call.to_json() for call in calls]}
+            db.commit()
+        else:
+            db.rollback()
+    except Exception:  # noqa: BLE001 - attribution must not take the worker down
+        logger.exception("Could not save the model calls of job %s", job_id)
+        db.rollback()
 
 
 def process_one_job(db: Session) -> bool:
@@ -377,6 +408,24 @@ def _run_claimed_job(db: Session, job: models.ExtractionJob, job_id, kind) -> No
     queued_for = (datetime.now(timezone.utc) - job.started_at).total_seconds() if job.started_at else 0.0
     logger.info("Job %s started (kind=%s, queued %.1fs)", job_id, kind.value, queued_for)
     approved_token = prompt_gate.approved_var.set(bool((job.params or {}).get("prompt_approved")))
+    try:
+        with model_provider.recording_calls() as calls:
+            _run_job_body(db, job, job_id)
+        _save_model_calls(db, job_id, calls)
+    finally:
+        prompt_gate.approved_var.reset(approved_token)
+    outcome = "unknown"
+    try:
+        db.expire_all()
+        finished = db.get(models.ExtractionJob, job_id)
+        outcome = finished.status.value if finished is not None else "missing"
+    except Exception:  # noqa: BLE001 - the summary line must not take the worker down
+        pass
+    logger.info("Job %s finished: %s in %.1fs", job_id, outcome, time.perf_counter() - started_at)
+
+
+def _run_job_body(db: Session, job: models.ExtractionJob, job_id) -> None:
+    kind = job.kind
     try:
         if job.kind == models.ExtractionJobKind.classify:
             _run_classify_job(db, job)
@@ -419,15 +468,6 @@ def _run_claimed_job(db: Session, job: models.ExtractionJob, job_id, kind) -> No
                 db.rollback()  # release the job row, or the heartbeat thread waits on it
             except Exception:  # noqa: BLE001
                 pass
-    prompt_gate.approved_var.reset(approved_token)
-    outcome = "unknown"
-    try:
-        db.expire_all()
-        finished = db.get(models.ExtractionJob, job_id)
-        outcome = finished.status.value if finished is not None else "missing"
-    except Exception:  # noqa: BLE001 - the summary line must not take the worker down
-        pass
-    logger.info("Job %s finished: %s in %.1fs", job_id, outcome, time.perf_counter() - started_at)
 
 
 def _worker_tick() -> bool:
@@ -499,7 +539,7 @@ def run_forever() -> None:
         "ServiceLedger worker %s starting (poll interval %.1fs, live_claude=%s)",
         current_worker_id(),
         settings.worker_poll_interval_seconds,
-        settings.use_live_claude,
+        settings.model_calls_enabled,
     )
     if (warning := settings.stub_mode_warning):
         logger.warning(warning)
@@ -544,7 +584,7 @@ def run_once() -> int:
             "ServiceLedger worker %s run starting (exits after %.0fs idle, live_claude=%s)",
             current_worker_id(),
             settings.worker_idle_exit_seconds,
-            settings.use_live_claude,
+            settings.model_calls_enabled,
         )
         _periodic_recovery()
         ran = 0

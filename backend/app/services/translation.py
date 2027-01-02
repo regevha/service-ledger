@@ -266,7 +266,7 @@ def _live_translate(attachment: Attachment, include_pages: list[int]) -> Transla
         },
     }
     response = call_claude_tool(
-        client=_get_client(),
+        make_client=_get_client,
         request_kwargs=dict(
             model=settings.anthropic_model,
             max_tokens=settings.translate_max_tokens,
@@ -281,6 +281,7 @@ def _live_translate(attachment: Attachment, include_pages: list[int]) -> Transla
         verb="translate",
         gerund="translating",
         noun="translation",
+        task="translate",
     )
     if getattr(response, "stop_reason", None) == "max_tokens":
         raise TranslationError(
@@ -348,7 +349,7 @@ def _live_hebrew_share(attachment: Attachment) -> float:
         },
     }
     response = call_claude_tool(
-        client=_get_client(),
+        make_client=_get_client,
         request_kwargs=dict(
             model=settings.anthropic_model,
             max_tokens=_LANGUAGE_CHECK_MAX_TOKENS,
@@ -363,6 +364,7 @@ def _live_hebrew_share(attachment: Attachment) -> float:
         verb="check the language of",
         gerund="checking the language of",
         noun="language check",
+        task="language_check",
     )
     tool_use = extract_tool_use(
         response,
@@ -382,7 +384,7 @@ def translate(attachment: Attachment, include_pages: list[int] | None = None) ->
     """Translate one attachment. See the module docstring for the three outcomes."""
     include = sorted({int(p) for p in (include_pages or [])})
     layer_share = text_layer_hebrew_share(attachment)
-    if not settings.use_live_claude:
+    if not settings.model_calls_enabled:
         if layer_share is not None and layer_share > settings.hebrew_letter_threshold:
             raise TranslationError(
                 "This document is in Hebrew and cannot be translated without a Claude API key. "
