@@ -273,7 +273,9 @@ export function ReportsListScreen({
 
       <div className="reports-layout">
       <aside className="reports-filters" aria-label="Filters">
+      {/* The filter column is narrow (300px on an iPad in landscape): a short example fits its box (#652). */}
       <AskReportsBox
+        placeholder="repairs last month"
         onApply={(next) => {
           setFilters(next);
           setBarKey((k) => k + 1);

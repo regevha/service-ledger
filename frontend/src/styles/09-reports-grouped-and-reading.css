@@ -169,6 +169,9 @@
   .reports-filters .filter-row .filter-sep {
     display: none;
   }
+  .reports-filters .filter-row .date-range-end {
+    display: contents;
+  }
   .reports-filters .filter-row .date-pair-label {
     display: block;
     font-size: 0.72rem;
