@@ -1,5 +1,5 @@
 import { test, expect } from './coverage';
-import { seedReport } from './helpers/api';
+import { API_BASE, okJson, seedReport } from './helpers/api';
 import { askInSheet, openAskSheet } from './helpers/askSheet';
 
 // Phone coverage for Home and the plain-words ask box (docs: claude/plan-phone-e2e-tests.md, items 1 to 3).
@@ -36,10 +36,13 @@ test.describe('Home and the ask box on a phone', { tag: '@phone' }, () => {
   });
 
   test('Home: tapping Review opens that report, and Add one by hand opens New report', async ({ page, request }) => {
-    await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `ph-tap-${Date.now()}` });
+    const seeded = await seedReport(request, { model: 'LSRFortessa', reportType: 'repair', technician: `ph-tap-${Date.now()}` });
+    // Tap the row of the report this test seeded (its instrument has a serial of its own), not the first waiting
+    // report: that one can belong to another test in the same shard, and its page can stop the top-bar tap (#674).
+    const unit = await okJson<{ serial_number: string }>(await request.get(`${API_BASE}/instruments/${seeded.instrumentId}`), 'read instrument');
     await page.goto('/#/home');
-    await page.getByTestId('home-waiting-row').first().getByRole('button', { name: 'Review' }).tap();
-    await expect(page).toHaveURL(/#\/reports\//);
+    await page.getByTestId('home-waiting-row').filter({ hasText: unit.serial_number }).getByRole('button', { name: 'Review' }).tap();
+    await expect(page).toHaveURL(new RegExp(`#/reports/${seeded.reportId}$`));
 
     await page.getByTestId('masthead-home').tap(); // the name in the top bar leads back to Home
     await expect(page.getByTestId('home-screen')).toBeVisible();
