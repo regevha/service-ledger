@@ -79,7 +79,7 @@ export type AdminSection = 'email' | 'translation-review' | 'accuracy' | 'templa
 /**
  * Admin, the way a person gets there from the screen that is showing: the Admin tab, or More > Admin on a phone
  * (where Admin has no tab of its own), or the top bar's More menu when the Admin tab has folded into it. Admin
- * opens on Email intake.
+ * opens on its home page of cards (SL-248).
  */
 export async function openAdmin(page: Page): Promise<void> {
   // The top bar is there once New report shows (it has a tab at every width); isVisible below does not wait.

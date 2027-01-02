@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { alwaysOnWarningHours, countReports, getWorkerStatus, reportsExportUrl, type Instrument, type ReportFilters, type ReportStatus, type ReportType } from '../api';
 import { REPORT_TYPE_LABEL, STATUS_LABEL } from '../labels';
 import { DateInput } from './DateInput';
@@ -11,51 +11,21 @@ import { TranslationReviewSettings } from './TranslationReviewSettings';
 import { AdminHelp } from './AdminHelp';
 import { ModelProviderSettings } from './ModelProviderSettings';
 import { AdminAbout } from './AdminAbout';
+import { AdminHome } from './AdminHome';
+import { ADMIN_GROUPS, adminGroups, type AdminSection } from './adminSections';
 
-type Section = 'email' | 'translation-review' | 'accuracy' | 'templates' | 'instruments' | 'aliases' | 'export' | 'help' | 'about' | 'model-provider';
+type Section = AdminSection | 'home';
+const SECTIONS: AdminSection[] = ADMIN_GROUPS.flatMap((g) => g.items.map((i) => i.id));
 
 /**
- * The Admin menu, in three groups in this order (owner, #675). Email intake comes first and is where Admin
- * opens (owner, #566). BookitLab import will sit second in Intake once its screen is built (#683).
- * Templates and Instruments live only here (no top-bar or bottom-bar tab of their own).
+ * The Admin page an address names: the part after #/admin/ up to the next slash. Empty or unknown opens Admin's
+ * home page of cards (SL-248; until then Admin opened on Email intake, owner #566). An old address (the removed
+ * #/admin/appearance) opens the home page too.
  */
-const GROUPS: { id: string; label: string; items: { id: Section; label: string }[] }[] = [
-  {
-    id: 'intake',
-    label: 'Intake',
-    items: [
-      { id: 'email', label: 'Email intake' },
-      { id: 'translation-review', label: 'Translation review' },
-      { id: 'accuracy', label: 'Reading accuracy' },
-    ],
-  },
-  {
-    id: 'setup',
-    label: 'Setup',
-    items: [
-      { id: 'templates', label: 'Templates' },
-      { id: 'instruments', label: 'Instruments' },
-      { id: 'aliases', label: 'Field aliases' },
-      { id: 'model-provider', label: 'Model provider' },
-    ],
-  },
-  {
-    id: 'general',
-    label: 'General',
-    items: [
-      { id: 'export', label: 'Data export' },
-      { id: 'help', label: 'Help' },
-      { id: 'about', label: 'About' },
-    ],
-  },
-];
-const SECTIONS: Section[] = GROUPS.flatMap((g) => g.items.map((i) => i.id));
-
-/** The Admin section an address names: the part after #/admin/ up to the next slash. Unknown or empty opens Email intake. */
 function adminSectionOf(sub: string, providerEnabled: boolean): Section {
   const first = sub.split('/')[0];
-  if (first === 'model-provider' && !providerEnabled) return 'email';
-  return SECTIONS.find((s) => s === first) ?? 'email';
+  if (first === 'model-provider' && !providerEnabled) return 'home';
+  return SECTIONS.find((s) => s === first) ?? 'home';
 }
 
 /**
@@ -91,16 +61,37 @@ export function AdminScreen({
     const hours = alwaysOnWarningHours(await getWorkerStatus().catch(() => null));
     if (!isCancelled()) setAlwaysOnHours(hours);
   }, [], '');
-  // Admin opens on Email intake (owner, #566); every other section has its own address, e.g. #/admin/export.
-  // An old address (the removed #/admin/appearance) opens Email intake too.
+  // Admin opens on its home page of cards (SL-248); every tool has its own address, e.g. #/admin/export.
   const current = adminSectionOf(section, providerEnabled);
+  // Opening a tool from its card removes the card, so focus moves to Back to Admin rather than the page body.
+  const backLink = useRef<HTMLButtonElement>(null);
+  const opened = useRef(current);
+  useEffect(() => {
+    if (opened.current === 'home' && current !== 'home') backLink.current?.focus({ preventScroll: true });
+    opened.current = current;
+  }, [current]);
+  const notice = alwaysOnHours !== null && (
+    <div className="banner banner-crit" role="status" data-testid="always-on-worker-notice">
+      The always-on worker has been running for {alwaysOnHours} {alwaysOnHours === 1 ? 'hour' : 'hours'}. It bills continuously. Switch to the on-demand worker (<code>WORKER_MODE=job</code>) unless this is intended.
+    </div>
+  );
+  if (current === 'home') {
+    return (
+      <div className="admin-screen admin-screen-home" data-testid="admin-screen">
+        <div className="admin-body">
+          {notice}
+          <AdminHome onSection={onSection} instrumentCount={instruments.length} providerEnabled={providerEnabled} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`admin-screen${current === 'templates' || current === 'instruments' ? ' admin-screen-wide' : ''}`} data-testid="admin-screen">
       <nav className="admin-nav" aria-label="Admin sections">
-        {GROUPS.map((group) => (
+        {adminGroups(providerEnabled).map((group) => (
           <div key={group.id} className="admin-nav-group" role="group" aria-labelledby={`admin-group-${group.id}`} data-testid={`admin-group-${group.id}`}>
             <h2 className="admin-nav-heading" id={`admin-group-${group.id}`}>{group.label}</h2>
-            {group.items.filter((item) => item.id !== 'model-provider' || providerEnabled).map((item) => (
+            {group.items.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -117,11 +108,10 @@ export function AdminScreen({
         ))}
       </nav>
       <div className="admin-body">
-        {alwaysOnHours !== null && (
-          <div className="banner banner-crit" role="status" data-testid="always-on-worker-notice">
-            The always-on worker has been running for {alwaysOnHours} {alwaysOnHours === 1 ? 'hour' : 'hours'}. It bills continuously. Switch to the on-demand worker (<code>WORKER_MODE=job</code>) unless this is intended.
-          </div>
-        )}
+        <button ref={backLink} type="button" className="link-button admin-back" data-testid="admin-back" onClick={() => onSection('')}>
+          <span aria-hidden="true">‹</span> Back to Admin
+        </button>
+        {notice}
         {current === 'email' ? (
           <EmailIntakeScreen section={section} onHeldCount={setHeldCount} />
         ) : current === 'translation-review' ? (

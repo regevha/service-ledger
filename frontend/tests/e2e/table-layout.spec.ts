@@ -54,6 +54,8 @@ test('no screen scrolls sideways at phone width', async ({ page }) => {
   await page.getByTestId('more-screen-admin').click();
   await noSideScroll('Admin');
   for (const section of ['templates', 'instruments'] as const) {
+    // On a phone the menu beside a tool is hidden: Back to Admin, then the next card (SL-248).
+    if (await page.getByTestId('admin-back').isVisible()) await page.getByTestId('admin-back').click();
     await page.getByTestId(`admin-nav-${section}`).click();
     await expect(page.getByTestId(`admin-nav-${section}`)).toHaveAttribute('aria-current', 'page');
     await noSideScroll(`Admin > ${section}`);

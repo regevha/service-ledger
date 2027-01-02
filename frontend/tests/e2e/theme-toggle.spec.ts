@@ -26,9 +26,9 @@ test('the first visit follows the device; the toggle then keeps the choice', asy
 
 test('a light device can be switched to dark with the top-bar switch; Admin has no theme choice of its own', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  // The old Appearance address opens Admin's first page, Email intake, with no colour-mode choice anywhere in Admin.
+  // The old Appearance address opens Admin's first page, its home page of cards (SL-248), with no colour-mode choice anywhere in Admin.
   await page.goto('/#/admin/appearance');
-  await expect(page.getByTestId('admin-nav-email')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('admin-home')).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Colour mode' })).toHaveCount(0);
   await expect(page.getByTestId('appearance')).toHaveCount(0);
   const toggle = page.getByTestId('theme-toggle');
