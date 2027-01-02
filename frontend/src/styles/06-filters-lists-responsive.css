@@ -130,8 +130,18 @@
   }
 }
 
+/* "to" and the To date wrap as one (#651). On a phone, and in the Reports filter column, each control has its
+   own line, so the group steps aside and its parts are laid out as before. */
+.filter-row .date-range-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 /* Filters: one control per line, full width, on a phone. */
 @media (max-width: 620px) {
+  .filter-row .date-range-end {
+    display: contents;
+  }
   .filter-row select,
   .filter-row input,
   .filter-row .date-input {

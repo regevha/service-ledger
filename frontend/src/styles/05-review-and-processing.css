@@ -374,7 +374,7 @@
   color: var(--text-muted);
 }
 
-/* ---------- Date input (always YYYY-MM-DD) ---------- */
+/* ---------- Date input (always DD/MM/YYYY, issue #360) ---------- */
 
 .date-input {
   position: relative;
@@ -397,6 +397,7 @@
   top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
+  align-items: center; /* #647: on a phone the button is 44px tall; the icon sits in its middle, not at its top */
   padding: 5px;
   border: none;
   border-radius: 6px;

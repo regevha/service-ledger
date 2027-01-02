@@ -657,14 +657,25 @@ button.ask-chip {
   padding: 0;
   text-align: start;
 }
-/* In the filter column the box is narrow: the button goes under the field and the examples stack. */
+/* In the filter column the box is narrow: the field gets its own line, the microphone and Search go under it
+   (the microphone its own size, #653), and the examples stack close together. */
 .reports-filters .ask-row {
-  flex-direction: column;
+  flex-wrap: wrap;
+}
+.reports-filters .ask-row .ask-input {
+  flex: 1 1 100%;
+}
+.reports-filters .ask-row [data-testid='ask-submit'] {
+  flex: 1 1 auto;
 }
 .reports-filters .ask-examples {
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 0;
+}
+/* A link button is 44px tall for a finger; stacked, that left wide gaps between the examples (#653). */
+.reports-filters .ask-examples .link-button {
+  min-height: 32px;
 }
 
 /* The masthead is the way back to Home from any screen. */

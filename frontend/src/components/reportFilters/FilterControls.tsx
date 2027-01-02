@@ -164,15 +164,18 @@ export function DateRangeInputs<F extends BarFilters>({ filters, setFilters }: {
         value={filters.date_from ?? ''}
         onChange={(v) => setFilters((f) => ({ ...f, date_from: v || undefined }))}
       />
-      <span className="filter-sep">to</span>
-      <span className="date-pair-label" aria-hidden="true">
-        To
+      {/* "to" and the To date wrap together, never "to" alone at the end of a line (#651). */}
+      <span className="date-range-end">
+        <span className="filter-sep">to</span>
+        <span className="date-pair-label" aria-hidden="true">
+          To
+        </span>
+        <DateInput
+          ariaLabel="To date"
+          value={filters.date_to ?? ''}
+          onChange={(v) => setFilters((f) => ({ ...f, date_to: v || undefined }))}
+        />
       </span>
-      <DateInput
-        ariaLabel="To date"
-        value={filters.date_to ?? ''}
-        onChange={(v) => setFilters((f) => ({ ...f, date_to: v || undefined }))}
-      />
     </>
   );
 }
