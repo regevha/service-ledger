@@ -237,9 +237,11 @@ and a scheduled Container Apps Job. `deploy.sh` does not create them;
 ```
 cp deploy/azure/email-intake.env.example deploy/azure/email-intake.env   # fill in EMAIL_INTAKE_ADDRESS (git ignores this file)
 ./deploy/azure/setup-email-intake.sh sl-test           # apply: vault, identities, poller job, settings; intake on
-./deploy/azure/setup-email-intake.sh sl-test status    # what is set up; changes nothing
+./deploy/azure/setup-email-intake.sh sl-test status    # what is set up, and why automatic polling may have stopped; changes nothing
 ./deploy/azure/setup-email-intake.sh sl-test off       # EMAIL_INTAKE_ENABLED=false on the API and the poller
 ```
+
+When Admin, Email intake says **No recent check** for automatic polling, the poller job has stopped running. `status` ends with an `Automatic polling:` line that names the cause (job not created, schedule held by `pause.sh` or `restore.sh`, intake off on the job, latest run failed, older image) and the command that fixes it.
 
 `apply` does steps 3 to 5 of *Configure the API and polling job* below:
 
