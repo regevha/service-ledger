@@ -234,6 +234,12 @@
   min-width: 11rem;
   max-width: 26rem;
 }
+/* A portrait iPad has no room to spare: the narrower floor keeps the six columns inside the card. */
+@media (max-width: 900px) {
+  .work-dates-table td.work-dates-summary {
+    min-width: 8rem;
+  }
+}
 .work-dates-summary > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
