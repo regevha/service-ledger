@@ -1,0 +1,22 @@
+id: SL-247
+title: 'iPad and phone layout fixes: new report gap, Service date button, Service ended wrap, Analytics range, Reports search and microphone (issues #626, #647, #648, #651, #652, #653)'
+owner: lead
+branch: SL-247-ipad-layout
+wave: 1
+depends_on: [SL-246]
+migration: false
+issue: 626
+files_touched:
+- frontend/src/*
+- frontend/tests/e2e*
+- docs/tasks/SL-247.yml
+- docs/tasks/SL-247.md
+ui: true
+acceptance:
+- 'New report page, iPad portrait: no large empty gap above the header (#626).'
+- 'Review, phone: the calendar button sits centred in the Service date box (#647).'
+- 'Review, iPad portrait: the Service ended date stays on one line (#648).'
+- 'Analytics, iPad: the date range does not break after "to" (#651).'
+- 'Reports, iPad landscape: the search placeholder is not cut off in the filter column (#652).'
+- 'Reports: the microphone button is its natural size and the example links sit close together (#653).'
+- A browser check at iPad portrait, iPad landscape and phone widths for each.

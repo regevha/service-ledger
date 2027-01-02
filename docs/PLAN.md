@@ -616,3 +616,14 @@ Owner pick of January 2, 2027 ("Flaky test, then badge"), each its own PR.
 |---|---|---|---|---|---|---|
 | SL-243 | Flaky phone test: Home after the top-bar name opens the report the test seeded | lead | 1 | none | `docs/tasks/SL-243.yml` (issue #674) | done: merged in #697; the phone test passed in CI |
 | SL-244 | No "checked" badge on a field nobody marked; Delete banners scroll into view again | lead | 1 | none | `docs/tasks/SL-244.yml` (issue #634) | unverified: merged in #698; component tests green, nobody has looked at the badge or the banners in the running app |
+
+## Email polling, day-first dates, iPad layout (SL-245 to SL-247)
+
+Owner pick of January 2, 2027 ("Yes, in that order"), each its own PR. UI fixes on the current app are now the team's to build (owner, January 2).
+
+| ID | Title | Owner | Wave | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|---|
+| SL-245 | Email intake: say why automatic checks stopped; the setup script names the cause | lead | 1 | none | `docs/tasks/SL-245.yml` (issue #627) | todo |
+| SL-246 | Dates day-first across the app (13/08/2026); the API keeps ISO | lead | 1 | none | `docs/tasks/SL-246.yml` (issue #360) | todo |
+| SL-247 | iPad and phone layout fixes | lead | 1 | SL-246 | `docs/tasks/SL-247.yml` (issues #626, #647, #648, #651, #652, #653) | todo |
+
