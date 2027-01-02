@@ -16,7 +16,7 @@ export function DeleteInstrumentBanner({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const scrollIntoView = useScrollIntoViewOnMount();
+  const scrollIntoView = useScrollIntoViewOnMount(pending.instrument.id);
   // Report photos (decision 3 in DESIGN.md): the reports' photos go too, so the confirm says so while photos are on.
   const what = instrumentDeleteWhat(useReportPhotosEnabled() === true);
   return (

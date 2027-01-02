@@ -9,6 +9,7 @@ export function ReviewField({
   index: i,
   confidence,
   flagged,
+  markedChecked,
   readOnly,
   isPersonField,
   threshold: fieldConfidenceThreshold,
@@ -21,6 +22,8 @@ export function ReviewField({
   index: number;
   confidence: number | undefined;
   flagged: boolean;
+  /** Someone marked this field as checked (issue #634: only then does the badge say "checked"). */
+  markedChecked: boolean;
   readOnly: boolean;
   isPersonField: boolean;
   threshold: number;
@@ -32,6 +35,8 @@ export function ReviewField({
   // An inferred field's own level may sit below the global threshold (accepted, but "not sure") or above it.
   const level = field.inferred_by_model ? (field.accept_level ?? fieldConfidenceThreshold) : fieldConfidenceThreshold;
   const unsure = confidence !== undefined && !flagged && confidence >= level && confidence < fieldConfidenceThreshold;
+  // Not flagged but nobody marked it (an empty optional field): the number alone, neither "review" nor "checked".
+  const quiet = confidence !== undefined && !flagged && !markedChecked && !unsure && confidence < Math.max(level, fieldConfidenceThreshold);
   return (
     <div
       className={`field ${flagged ? 'pending' : 'ok'}`}
@@ -57,8 +62,8 @@ export function ReviewField({
             <ConfidenceBadge
               confidence={confidence}
               threshold={Math.max(level, fieldConfidenceThreshold)}
-              label={placeholderValues ? 'sample value' : undefined}
-              checked={!flagged}
+              label={placeholderValues ? 'sample value' : quiet ? `${Math.round(confidence * 100)}% confident` : undefined}
+              checked={markedChecked}
               unsure={unsure}
               needsReview={Boolean(field.inferred_by_model) && flagged}
             />

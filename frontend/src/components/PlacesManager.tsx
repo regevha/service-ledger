@@ -161,7 +161,6 @@ type Mode = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; place: Place
 type Pending = { kind: 'delete'; place: Place } | { kind: 'merge'; place: Place; intoId: string };
 
 export function PlacesManager({ onChanged }: { onChanged: () => void }) {
-  const scrollIntoView = useScrollIntoViewOnMount();
   const [places, setPlaces] = useState<Place[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -169,6 +168,8 @@ export function PlacesManager({ onChanged }: { onChanged: () => void }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [pending, setPending] = useState<Pending | null>(null);
+  // A new key when Delete or Merge is picked on another row, so the open banner scrolls into view again (#634).
+  const scrollIntoView = useScrollIntoViewOnMount(pending ? `${pending.kind}:${pending.place.id}` : null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
