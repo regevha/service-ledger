@@ -634,4 +634,5 @@ Owner request of January 2, 2027: make Admin more user friendly, for example car
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
 | SL-248 | Admin opens on a page of cards, one section per group, a card per tool with its live status | lead | 1 | none | `docs/tasks/SL-248.yml` | todo |
+| SL-249 | Instrument page: a Summary column in the Work dates table under the timeline | lead | 1 | none | `docs/tasks/SL-249.yml` (issue #708) | todo |
 
