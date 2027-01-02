@@ -607,3 +607,12 @@ Owner request of January 1, 2027: the server no longer checks report photos for 
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
 | SL-242 | Report photos: drop the server face check, with OpenCV and NumPy; the browser blur stays | lead | 1 | none | `docs/tasks/SL-242.yml` | todo |
+
+## Flaky phone test and review suggestions (SL-243, SL-244)
+
+Owner pick of January 2, 2027 ("Flaky test, then badge"), each its own PR.
+
+| ID | Title | Owner | Wave | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|---|
+| SL-243 | Flaky phone test: Home after the top-bar name opens the report the test seeded | lead | 1 | none | `docs/tasks/SL-243.yml` (issue #674) | todo |
+| SL-244 | No "checked" badge on a field nobody marked; Delete banners scroll into view again | lead | 1 | none | `docs/tasks/SL-244.yml` (issue #634) | todo |
