@@ -1,0 +1,17 @@
+id: SL-243
+title: 'Flaky phone test: Home after the top-bar name opens the report the test seeded (issue #674)'
+owner: lead
+branch: SL-243-flaky-phone-home-test
+wave: 1
+depends_on: []
+migration: false
+issue: 674
+files_touched:
+- frontend/tests/e2e/phone-home-ask.spec.ts
+- frontend/tests/e2e/helpers/api.ts
+- docs/tasks/SL-243.yml
+- docs/tasks/SL-243.md
+ui: false
+acceptance:
+- The test "Home: tapping Review opens that report, and Add one by hand opens New report" taps Review on the row of the report it seeded, not on whichever waiting report comes first, so another test's report can't stop it.
+- No other test changes; no app code changes.
