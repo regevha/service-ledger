@@ -78,7 +78,7 @@ def _wait_for_receipt_details() -> None:
 
 
 def _send_replies(settings: Settings) -> None:
-    if settings.use_live_claude:
+    if settings.model_calls_enabled:
         _wait_for_receipt_details()
     with SessionLocal() as db:
         report_loader = selectinload(models.IntakeMessage.files).selectinload(models.IntakeFile.report)

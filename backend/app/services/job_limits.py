@@ -3,7 +3,8 @@
 Two limits, both counted from the `extraction_jobs` table so they hold across
 restarts and, later, across several API replicas:
 
-* a daily cap on all new jobs (`DAILY_JOB_CAP`, default 60), so one runaway
+* a daily cap on all new jobs (`DAILY_JOB_CAP`, default 60; locally, the limit saved in
+  Admin > Model provider replaces it), so one runaway
   client or a stuck retry loop cannot spend without bound;
 * a retry limit per document and kind (`MAX_FAILED_ATTEMPTS_PER_ATTACHMENT`,
   default 3 failed attempts in the window), so a document the model cannot read
@@ -26,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.config import get_settings
+from app.services import model_provider
 
 WINDOW = timedelta(hours=24)
 CANCELLED_UNSENT = "Cancelled before the prompt was sent to Claude."
@@ -71,6 +73,14 @@ def find_unfinished_job(
     )
 
 
+def jobs_in_window(db: Session) -> int:
+    """Model jobs started in the last 24 hours, as the daily limit counts them."""
+    since = datetime.now(timezone.utc) - WINDOW
+    return _counted(
+        db.query(func.count(models.ExtractionJob.id)).filter(models.ExtractionJob.started_at >= since)
+    ).scalar() or 0
+
+
 def job_limit(
     db: Session, attachment_id: uuid.UUID, kind: models.ExtractionJobKind
 ) -> tuple[str, str] | None:
@@ -78,15 +88,13 @@ def job_limit(
     settings = get_settings()
     since = datetime.now(timezone.utc) - WINDOW
 
-    if settings.daily_job_cap > 0:
+    cap = model_provider.daily_job_cap(settings)
+    if cap > 0:
         _lock_submissions(db)
-        today = _counted(
-            db.query(func.count(models.ExtractionJob.id)).filter(models.ExtractionJob.started_at >= since)
-        ).scalar()
-        if today >= settings.daily_job_cap:
+        if jobs_in_window(db) >= cap:
             return (
                 "daily",
-                f"The daily limit of {settings.daily_job_cap} model jobs has been reached. "
+                f"The daily limit of {cap} model jobs has been reached. "
                 "Try again later, or ask the administrator to raise DAILY_JOB_CAP.",
             )
 

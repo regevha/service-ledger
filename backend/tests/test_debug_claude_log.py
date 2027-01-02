@@ -309,3 +309,19 @@ def test_the_retention_must_be_between_1_and_90_days(days):
         Settings(_env_file=None, debug_claude_log_days=days)
     assert Settings(_env_file=None, debug_claude_log_days=1).debug_claude_log_days == 1
     assert Settings(_env_file=None, debug_claude_log_days=90).debug_claude_log_days == 90
+
+
+def test_debug_log_startup_follows_local_dispatch(monkeypatch, caplog, _isolated, tmp_path):
+    s = get_settings()
+    monkeypatch.setattr(s, "debug_claude_log", "light")
+    monkeypatch.setattr(s, "local_model_provider_file", tmp_path / "provider")
+    monkeypatch.setattr(s, "use_live_claude", False)
+    monkeypatch.setattr(s, "local_model_live_calls", True)
+    caplog.set_level(logging.WARNING, logger="app.debug_claude_log")
+    announce_debug_log()
+    assert "stub mode" not in caplog.text
+    caplog.clear()
+    monkeypatch.setattr(s, "local_model_live_calls", False)
+    monkeypatch.setattr(s, "use_live_claude", True)
+    announce_debug_log()
+    assert "stub mode" in caplog.text

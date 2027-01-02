@@ -24,6 +24,16 @@ describe('Admin Help', () => {
     expect(onSection).toHaveBeenCalledWith('instruments');
   });
 
+  it('explains and links the local provider only when enabled', () => {
+    const onSection = vi.fn();
+    const { rerender } = render(<AdminHelp onSection={onSection} />);
+    expect(screen.queryByRole('button', { name: 'Model provider' })).toBeNull();
+    rerender(<AdminHelp onSection={onSection} providerEnabled />);
+    fireEvent.click(screen.getByRole('button', { name: 'Model provider' }));
+    expect(onSection).toHaveBeenCalledWith('model-provider');
+    expect(screen.getByText(/does not turn live calls on/)).toBeTruthy();
+  });
+
   it('tells how to report a problem with the About details, and links nowhere outside', () => {
     const onSection = vi.fn();
     render(<AdminHelp onSection={onSection} />);

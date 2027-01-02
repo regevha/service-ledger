@@ -40,6 +40,8 @@ if _xdist_worker:
 # credit and immediately fail on invalid PDF content. USE_LIVE_CLAUDE is only
 # ever meant to be live for the running dev server, never for the test suite.
 os.environ["USE_LIVE_CLAUDE"] = "false"
+os.environ["USE_LOCAL_CODEX"] = "false"
+os.environ["LOCAL_MODEL_LIVE_CALLS"] = "false"
 # Same reason: stub extraction now reads the PDF's text by default, and these
 # tests upload placeholder files and assert the invented demo values. The tests
 # of the text reader (test_text_extraction.py) switch it on themselves.
@@ -58,6 +60,19 @@ def _schema():
     Base.metadata.create_all(bind=test_engine)
     yield
     Base.metadata.drop_all(bind=test_engine)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_model_lists(monkeypatch):
+    """Routing never starts a real Codex CLI for its model list in tests (the recommendation
+    falls back to the configured model unless a test supplies a list), and the list cache does
+    not carry over between tests."""
+    from app.services import model_catalog
+
+    model_catalog._codex_cache = None
+    monkeypatch.setattr(model_catalog, "codex_models_cached", lambda: None)
+    yield
+    model_catalog._codex_cache = None
 
 
 @pytest.fixture(autouse=True)
