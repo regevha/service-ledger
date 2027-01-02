@@ -1,0 +1,18 @@
+id: SL-250
+title: 'Admin > Instruments on a phone: the Instruments, Models, Manufacturers and Places tabs no longer run together (issue #712)'
+owner: lead
+branch: SL-250-phone-subtabs
+wave: 1
+depends_on: []
+migration: false
+issue: 712
+files_touched:
+- frontend/src/styles/08-models-maintenance-places.css
+- frontend/tests/e2e/phone-admin-tabs.spec.ts
+- docs/tasks/SL-250.yml
+- docs/tasks/SL-250.md
+ui: true
+acceptance:
+- At phone width the four Instruments tabs sit two by two, each label whole inside its own tab, with space between the tabs; every tab is at least 44px tall.
+- Nothing scrolls sideways; wider screens keep the one-row switch.
+- A browser test at 390 and 412px wide checks that no label overflows its tab and no two tabs overlap, with a picture in the test output.
