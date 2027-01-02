@@ -90,7 +90,7 @@ test('upload → auto-classify → extract → review → finalize', async ({ pa
       }
     }
   }
-  await expect(page.locator('[data-testid="field-list"] .field[data-field="report_date"] input').first(), 'service date on screen').toHaveValue(before.report_date!);
+  await expect(page.locator('[data-testid="field-list"] .field[data-field="report_date"] input').first(), 'service date on screen').toHaveValue(before.report_date!.split('-').reverse().join('/')); // shown day first (#360)
 
   await finalizeFromReview(page);
   await expect(page.getByTestId('intake-success')).toBeVisible({ timeout: TIMEOUT.ui });
