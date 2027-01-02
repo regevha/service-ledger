@@ -57,8 +57,12 @@ test('the Work dates table has a Summary column from the report\'s own fields', 
     await expect(cells.nth(1).locator('span')).toHaveAttribute('title', /aligned all three lasers/); // the summary as the server cut it (120 characters)
     await expect(cells.nth(2)).toHaveText('—');
     // Two lines at most.
-    const lines = await cells.nth(1).locator('span').evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '20')));
-    expect(lines, `${size.name}: summary lines`).toBeLessThanOrEqual(2);
+    const lines = await cells.nth(1).locator('span').evaluate((el) => {
+      const style = getComputedStyle(el);
+      const lineHeight = parseFloat(style.lineHeight); // "normal" reads as NaN: about 1.2 times the font size then
+      return el.getBoundingClientRect().height / (Number.isNaN(lineHeight) ? parseFloat(style.fontSize) * 1.2 : lineHeight);
+    });
+    expect(lines, `${size.name}: summary lines`).toBeLessThan(2.5);
     if (size.name !== 'phone') {
       const wrap = page.locator('.trend-table-wrap').last();
       const sideways = await wrap.evaluate((el) => el.scrollWidth - el.clientWidth);
