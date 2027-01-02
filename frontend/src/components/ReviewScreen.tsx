@@ -387,6 +387,7 @@ export function ReviewScreen({
             index={i}
             confidence={fieldConfidences[field.name]}
             flagged={isFlagged(field.name)}
+            markedChecked={checked.has(field.name)}
             readOnly={readOnly}
             isPersonField={personFields.has(field.name)}
             threshold={fieldConfidenceThreshold}

@@ -188,7 +188,6 @@ type Mode = { kind: 'list' } | { kind: 'create' } | { kind: 'edit'; model: Instr
 type Pending = { kind: 'delete'; model: InstrumentModel } | { kind: 'merge'; model: InstrumentModel; intoId: string };
 
 export function ModelsManager({ onChanged }: { onChanged: () => void }) {
-  const scrollIntoView = useScrollIntoViewOnMount();
   const [models, setModels] = useState<InstrumentModel[]>([]);
   const [types, setTypes] = useState<InstrumentType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -197,6 +196,8 @@ export function ModelsManager({ onChanged }: { onChanged: () => void }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [pending, setPending] = useState<Pending | null>(null);
+  // A new key when Delete or Merge is picked on another row, so the open banner scrolls into view again (#634).
+  const scrollIntoView = useScrollIntoViewOnMount(pending ? `${pending.kind}:${pending.model.id}` : null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
