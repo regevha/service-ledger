@@ -54,7 +54,7 @@ test('the Work dates table has a Summary column from the report\'s own fields', 
     await expect(cells).toHaveCount(3);
     await expect(cells.nth(0)).toHaveText('No signal on the violet laser');
     await expect(cells.nth(1)).toContainText('Cleaned the flow cell');
-    await expect(cells.nth(1).locator('span')).toHaveAttribute('title', /ran the daily quality beads/);
+    await expect(cells.nth(1).locator('span')).toHaveAttribute('title', /aligned all three lasers/); // the summary as the server cut it (120 characters)
     await expect(cells.nth(2)).toHaveText('—');
     // Two lines at most.
     const lines = await cells.nth(1).locator('span').evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '20')));
