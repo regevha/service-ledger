@@ -1,0 +1,24 @@
+id: SL-249
+title: 'Instrument page: a Summary column in the Work dates table under the timeline (issue #708)'
+owner: lead
+branch: SL-249-trend-summary
+wave: 1
+depends_on: []
+migration: false
+issue: 708
+files_touched:
+- backend/app/schemas/reports.py
+- backend/app/services/report_views.py
+- backend/tests/test_report_list_summary.py
+- frontend/openapi.json
+- frontend/src/*
+- frontend/tests/e2e*
+- docs/API.md
+- docs/tasks/SL-249.yml
+- docs/tasks/SL-249.md
+ui: true
+acceptance:
+- 'The reports list item gains `summary`: one line from the report''s own fields, the fault description on a repair and the work performed (else the service description) on other reports, at most 120 characters, cut at a word with an ellipsis; null when the report has none. No migration.'
+- The Work dates table under an instrument's timeline has a Summary column after Type; a report with no summary shows a dash. On a phone the summary has its own labelled line in the row's card; on an iPad it wraps within its cell and the table does not scroll sideways.
+- 'Owner decision, January 2, 2027: option 1 (the summary, not the file name).'
+- Backend tests for the summary rules; component test for the column; browser test at phone, iPad and desktop widths with pictures in the test output.
