@@ -43,9 +43,17 @@ test.describe('iPad mini layout', { tag: '@ipad' }, () => {
     await page.goto('/#/new');
     const heading = page.locator('.intake-heading');
     await expect(heading).toBeVisible({ timeout: TIMEOUT.ui });
-    const bar = await box(page.locator('.topbar'));
-    const gap = (await box(heading)).y - (bar.y + bar.height);
-    expect(gap, `${gap}px between the top bar and the heading`).toBeLessThan(80);
+    // Inside the page's card, the heading comes first: only the card's own padding is above it.
+    const shell = await box(page.locator('.app-shell'));
+    const gap = (await box(heading)).y - shell.y;
+    const above = await page.evaluate(() => {
+      const top = document.querySelector('.topbar')!.getBoundingClientRect().bottom;
+      const head = document.querySelector('.intake-heading')!.getBoundingClientRect().top;
+      return Array.from(document.querySelectorAll('body *')).map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.height > 0 && r.top >= top - 1 && r.bottom <= head + 1)
+        .map(({ el, r }) => `${el.tagName.toLowerCase()}.${el.className}@${Math.round(r.top)}+${Math.round(r.height)}`).slice(0, 12).join(' | ');
+    });
+    expect(gap, `${gap}px from the top of the page card to the heading; between the top bar and it: ${above}`).toBeLessThan(48);
   });
 
   test('Review in portrait: the Service ended date stays on one line (#648)', async ({ page, request }) => {
