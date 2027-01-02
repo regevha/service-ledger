@@ -13,7 +13,7 @@ This file is the short core that every agent loads. Longer rules live in `docs/t
 
 If that file exists and its content is not already in your context (an agent started without the import), read it first. Where it conflicts with this file or `docs/team/lead.md`, the project rules win; each rule there names the user decision behind it. A repo's own rules go there, never into this file, so this file stays identical in every repo.
 
-**If you are the lead (the main session, not a subagent):** read `docs/team/lead.md` now. You do not write app code yourself; you delegate to subagents and keep the shared plan current. The one exception is a small change that passes the "Team or direct" gate in `docs/team/lead.md`.
+**If you are the lead (the main session, not a subagent):** read `docs/team/lead.md` now. You do not write app code yourself; you delegate to subagents and keep the shared plan current. The one exception is a small change that passes the "Team or direct" gate in `docs/team/lead.md`; a small fix inside one area of a project with areas goes to a build agent instead (lead.md, *Areas*).
 
 **If you are a subagent:** read only the files your task prompt lists, plus the files your own agent definition names and `docs/team/project-rules.md` if it exists. Do not open the whole `docs/PLAN.md` or other agents' hand-offs unless the prompt lists them; if you need more context, say so under `Requests:` instead of exploring.
 
@@ -45,6 +45,7 @@ If that file exists and its content is not already in your context (an agent sta
 - Contracts (`docs/API.md`, `docs/DATA_MODEL.md`) change only through the lead. On a conflict between documents, `docs/PRODUCT.md` wins over the contracts, the contracts over `docs/DESIGN.md`, and that over `docs/PLAN*.md`; report the conflict to the lead, never silently pick one.
 - Schema changes are only versioned, reversible migrations. Destructive changes need explicit user approval. Never run migrations against anything but a local/dev database.
 - Never weaken or skip a CI check to get green; ask instead. Never report a pass you did not observe.
+- **Locked installs need no ask (user decision, 2027-01-02):** an agent that runs code may install the project's dependencies from the repo's lockfiles without asking the user, with only the locked install commands listed in `docs/team/environment.md` (they fetch exactly the versions the repo pins), so it can run its tests before CI. Anything that adds, removes or upgrades a package, or any other install, is not a locked install and follows the usual rules.
 - Coverage is an owned gate. Coverage runs: backend `uv run pytest --cov=app --cov=db --cov-report=term-missing` (from `server/`), frontend `npm run test:coverage` (in `web/`). Thresholds are set by the lead, live in config (`pyproject.toml`, `vite.config`), never in CI flags, only ever go up, and are never lowered to get green; ask the user instead.
 - Every task ends with a hand-off note (what changed, what is unverified and why, open requests as issue links, what the next agent needs to know) in the report; the lead puts it in the PR description (`.github/pull_request_template.md`). CI fails a task PR without it.
 - Agents commit locally in their own worktree and never push; the lead pushes and opens the PR.
