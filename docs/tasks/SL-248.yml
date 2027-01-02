@@ -1,0 +1,23 @@
+id: SL-248
+title: 'Admin opens on a page of cards: one section per group, a card per tool with its live status (owner, January 2, 2027: "Build it")'
+owner: lead
+branch: SL-248-admin-cards
+wave: 1
+depends_on: []
+migration: false
+files_touched:
+- frontend/src/*
+- frontend/tests/e2e*
+- docs/team/knowledge.md
+- docs/tasks/SL-248.yml
+- docs/tasks/SL-248.md
+ui: true
+acceptance:
+- '#/admin (and an unknown Admin address) opens an Admin home page, not Email intake. Its sections are Intake, Setup and General, in that order, each a heading and a row of cards.'
+- 'Each card shows the tool''s name, one line on what it is for, and a live status where an existing endpoint gives one: Email intake (automatic polling working, stopped, failed or off, and files to check), Translation check (on or off), Instruments (how many), Model provider (needs a choice, or the one in use). Model provider shows only where it is switched on, as today.'
+- A card that needs attention (polling stopped or failed, files to check, a model provider to choose) has a coloured edge, says so in words, and comes first in its section.
+- Tapping a card opens that tool at its own address (#/admin/<tool>, unchanged), with a "Back to Admin" link; the grouped menu stays beside the tool on wide screens.
+- One column of cards on a phone, two or three across on an iPad and a desktop. Cards are at least 44px tall to tap.
+- About is a footer line on the home page with the version and the build date, and a link to the About page; it is not a card.
+- No new backend endpoint. The always-on worker notice still shows on the home page.
+- Component tests for the home page (order, statuses, attention first); browser tests updated for the new first page, with screenshots at phone, iPad and desktop widths in the test output.
