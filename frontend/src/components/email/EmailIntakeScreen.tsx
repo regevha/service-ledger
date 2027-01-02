@@ -29,12 +29,13 @@ function CheckTime({ label, value }: { label: string; value: string }) {
   return <p>{label} <time dateTime={value}>{formatDateTime(value)}</time></p>;
 }
 
-function CheckStatus({ title, label, tone, check, note, action }: {
+function CheckStatus({ title, label, tone, check, note, hint, action }: {
   title: string;
   label: string;
   tone: 'neutral' | 'good' | 'warning' | 'critical';
   check: EmailCheck | null;
   note?: string;
+  hint?: string;
   action?: ReactNode;
 }) {
   const error = check?.error_code;
@@ -48,9 +49,21 @@ function CheckStatus({ title, label, tone, check, note, action }: {
       {error && <p>{CHECK_ERRORS[error] ?? 'Check failed.'}</p>}
       {check && check.checked_at !== check.succeeded_at && <CheckTime label="Last attempt" value={check.checked_at} />}
       {check?.succeeded_at && <CheckTime label="Last success" value={check.succeeded_at} />}
+      {hint && <p className="ei-check-hint">{hint}</p>}
     </div>
     {action}
   </div>;
+}
+
+// Issue #627: the schedule says every minute but nothing has run for days. The app cannot see the server's
+// scheduled job, so it says what it knows and where the cause can be found.
+function staleHint(status: EmailIntakeStatus) {
+  const manual = status.manual_check;
+  const last = status.automatic_check?.checked_at;
+  const manualWorks = Boolean(manual?.succeeded_at && last && Date.parse(manual.succeeded_at) > Date.parse(last) && !manual.error_code);
+  return 'The scheduled check on the server has not run since the time above.'
+    + (manualWorks ? ' Checking by hand still works, so the mailbox itself is fine.' : '')
+    + ' Whoever looks after the server can find the cause with the email intake setup script\'s status command.';
 }
 
 function pollingFrequency(seconds: number) {
@@ -202,6 +215,7 @@ export function EmailIntakeScreen({ section, onHeldCount }: { section: string; o
         <CheckStatus title="Automatic polling" label={automatic.label} tone={automatic.tone}
           check={status.automatic_enabled ? status.automatic_check : null}
           note={status.automatic_enabled ? pollingFrequency(status.poll_interval_seconds) : undefined}
+          hint={status.automatic_status === 'stale' ? staleHint(status) : undefined}
           action={editingPolling ? <PollingSettings status={status} onClose={closePollingSettings} onSave={(value) => {
             setStatus(value);
             setRefresh((revision) => revision + 1);
