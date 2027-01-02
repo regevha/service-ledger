@@ -635,4 +635,5 @@ Owner request of January 2, 2027: make Admin more user friendly, for example car
 |---|---|---|---|---|---|---|
 | SL-248 | Admin opens on a page of cards, one section per group, a card per tool with its live status | lead | 1 | none | `docs/tasks/SL-248.yml` | unverified: merged in #707 after a UX review from the code; browser tests measure the cards at phone, iPad and desktop widths, nobody has looked at the running screen |
 | SL-249 | Instrument page: a Summary column in the Work dates table under the timeline | lead | 1 | none | `docs/tasks/SL-249.yml` (issue #708) | unverified: merged in #710; backend, component and browser tests green at phone, iPad and desktop widths, nobody has looked at the running screen |
+| SL-250 | Admin > Instruments on a phone: the four tabs no longer run together | lead | 1 | none | `docs/tasks/SL-250.yml` (issue #712) | todo |
 
