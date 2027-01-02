@@ -1,0 +1,24 @@
+id: SL-244
+title: 'SL-216 review suggestions: no "checked" badge on a field nobody marked; Delete banners scroll into view again (issue #634)'
+owner: lead
+branch: SL-244-review-suggestions
+wave: 1
+depends_on: []
+migration: false
+issue: 634
+files_touched:
+- frontend/src/components/review/ReviewField.tsx
+- frontend/src/components/review/ReviewField.test.tsx
+- frontend/src/components/ReviewScreen.tsx
+- frontend/src/components/useScrollIntoViewOnMount.ts
+- frontend/src/components/useScrollIntoViewOnMount.test.tsx
+- frontend/src/components/DeleteInstrumentBanner.tsx
+- frontend/src/components/PlacesManager.tsx
+- frontend/src/components/ModelsManager.tsx
+- docs/tasks/SL-244.yml
+- docs/tasks/SL-244.md
+ui: true
+acceptance:
+- A field's badge says "checked" only when someone marked that field as checked; an empty optional field with a low confidence that nobody marked shows its percentage without "checked".
+- When Delete (or Merge) is picked on another row while a confirm banner is already open, the banner scrolls into view again.
+- Component tests for both.
