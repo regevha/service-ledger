@@ -230,9 +230,9 @@ test('trend: "Work dates (timeline)" lists the dates of work as a table and draw
   // The table under the timeline, oldest first.
   const rows = page.locator('.trend-table tbody tr');
   await expect(rows).toHaveCount(4);
-  await expect(rows.first()).toContainText('Jan 10, 2026');
+  await expect(rows.first()).toContainText('10/01/2026');
   await expect(rows.first()).toContainText('Installation / upgrade');
-  await expect(rows.last()).toContainText('Jun 20, 2026');
+  await expect(rows.last()).toContainText('20/06/2026');
 
   // One marker per report, two of them on the same day, and a legend entry per report type.
   await expect(page.getByTestId('timeline-dot')).toHaveCount(4);
@@ -263,7 +263,7 @@ test('timeline: ticks sit on round dates, and a dot opens a card with an Open li
   await expect(dots).toHaveCount(3);
   await dots.last().click();
   const card = page.getByTestId('timeline-card');
-  await expect(card).toContainText('Sep 8, 2025');
+  await expect(card).toContainText('08/09/2025');
   await expect(card).toContainText('Installation / upgrade');
   await expect(card.getByTestId('timeline-open')).toHaveAttribute('href', /#\/reports\/.+/);
 
@@ -272,7 +272,7 @@ test('timeline: ticks sit on round dates, and a dot opens a card with an Open li
   await expect(card).toHaveCount(0);
   await dots.first().focus();
   await page.keyboard.press('Enter');
-  await expect(card).toContainText('Feb 27, 2024');
+  await expect(card).toContainText('27/02/2024');
 });
 
 test('timeline: zoom in separates close dots, and Reset brings every report back', async ({ page, request }) => {

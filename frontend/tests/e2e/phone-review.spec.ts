@@ -90,7 +90,7 @@ test.describe('on a phone', { tag: '@phone' }, () => {
     await expect(page.locator('.detail-nav-row button:has-text("View instrument")')).toHaveCount(0);
     await expect(page.locator('.report-heading-meta .link-button')).toBeVisible();
     await expect(page.locator('.report-heading')).toContainText(instrumentName);
-    await expect(page.locator('.report-heading-meta')).toContainText('Sep 8, 2026 · Finalized');
+    await expect(page.locator('.report-heading-meta')).toContainText('08/09/2026 · Finalized');
   });
 });
 

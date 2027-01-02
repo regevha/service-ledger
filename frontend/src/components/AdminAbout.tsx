@@ -1,9 +1,9 @@
+import { formatDateTime } from '../dates';
 import { showToast } from '../toast';
 
 /** The build date for people: a local date and time, or the value as it is ("development") when it is not a date. */
 function shownBuildDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(value);
 }
 
 /**
