@@ -599,6 +599,7 @@ Owner requests of December 31, 2026 (voice call), queued after the BookitLab usa
 | ID | Title | Owner | Wave | Depends on | Acceptance | Status |
 |---|---|---|---|---|---|---|
 | SL-214 | Local selectable model provider and per-task routing | backend-dev / frontend-dev | 1 | none | docs/tasks/SL-214.yml; Setup placement prepared on provisional SL-240; refresh merged main before publication | unverified: merged in #408 on the owner's word ("Merge now, test later"); the live Claude API and Claude Code CLI reads are #694 |
+| SL-254 | Accuracy re-reads keep the model name and never save a stub reading; search check and preview server follow-ups to the picker | lead | 1 | SL-214 | `docs/tasks/SL-254.yml` | todo |
 
 ## Drop the server face check (SL-242)
 
