@@ -43,7 +43,7 @@ test('the Work dates table has a Summary column from the report\'s own fields', 
   await seedReport(request, { instrumentId: instrument.id, model: marker, reportType: 'preventive_maintenance', templateId: pm, reportDate: '2026-06-20',
     fields: { work_performed: long }, finalize: true });
   await seedReport(request, { instrumentId: instrument.id, model: marker, reportType: 'preventive_maintenance', templateId: pm, reportDate: '2026-09-01',
-    fields: {}, finalize: true });
+    fields: {}, extract: false, finalize: true }); // not read, so no field has text
 
   for (const size of WIDTHS) {
     await page.setViewportSize({ width: size.width, height: size.height });
