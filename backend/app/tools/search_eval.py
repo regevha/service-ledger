@@ -66,6 +66,7 @@ def main() -> int:
         print("ANTHROPIC_API_KEY is not set.", file=sys.stderr)
         return 2
     settings.use_live_claude = True
+    settings.local_model_provider_file = None  # always the Claude API, whatever the local model picker says
     settings.search_model_enabled = True
     settings.search_model_daily_cap = 0
     if args.model:

@@ -7,6 +7,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app import models
+from app.config import Settings
+from app.services import model_provider
 from app.services.extraction import ExtractionResult
 from scripts import reread_baseline as rb
 from tests.conftest import TestSessionLocal
@@ -178,7 +180,7 @@ def test_a_skip_shows_the_error_class_and_its_cause_but_never_the_message(templa
 def live(monkeypatch):
     from types import SimpleNamespace
 
-    monkeypatch.setattr(rb, "get_settings", lambda: SimpleNamespace(use_live_claude=True))
+    monkeypatch.setattr(rb, "get_settings", lambda: SimpleNamespace(model_calls_enabled=True))
 
 
 def test_save_stores_the_re_read_as_the_first_reading_and_marks_it(template, use_test_db, live, monkeypatch, capsys):
@@ -198,6 +200,22 @@ def test_save_stores_the_re_read_as_the_first_reading_and_marks_it(template, use
         assert rb.unmeasured_reports(db) == []
 
 
+def test_save_records_the_model_the_reply_named(template, use_test_db, live, monkeypatch):
+    """Not the configured one, and not unknown: the accuracy page groups readings by this name."""
+    def read(attachment, tpl):
+        model_provider.note_call(model_provider.ModelCall(
+            "claude", "extract", "requested-model", None, "recommended", "model-that-answered"))
+        return ExtractionResult({"a": "1"}, {"a": 0.9}, None)
+
+    monkeypatch.setattr(rb, "extract", read)
+    with TestSessionLocal() as db:
+        _report(db, template, {"a": "1"})
+    assert rb.main(["--run", "--save"]) == 0
+    with TestSessionLocal() as db:
+        [job] = db.query(models.ExtractionJob).all()
+        assert job.params["model"] == "model-that-answered"
+
+
 def test_a_run_without_save_stores_nothing(template, use_test_db, live, monkeypatch, capsys):
     monkeypatch.setattr(rb, "extract", _answer({"a": "1"}, {"a": 0.9}))
     with TestSessionLocal() as db:
@@ -210,6 +228,19 @@ def test_a_run_without_save_stores_nothing(template, use_test_db, live, monkeypa
 
 
 def test_save_is_refused_for_a_stub_reading(template, use_test_db, monkeypatch, capsys):
+    monkeypatch.setattr(rb, "extract", _answer({"a": "invented"}, {"a": 0.9}))
+    with TestSessionLocal() as db:
+        r = _report(db, template, {"a": "1"})
+    assert rb.main(["--run", "--save"]) == 2
+    assert "must not be stored" in capsys.readouterr().err
+    with TestSessionLocal() as db:
+        assert db.get(models.Report, r.id).original_fields is None
+
+
+def test_save_is_refused_while_the_local_picker_has_live_calls_off(template, use_test_db, monkeypatch, tmp_path, capsys):
+    """USE_LIVE_CLAUDE is ignored once the picker is set up, so the reading is a stub one even when it is true."""
+    settings = Settings(use_live_claude=True, local_model_provider_file=tmp_path / "provider", local_model_live_calls=False)
+    monkeypatch.setattr(rb, "get_settings", lambda: settings)
     monkeypatch.setattr(rb, "extract", _answer({"a": "invented"}, {"a": 0.9}))
     with TestSessionLocal() as db:
         r = _report(db, template, {"a": "1"})
