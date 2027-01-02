@@ -3,8 +3,8 @@ import { test, expect } from './coverage';
 import { TIMEOUT } from './timeouts';
 import { openAdmin } from './helpers/ui';
 
-// SL-240 (owner, issue #675): Admin's menu is three groups with headings (Intake, Setup, General) and opens on
-// Email intake. Templates and Instruments are reached only through Admin, on every screen size: no tab in the top
+// SL-240 (owner, issue #675): Admin's tools are three groups with headings (Intake, Setup, General). SL-248: Admin
+// opens on a home page of cards, one section per group; a card opens its tool, with Back to Admin; About is a footer line. Templates and Instruments are reached only through Admin, on every screen size: no tab in the top
 // bar, the tablet/desktop More menu, the phone bottom bar or the phone More screen; their old addresses land in Admin.
 // Appearance is gone (the top-bar switch is the only theme control); Help and About are new.
 // Each width also saves full-page pictures (in the test-results artifact) for a look at the real screens.
@@ -16,9 +16,9 @@ const WIDTHS = [
 ] as const;
 
 const GROUPS = [
-  { id: 'intake', heading: 'Intake', items: [/^Email intake/, 'Translation review', 'Reading accuracy'] },
+  { id: 'intake', heading: 'Intake', items: ['Email intake', 'Translation review', 'Reading accuracy'] },
   { id: 'setup', heading: 'Setup', items: ['Templates', 'Instruments', 'Field aliases'] },
-  { id: 'general', heading: 'General', items: ['Data export', 'Help', 'About'] },
+  { id: 'general', heading: 'General', items: ['Data export', 'Help'] },
 ] as const;
 
 const adminMenu = (page: Page) => page.getByRole('navigation', { name: 'Admin sections' });
@@ -70,46 +70,60 @@ for (const size of WIDTHS) {
       }
     });
 
-    test('Admin opens on Email intake, with three groups in order; each section opens from the menu', async ({ page }, testInfo) => {
+    test('Admin opens on its home page of cards, three sections in order; each tool opens from its card', async ({ page }, testInfo) => {
       await page.goto('/#/new');
       await openAdmin(page);
       await expect(page).toHaveURL(/#\/admin$/);
-      await expect(page.getByTestId('admin-nav-email')).toHaveAttribute('aria-current', 'page');
+      const home = page.getByTestId('admin-home');
+      await expect(home).toBeVisible();
       await noTemplatesOrInstrumentsTab(page);
 
-      const menu = adminMenu(page);
-      await expect(menu.getByRole('heading', { level: 2 })).toHaveText(GROUPS.map((g) => g.heading));
+      await expect(home.getByRole('heading', { level: 2 })).toHaveText(GROUPS.map((g) => g.heading));
       for (const group of GROUPS) {
         const box = page.getByTestId(`admin-group-${group.id}`);
         await expect(page.getByRole('group', { name: group.heading })).toBeVisible();
-        await expect(box.getByRole('button')).toHaveText([...group.items]);
+        await expect(box.locator('.admin-tool-name')).toHaveText([...group.items]);
       }
-      // Appearance is gone from the menu.
-      await expect(menu.getByRole('button', { name: 'Appearance' })).toHaveCount(0);
+      // About is the footer line, with the version; Appearance is gone.
+      await expect(page.getByTestId('admin-home-footer')).toContainText('ServiceLedger');
+      await expect(home.getByRole('button', { name: /Appearance/ })).toHaveCount(0);
+      // Cards are finger-sized, one column on a phone and side by side wider.
+      const first = (await page.getByTestId('admin-nav-email').boundingBox())!;
+      const second = (await page.getByTestId('admin-nav-translation-review').boundingBox())!;
+      expect(first.height).toBeGreaterThanOrEqual(44);
+      if (size.name === 'phone') expect(second.y).toBeGreaterThan(first.y);
+      else expect(Math.abs(second.y - first.y)).toBeLessThan(2);
       await page.waitForLoadState('networkidle');
-      await page.screenshot({ path: testInfo.outputPath(`admin-email-${size.name}.png`), fullPage: true });
+      await page.screenshot({ path: testInfo.outputPath(`admin-home-${size.name}.png`), fullPage: true });
 
       // Setup > Instruments, with its Models, Manufacturers and Places parts as before.
       await page.getByTestId('admin-nav-instruments').click();
       await expect(page).toHaveURL(/#\/admin\/instruments$/);
       await expect(page.getByTestId('admin-nav-instruments')).toHaveAttribute('aria-current', 'page');
       for (const part of ['Models', 'Manufacturers', 'Places']) await expect(page.locator(`.sub-switch button:has-text("${part}")`)).toBeVisible();
+      // The grouped menu stays beside a tool on a wide screen; narrower, Back to Admin does its job.
+      if (size.name === 'desktop') await expect(adminMenu(page)).toBeVisible();
+      else await expect(adminMenu(page)).toBeHidden();
       await page.waitForLoadState('networkidle');
       await page.screenshot({ path: testInfo.outputPath(`admin-instruments-${size.name}.png`), fullPage: true });
 
-      // Setup > Templates.
+      // Back to Admin, then Setup > Templates.
+      await page.getByTestId('admin-back').click();
+      await expect(page).toHaveURL(/#\/admin$/);
       await page.getByTestId('admin-nav-templates').click();
       await expect(page).toHaveURL(/#\/admin\/templates$/);
       await expect(page.locator('.template-table, .empty-hint').first()).toBeVisible({ timeout: TIMEOUT.ui });
       await page.waitForLoadState('networkidle');
       await page.screenshot({ path: testInfo.outputPath(`admin-templates-${size.name}.png`), fullPage: true });
 
-      // General > Help and About.
+      // General > Help, and About from the footer line.
+      await page.getByTestId('admin-back').click();
       await page.getByTestId('admin-nav-help').click();
       await expect(page).toHaveURL(/#\/admin\/help$/);
       await expect(page.getByTestId('admin-help')).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`admin-help-${size.name}.png`), fullPage: true });
 
+      await page.getByTestId('admin-back').click();
       await page.getByTestId('admin-nav-about').click();
       await expect(page).toHaveURL(/#\/admin\/about$/);
       await expect(page.getByTestId('admin-about')).toBeVisible();
@@ -190,10 +204,10 @@ test('About shows the app version and the build date, and copies them', async ({
   if (copied) expect(copied).toContain(version);
 });
 
-test('Appearance is gone: its old address opens Email intake, and the top-bar switch stays', async ({ page }) => {
+test('Appearance is gone: its old address opens Admin\'s home page, and the top-bar switch stays', async ({ page }) => {
   await page.goto('/#/admin/appearance');
-  await expect(page.getByTestId('admin-nav-email')).toHaveAttribute('aria-current', 'page');
-  await expect(adminMenu(page).getByRole('button', { name: 'Appearance' })).toHaveCount(0);
+  await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: TIMEOUT.ui });
+  await expect(page.getByRole('button', { name: /Appearance/ })).toHaveCount(0);
   await expect(page.getByTestId('appearance')).toHaveCount(0);
   await expect(page.getByRole('radiogroup', { name: 'Colour mode' })).toHaveCount(0);
   await expect(page.getByTestId('theme-toggle')).toBeVisible();

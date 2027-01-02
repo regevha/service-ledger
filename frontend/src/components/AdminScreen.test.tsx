@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// SL-199 (issue #566): Email intake is the first item in the Admin menu and where Admin opens.
+// SL-199 (issue #566): Email intake is the first item in the Admin menu. SL-248: Admin opens on a home page of cards.
 // SL-240 (issue #675): the menu is in three groups, Templates and Instruments live here, Appearance is gone.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -22,8 +22,8 @@ afterEach(cleanup);
 const menu = () => within(screen.getByRole('navigation', { name: 'Admin sections' }));
 
 describe('AdminScreen menu (SL-199, SL-240)', () => {
-  it('shows three groups with headings, in order, each with its sections in order', () => {
-    render(<AdminScreen section="" onSection={() => {}} instruments={[]} />);
+  it('beside a tool, shows three groups with headings, in order, each with its sections in order', () => {
+    render(<AdminScreen section="email" onSection={() => {}} instruments={[]} />);
     const groups = menu().getAllByRole('group');
     expect(groups.map((g) => within(g).getByRole('heading').textContent)).toEqual(['Intake', 'Setup', 'General']);
     expect(groups.map((g) => within(g).getAllByRole('button').map((b) => b.textContent))).toEqual([
@@ -37,7 +37,7 @@ describe('AdminScreen menu (SL-199, SL-240)', () => {
 
   it('adds Model provider only under Setup when the local capability is enabled', () => {
     const onSection = vi.fn();
-    const { rerender } = render(<AdminScreen section="" onSection={onSection} instruments={[]} providerEnabled />);
+    const { rerender } = render(<AdminScreen section="email" onSection={onSection} instruments={[]} providerEnabled />);
     const setup = within(menu().getByRole('group', { name: 'Setup' }));
     expect(setup.getAllByRole('button').map((b) => b.textContent)).toEqual(
       ['Templates', 'Instruments', 'Field aliases', 'Model provider'],
@@ -45,27 +45,37 @@ describe('AdminScreen menu (SL-199, SL-240)', () => {
     fireEvent.click(setup.getByRole('button', { name: 'Model provider' }));
     expect(onSection).toHaveBeenCalledWith('model-provider');
     rerender(<AdminScreen section="model-provider" onSection={onSection} instruments={[]} providerEnabled={false} />);
-    expect(menu().queryByRole('button', { name: 'Model provider' })).toBeNull();
-    expect(menu().getByRole('button', { name: 'Email intake' }).getAttribute('aria-current')).toBe('page');
+    // Switched off, its address opens Admin's home page, with no Model provider card.
+    expect(screen.getByTestId('admin-home')).toBeTruthy();
+    expect(screen.queryByTestId('admin-nav-model-provider')).toBeNull();
   });
 
   it('lists Email intake first and has no Appearance', () => {
-    render(<AdminScreen section="" onSection={() => {}} instruments={[]} />);
+    render(<AdminScreen section="email" onSection={() => {}} instruments={[]} />);
     const items = menu().getAllByRole('button');
     expect(items[0].textContent).toMatch(/^Email intake/);
     expect(menu().queryByRole('button', { name: 'Appearance' })).toBeNull();
   });
 
-  it('opening Admin with no section shows Email intake', () => {
+  it('opening Admin with no section shows the home page of cards, with no menu and no Back link', () => {
     render(<AdminScreen section="" onSection={() => {}} instruments={[]} />);
-    expect(screen.getByRole('button', { name: 'Email intake' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByTestId('admin-home')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Admin sections' })).toBeNull();
+    expect(screen.queryByTestId('admin-back')).toBeNull();
     expect(screen.queryByTestId('admin-export-link')).toBeNull();
   });
 
-  it('the old Appearance address opens Email intake', () => {
+  it('the old Appearance address opens the home page', () => {
     render(<AdminScreen section="appearance" onSection={() => {}} instruments={[]} />);
-    expect(screen.getByRole('button', { name: 'Email intake' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByTestId('admin-home')).toBeTruthy();
     expect(screen.queryByTestId('appearance')).toBeNull();
+  });
+
+  it('a tool has a Back to Admin link that opens the home page', () => {
+    const onSection = vi.fn();
+    render(<AdminScreen section="help" onSection={onSection} instruments={[]} />);
+    fireEvent.click(screen.getByTestId('admin-back'));
+    expect(onSection).toHaveBeenCalledWith('');
   });
 
   it('Data export has its own address, and its menu item goes there', () => {

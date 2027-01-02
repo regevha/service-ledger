@@ -34,6 +34,11 @@ function available(status: Status, provider: Provider) {
   return status[provider] === 'ready';
 }
 
+/** Admin's home page (SL-248) flags the Model provider card when this is true, like the banner does. */
+export function modelProviderNeedsChoice(status: Status) {
+  return needsChoice(status);
+}
+
 function needsChoice(status: Status) {
   return status.enabled && status.dispatch_enabled && (status.selected === null || !available(status, status.selected));
 }
@@ -208,7 +213,7 @@ const TOKEN_COLUMNS: [TokenColumn, string][] = [
   ['input_tokens', 'Input'], ['cached_input_tokens', 'Cached'], ['output_tokens', 'Output'],
 ];
 
-const PROVIDER_NAME: Record<Provider, string> = { codex: 'Codex CLI', claude: 'Claude API', claude_cli: 'Claude CLI' };
+export const PROVIDER_NAME: Record<Provider, string> = { codex: 'Codex CLI', claude: 'Claude API', claude_cli: 'Claude CLI' };
 const TASK_NAME: Record<string, string> = {
   classify: 'Classify report', extract: 'Read fields', translate: 'Translate',
   language_check: 'Check language', search: 'AI search',
