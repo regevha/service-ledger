@@ -112,7 +112,7 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
   await page.mouse.move(box!.x + box!.width * ((640 - 16 - 4) / 640), box!.y + box!.height / 2);
   const tooltip = page.locator('.trend-tooltip');
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText('Jul 10');
+  await expect(tooltip).toContainText('10/07/');
   await expect(tooltip.locator('.trend-tooltip-row', { hasText: 'detector 1' })).toContainText('2.7%');
   await expect(tooltip.locator('.trend-tooltip-row', { hasText: 'detector 2' })).toContainText('3.6%');
   await expect(tooltip.locator('.trend-tooltip-row', { hasText: 'detector 3' })).toContainText('1.7%');
@@ -122,7 +122,7 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
   const table = page.locator('.trend-table');
   await expect(svg).toBeVisible();
   await expect(table.locator('th', { hasText: 'detector 1' })).toBeVisible();
-  const julRow = table.locator('tr', { hasText: 'Jul 10' });
+  const julRow = table.locator('tr', { hasText: '10/07/' });
   await expect(julRow).toContainText('2.7%');
   await expect(julRow).toContainText('3.6%');
   await expect(julRow).toContainText('1.7%');
@@ -139,7 +139,7 @@ test('trend chart: multi-series detector map, hover tooltip, table view, and swi
 
   // Regression check: a whole-number reading (5.0) must not lose its
   // trailing zero next to 5.1/5.2 in the same column.
-  const marRow = page.locator('.trend-table tr', { hasText: 'Mar 10' });
+  const marRow = page.locator('.trend-table tr', { hasText: '10/03/' });
   await expect(marRow).toContainText('5.0 psi');
   await expect(marRow).not.toContainText('5 psi');
 });
@@ -164,7 +164,7 @@ test('trend chart: a single finalized report shows the "needs at least two" fall
   await expect(single).toBeVisible();
   await expect(single).toContainText('detector_1: 4.2%');
   await expect(single).toContainText('Only one report');
-  await expect(single).toContainText('Jun 1');
+  await expect(single).toContainText('01/06/2026');
   await expect(page.locator('.trend-chart-wrap')).toHaveCount(0);
 
   await page.locator('[aria-label="Field to chart"]').selectOption('fluidics_pressure_psi');
@@ -337,7 +337,7 @@ test('timeline: the tick labels change scale with the window, from months to wee
 
   // Zoomed in to about two weeks, the labels become dates.
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
-  const dayLabel = /^[A-Z][a-z]{2} \d{1,2}, 2026$/;
+  const dayLabel = /^\d{2}\/\d{2}\/2026$/;
   for (const text of await ticks.allTextContents()) expect(text).toMatch(dayLabel);
   expect(await ticks.count()).toBeGreaterThanOrEqual(2);
 });
