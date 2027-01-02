@@ -147,12 +147,12 @@ test.describe('intake flow', () => {
     await expect(page.locator('.success-panel')).toBeVisible({ timeout: 15_000 });
   });
 
-  test('the success screen says where to go next: no internal id, ISO date, all steps done', async ({ page }) => {
+  test('the success screen says where to go next: no internal id, a day-first date, all steps done', async ({ page }) => {
     await finalizeOne(page);
     const panel = page.getByTestId('intake-success');
     await expect(panel.locator('code')).toHaveCount(0);
     await expect(panel).not.toContainText(/[0-9a-f]{8}\b.*finalized/);
-    await expect(panel).toContainText(/Saved on [A-Z][a-z]{2} \d{1,2}, \d{4}\./);
+    await expect(panel).toContainText(/Saved on \d{2}\/\d{2}\/\d{4}\./);
     await expect(page.locator('.steps .step.done')).toHaveCount(3);
     await expect(page.locator('.steps .step.active')).toHaveCount(0);
 
