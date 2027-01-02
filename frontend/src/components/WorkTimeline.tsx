@@ -200,6 +200,9 @@ export function WorkTimeline({
             {r.report_type ? REPORT_TYPE_LABEL[r.report_type] : '—'}
           </span>
         </td>
+        <td data-label="Summary" className="work-dates-summary" data-testid="summary-cell">
+          {r.summary ? <span title={r.summary}>{r.summary}</span> : <span className="muted">—</span>}
+        </td>
         <td data-label="Downtime" data-testid="downtime-cell">{r.status === 'finalized' ? (r.downtime_working_days ?? '') : ''}</td>
         <td data-label="Lab manager">{r.technician_name ?? '—'}</td>
         <td data-label="Status">
@@ -221,6 +224,7 @@ export function WorkTimeline({
           <tr>
             <th>Date</th>
             <th>Type</th>
+            <th>Summary</th>
             <th>Downtime (working days)</th>
             <th>Lab manager</th>
             <th>Status</th>

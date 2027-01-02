@@ -2578,6 +2578,8 @@ export interface components {
              * @default 0
              */
             photo_count: number;
+            /** Summary */
+            summary?: string | null;
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
@@ -4930,6 +4932,8 @@ export interface components {
              * @default 0
              */
             photo_count: number;
+            /** Summary */
+            summary?: string | null;
             /** Snippet */
             snippet?: components["schemas"]["SnippetPiece"][] | null;
             /** Matched Field */
