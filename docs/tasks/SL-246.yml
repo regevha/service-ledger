@@ -1,0 +1,20 @@
+id: SL-246
+title: 'Dates day-first across the app, for example 13/08/2026; the API keeps ISO (issue #360)'
+owner: lead
+branch: SL-246-day-first-dates
+wave: 1
+depends_on: []
+migration: false
+issue: 360
+files_touched:
+- frontend/src/*
+- frontend/tests/e2e*
+- docs/features/*
+- docs/tasks/SL-246.yml
+- docs/tasks/SL-246.md
+ui: true
+acceptance:
+- Every date shown to users reads day/month/year with two-digit day and month, for example 13/08/2026, whatever the browser's language.
+- The shared date field shows and accepts DD/MM/YYYY, keeps the calendar button, turns a valid entry into the same ISO date for the API, and puts back the last good value after an invalid or partial entry.
+- The API, storage, filters, sorting, CSV and other machine-readable output keep ISO YYYY-MM-DD.
+- Unit tests for the formatter and the date field (typed, pasted, invalid, partial, calendar pick); browser tests updated where they read dates.

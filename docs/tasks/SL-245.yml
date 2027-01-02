@@ -1,0 +1,22 @@
+id: SL-245
+title: 'Email intake: say why automatic checks stopped, and let the setup script name the cause (issue #627)'
+owner: lead
+branch: SL-245-email-polling-stopped
+wave: 1
+depends_on: []
+migration: false
+issue: 627
+files_touched:
+- frontend/src/components/email/EmailIntakeScreen.tsx
+- frontend/src/components/email/EmailIntakeScreen.test.tsx
+- frontend/src/App.css
+- deploy/azure/setup-email-intake.sh
+- deploy/azure/README.md
+- docs/tasks/SL-245.yml
+- docs/tasks/SL-245.md
+ui: true
+acceptance:
+- When automatic checks have stopped ("No recent check"), the Email intake screen says when the last automatic check ran, that checking by hand still works, and that the scheduled mail job on the server has not run since.
+- 'setup-email-intake.sh status ends with one plain diagnosis of the poller job: not created, schedule held by pause or restore (with the resume command), intake switched off on the job, image behind the API, recent runs failed (with the log command), or looks fine.'
+- Nothing is run against Azure; the owner runs the status command.
+- Component test for the stopped state; shellcheck-style dry read of the script change.
