@@ -58,6 +58,109 @@
     flex-basis: 100%;
   }
 }
+/* Admin's home page (SL-248): one section per group, a card per tool. One column on a phone, two or three across
+   on an iPad and a desktop. A card that needs attention has a coloured edge and says so in words. */
+.admin-screen-home {
+  display: block;
+}
+.admin-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5, 20px);
+}
+.admin-home-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.admin-home-heading {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+.admin-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-3, 12px);
+}
+.admin-tool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 14px 16px;
+  text-align: start;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--border);
+  border-radius: var(--radius-sm, 10px);
+  cursor: pointer;
+}
+.admin-tool-card[data-attention] {
+  border-inline-start-color: var(--warn);
+  background: color-mix(in srgb, var(--warn-soft) 40%, var(--surface));
+}
+@media (hover: hover) {
+  .admin-tool-card:hover {
+    border-color: var(--accent);
+  }
+}
+.admin-tool-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.admin-tool-name {
+  font-weight: 600;
+  font-size: 1rem;
+}
+.admin-tool-text {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+.admin-tool-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.admin-tool-status .status-pill {
+  text-transform: none;
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+.admin-tool-status .status-pill[data-tone='warning'] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.admin-home-footer {
+  margin: 0;
+  padding-top: var(--space-3, 12px);
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+.admin-back,
+.admin-home-footer .link-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.admin-back {
+  margin-bottom: var(--space-3, 12px);
+  gap: 4px;
+}
+/* Beside a tool, the grouped menu stays on a wide screen; narrower, Back to Admin and the home page's cards do its job. */
+@media (max-width: 900px) {
+  .admin-screen:not(.admin-screen-home) > .admin-nav {
+    display: none;
+  }
+}
 .admin-help-heading {
   margin: var(--space-4) 0 var(--space-2);
   font-size: var(--text-lg);

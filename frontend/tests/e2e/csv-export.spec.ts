@@ -12,8 +12,8 @@ test('the Admin export link follows the chosen filters and downloads the filtere
   await page.goto('/#/new');
   await page.getByTestId('tab-admin').click();
   await expect(page.getByTestId('admin-screen')).toBeVisible();
-  // Admin opens on Email intake (#566); Data export is one click away.
-  await page.click('.admin-nav-item:has-text("Data export")');
+  // Admin opens on its home page of cards (SL-248); Data export is one click away.
+  await page.getByTestId('admin-nav-export').click();
 
   const exportLink = page.getByTestId('admin-export-link');
   // Finalized reports are the default choice.
@@ -40,7 +40,7 @@ test('Export CSV is no longer on the Reports list, and the top bar has Admin and
   await expect(page.getByTestId('tab-new')).toBeVisible();
   await page.getByTestId('tab-admin').click();
   await expect(page).toHaveURL(/#\/admin$/);
-  await page.click('.admin-nav-item:has-text("Field aliases")');
+  await page.getByTestId('admin-nav-aliases').click();
   await expect(page).toHaveURL(/#\/admin\/aliases$/);
   await page.getByTestId('tab-new').click();
   await expect(page).toHaveURL(/#\/new/);

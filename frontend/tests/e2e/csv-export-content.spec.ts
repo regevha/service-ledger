@@ -28,8 +28,8 @@ async function openExport(page: Page) {
   await page.goto('/#/new');
   await page.getByTestId('tab-admin').click();
   await expect(page.getByTestId('admin-screen')).toBeVisible();
-  // Admin opens on Email intake (#566); Data export is one click away.
-  await page.click('.admin-nav-item:has-text("Data export")');
+  // Admin opens on its home page of cards (SL-248); Data export is one click away.
+  await page.getByTestId('admin-nav-export').click();
   await expect(page.getByTestId('admin-export-link')).toHaveAttribute('href', /status=finalized/);
 }
 
