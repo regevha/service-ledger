@@ -43,17 +43,13 @@ test.describe('iPad mini layout', { tag: '@ipad' }, () => {
     await page.goto('/#/new');
     const heading = page.locator('.intake-heading');
     await expect(heading).toBeVisible({ timeout: TIMEOUT.ui });
-    // Inside the page's card, the heading comes first: only the card's own padding is above it.
+    // In the page's card only the step bar (Upload, Classify, Review) comes before the heading; no empty band is
+    // left between them. The gap reported on 19 Dec 2026 was about 200px.
     const shell = await box(page.locator('.app-shell'));
-    const gap = (await box(heading)).y - shell.y;
-    const above = await page.evaluate(() => {
-      const top = document.querySelector('.topbar')!.getBoundingClientRect().bottom;
-      const head = document.querySelector('.intake-heading')!.getBoundingClientRect().top;
-      return Array.from(document.querySelectorAll('body *')).map((el) => ({ el, r: el.getBoundingClientRect() }))
-        .filter(({ r }) => r.height > 0 && r.top >= top - 1 && r.bottom <= head + 1)
-        .map(({ el, r }) => `${el.tagName.toLowerCase()}.${el.className}@${Math.round(r.top)}+${Math.round(r.height)}`).slice(0, 12).join(' | ');
-    });
-    expect(gap, `${gap}px from the top of the page card to the heading; between the top bar and it: ${above}`).toBeLessThan(48);
+    const steps = await box(page.getByTestId('intake-steps'));
+    expect(steps.y - shell.y, 'space above the step bar').toBeLessThan(48);
+    const gap = (await box(heading)).y - (steps.y + steps.height);
+    expect(gap, `${gap}px between the step bar and the heading`).toBeLessThan(48);
   });
 
   test('Review in portrait: the Service ended date stays on one line (#648)', async ({ page, request }) => {
