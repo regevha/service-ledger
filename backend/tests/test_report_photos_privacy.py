@@ -1,8 +1,6 @@
-"""Privacy acceptance suite for report photos (SL-169): AC-06, AC-15, AC-21, AC-30 and AC-31 of
+"""Privacy acceptance suite for report photos (SL-169): AC-06, AC-21, AC-30 and AC-31 of
 docs/features/report-photos/PRODUCT.md, everything through the API.
 
-- faces: every licensed synthetic test face (tests/fixtures/photo_faces/LICENSES.md) is blurred in the stored
-  file, the served file and the thumbnail, checked with the server's own detector and against the unblurred input;
 - metadata: GPS, camera make and model and the capture date (EXIF), XMP with a GPS position, an ICC profile, PNG text
   chunks and a JPEG comment, written into a generated picture here, are gone from the stored file, the thumbnail and
   the download;
@@ -12,7 +10,7 @@ docs/features/report-photos/PRODUCT.md, everything through the API.
   photo id or photo path;
 - jobs: adding photos creates no extraction job and leaves the daily model-job count unchanged.
 
-No real photo and no real person: the faces are the synthetic fixtures, everything else is drawn here, and every
+No real photo and no real person: every picture is drawn here, and every
 name and caption is invented. The model is a fake client; nothing leaves the process."""
 from __future__ import annotations
 
@@ -29,21 +27,17 @@ from types import SimpleNamespace
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 import pytest
-from PIL import Image, ImageChops, ImageCms, ImageStat
+from PIL import Image, ImageCms
 from PIL.PngImagePlugin import PngInfo
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app import models
 from app.config import Settings, get_settings
-from app.services import classification, extraction, photo_faces
+from app.services import classification, extraction
 from app.services.email_intake import compose_receipt
 from app.services.mail_sender import FolderSender
 from tests.conftest import TestSessionLocal
-
-FACES_DIR = Path(__file__).resolve().parent / "fixtures" / "photo_faces"
-FACE_FIXTURES = ("frontal.jpg", "side.jpg", "small_background.jpg", "screen.jpg")
-THUMBNAIL_SIDE = 320
 
 CAPTION_MARKER = "amber-falcon-47"
 CAPTION = f"Pump housing seen from the left {CAPTION_MARKER}"
@@ -120,17 +114,6 @@ def stored_bytes(photo_id: str) -> tuple[bytes, bytes]:
 def rgb(data: bytes) -> Image.Image:
     with Image.open(io.BytesIO(data)) as image:
         return image.convert("RGB")
-
-
-def shrunk(image: Image.Image, side: int = THUMBNAIL_SIDE) -> Image.Image:
-    copy = image.copy()
-    copy.thumbnail((side, side), Image.Resampling.LANCZOS)
-    return copy
-
-
-def mean_difference(a: Image.Image, b: Image.Image, box: tuple[int, int, int, int]) -> float:
-    """Mean absolute difference per channel (0 to 255) inside `box`."""
-    return sum(ImageStat.Stat(ImageChops.difference(a.crop(box), b.crop(box))).mean) / 3
 
 
 def picture(size=(400, 300)) -> Image.Image:
@@ -243,57 +226,6 @@ def metadata_left(data: bytes) -> list[str]:
     return found
 
 
-# ---------------------------------------------------------------------------------------------------- faces (AC-15)
-
-
-@pytest.mark.parametrize("fixture_name", FACE_FIXTURES)
-def test_every_test_face_is_blurred_in_the_stored_file_and_the_thumbnail(client, report_id, fixture_name):
-    """AC-15, R-1: frontal, side, small background and on-screen faces. The server's own detector finds the face in
-    the input, finds none in the stored, served or downloaded photo nor in the thumbnail, and the face area of each
-    differs from the unblurred input."""
-    data = (FACES_DIR / fixture_name).read_bytes()
-    original = rgb(data)
-    faces = photo_faces.find_faces(original)
-    assert faces, f"the detector should find the face in {fixture_name} before upload"
-
-    photo = added(client, report_id, data)
-    assert photo["server_blurred"] is True
-    on_disk, thumb_on_disk = stored_bytes(photo["id"])
-
-    served = client.get(photo["file_url"])
-    downloaded = client.get(photo["file_url"], params={"download": "true"})
-    thumb_served = client.get(photo["thumbnail_url"])
-    assert served.status_code == downloaded.status_code == thumb_served.status_code == 200
-    assert served.content == on_disk and downloaded.content == on_disk and thumb_served.content == thumb_on_disk
-
-    stored, thumbnail = rgb(on_disk), rgb(thumb_on_disk)
-    assert stored.size == original.size  # under 2000 px, so the face boxes map one to one
-    assert photo_faces.find_faces(stored) == []
-    assert photo_faces.find_faces(thumbnail) == []
-
-    scale = thumbnail.width / original.width
-    expected_thumbnail_from_stored, unblurred_thumbnail = shrunk(stored), shrunk(original)
-    for face in faces:
-        box = (int(face.x0), int(face.y0), int(face.x1) + 1, int(face.y1) + 1)
-        assert mean_difference(stored, original, box) > 15, f"the face area in {fixture_name} looks unchanged"
-        small = (int(face.x0 * scale), int(face.y0 * scale), int(face.x1 * scale) + 1, int(face.y1 * scale) + 1)
-        to_blurred = mean_difference(thumbnail, expected_thumbnail_from_stored, small)
-        to_unblurred = mean_difference(thumbnail, unblurred_thumbnail, small)
-        assert to_unblurred > 15 and to_blurred * 2 < to_unblurred, (
-            f"the thumbnail of {fixture_name} looks like the unblurred face ({to_blurred:.1f} vs {to_unblurred:.1f})"
-        )
-
-
-def test_a_photo_without_a_face_is_stored_untouched_by_the_blur(client, report_id):
-    """The control for the test above: the drawn scene alone is not blurred and no face is reported."""
-    data = (FACES_DIR / "no_face.jpg").read_bytes()
-    photo = added(client, report_id, data)
-    assert photo["server_blurred"] is False
-    on_disk, _ = stored_bytes(photo["id"])
-    original, stored = rgb(data), rgb(on_disk)
-    assert mean_difference(stored, original, (0, 0, original.width, original.height)) < 3
-
-
 # ---------------------------------------------------------------------------------------------------- metadata (AC-21)
 
 
@@ -329,7 +261,7 @@ def test_every_kind_of_metadata_is_gone_from_the_file_the_thumbnail_and_the_down
 def test_logs_hold_no_caption_file_name_or_image_bytes(client, report_id, caplog):
     """AC-30: upload (with a file name the client sent in its headers), caption change, a refused caption, list,
     view, download, thumbnail and delete. The log lines hold ids, sizes and server_blurred only."""
-    data = (FACES_DIR / "frontal.jpg").read_bytes()
+    data = encoded(picture())
     name_headers = {
         "Content-Disposition": f'attachment; filename="{CLIENT_FILE_NAME}"',
         "X-File-Name": CLIENT_FILE_NAME,
@@ -359,7 +291,7 @@ def test_logs_hold_no_caption_file_name_or_image_bytes(client, report_id, caplog
 
     added_lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Photo added:")]
     assert len(added_lines) == 1 and f"photo_id={photo['id']}" in added_lines[0]
-    assert "server_blurred=True" in added_lines[0]
+    assert "server_blurred=False" in added_lines[0]
 
     assert CAPTION_MARKER not in everything and "Pump housing" not in everything
     assert "cobalt-heron" not in everything and "IMG_2025" not in everything
@@ -459,7 +391,7 @@ def finalized_report_with_photos(client, report_id, run_worker, monkeypatch):
     attachment_id = attachment.json()["id"]
 
     photos = [
-        added(client, report_id, (FACES_DIR / "frontal.jpg").read_bytes()),
+        added(client, report_id, encoded(picture((500, 400)))),
         added(client, report_id, encoded(picture(), exif=tagged_exif())),
     ]
     for n, photo in enumerate(photos):
@@ -561,7 +493,7 @@ def test_the_email_receipt_holds_no_photo(client, report_id, tmp_path):
         "Content-Disposition": f'attachment; filename="{CLIENT_FILE_NAME}"',
         "X-File-Name": CLIENT_FILE_NAME,
     }
-    sent = [(FACES_DIR / "frontal.jpg").read_bytes(), encoded(picture(), exif=tagged_exif())]
+    sent = [encoded(picture((500, 400))), encoded(picture(), exif=tagged_exif())]
     photos = [added(client, report_id, sent[0], headers=name_headers), added(client, report_id, sent[1])]
     for n, photo in enumerate(photos):
         resp = client.patch(f"/reports/{report_id}/photos/{photo['id']}", json={"caption": f"{CAPTION} {n}"})
@@ -640,7 +572,7 @@ def test_photos_start_no_job_and_leave_the_daily_cap_untouched(client, report_id
     assert attachment.status_code == 201, attachment.text
     attachment_id = attachment.json()["id"]
 
-    for data in ((FACES_DIR / "side.jpg").read_bytes(), encoded(picture()), encoded(picture((300, 400)))):
+    for data in (encoded(picture((500, 400))), encoded(picture()), encoded(picture((300, 400)))):
         added(client, report_id, data)
 
     db = TestSessionLocal()

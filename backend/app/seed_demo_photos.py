@@ -7,8 +7,8 @@ name, a sample ID or a serial number; the only text is the invented error screen
 committed (docs/features/report-photos/PRODUCT.md, "Public repository").
 
 Each picture goes through `report_photos.add_photo`, the same pipeline as a real upload: type and size checks,
-metadata removal, the face check, re-encoding and a thumbnail, files under `<storage root>/<report id>/photos/`.
-The pictures are drawn so the face check finds nothing (`server_blurred` stays false; the tests check it).
+metadata removal, re-encoding and a thumbnail, files under `<storage root>/<report id>/photos/`. `server_blurred`
+stays false (the server no longer checks for faces, SL-242; the tests check it).
 
 Run it by hand against your own dev database, after the report seed (it adds photos only to reports that seed
 made, found the way that seed finds them again: `seed_demo_reports.find_demo_report`):

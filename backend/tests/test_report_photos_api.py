@@ -37,7 +37,6 @@ LIMIT = "This report already has 10 photos."
 TOO_LARGE = "This photo is too large (over 5 MB)."
 WRONG_TYPE = "Only JPEG, PNG and WebP photos can be added."
 UNREADABLE = "This photo could not be read."
-CHECK_FAILED = "The photo could not be checked. Nothing was saved."
 TOTAL = "This photo would take the report over 10 MB of photos."
 PHOTO_KEYS = {"id", "report_id", "caption", "width", "height", "created_at", "file_url", "thumbnail_url",
               "server_blurred"}
@@ -335,17 +334,6 @@ def test_a_photo_over_the_pixel_ceiling_is_refused(client, report_id, storage, m
     assert resp.status_code == 422
     assert resp.json()["detail"].startswith("This image is 400 x 300 pixels, which is too large to open safely")
     assert stored_files(storage) == []
-
-
-def test_a_failed_face_check_answers_500_with_its_own_message(client, report_id, storage, monkeypatch):
-    """R-1: when the server cannot check for faces nothing is saved, and the person is told so."""
-    def broken(image):
-        raise RuntimeError("detector missing")
-
-    monkeypatch.setattr(report_photos, "detect_and_blur", broken)
-    resp = upload(client, report_id, picture())
-    assert (resp.status_code, resp.json()) == (500, {"detail": CHECK_FAILED})
-    assert stored_files(storage) == [] and rows() == []
 
 
 def test_an_encoded_photo_over_the_limit_is_refused(client, report_id, storage, monkeypatch):

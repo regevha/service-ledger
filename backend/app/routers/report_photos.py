@@ -1,12 +1,12 @@
 """Photos on a report (docs/features/report-photos/API.md).
 
 Thin routes over services/report_photos.py. Every route is a plain `def`, which FastAPI runs in a worker thread:
-the pipeline's face check is CPU-bound and holds a process-wide lock, so it must never run on the event loop.
+decoding and re-encoding a photo are CPU-bound, so they must never run on the event loop.
 
 The switch (`REPORT_PHOTOS_ENABLED`, AC-27a) is checked by the route class below before anything else, so with it
 off every endpoint answers 404 without reading the body or touching the database. An upload is the image itself as
 the request body, read from the stream into memory with a cap (`_photo_body`): no multipart form, because Starlette
-spools a large part to a temporary file, and R-1 forbids any copy on disk before the server's own face check.
+spools a large part to a temporary file, and R-1 forbids any copy on disk before the server has cleaned the photo.
 
 What is logged is the service's one line per upload and per delete (photo id, report id, stored size,
 server_blurred). Never a caption, the bytes or a file name (AC-30).
@@ -29,9 +29,7 @@ from app import models, schemas
 from app.config import get_settings
 from app.db import get_db
 from app.services.report_photos import (
-    CHECK_FAILED_MESSAGE,
     FINALIZED_MESSAGE,
-    PhotoCheckFailedError,
     PhotoTooLargeError,
     PhotoTypeError,
     ReportFinalizedError,
@@ -127,7 +125,6 @@ _REFUSALS: dict[int | str, dict[str, Any]] = {
     413: {"description": "This photo is too large (over 5 MB)."},
     415: {"description": "Only JPEG, PNG and WebP photos can be added."},
     422: {"description": "The photo could not be read, or has too many pixels."},
-    500: {"description": CHECK_FAILED_MESSAGE},
 }
 
 
@@ -151,7 +148,7 @@ def list_report_photos(report_id: uuid.UUID, db: Session = Depends(get_db)):
     responses=_REFUSALS,
 )
 def add_report_photo(report_id: uuid.UUID, body: bytes = Depends(_photo_body), db: Session = Depends(get_db)):
-    """Add one photo; the body is the image itself. The server checks, cleans, face-checks and re-encodes it in
+    """Add one photo; the body is the image itself. The server checks, cleans and re-encodes it in
     memory before anything is written (services/report_photos.add_photo). The caption is set with PATCH afterwards,
     so it never appears in a URL or a request log (AC-30). Errors in the order of API.md."""
     report = _report(db, report_id)
@@ -162,9 +159,6 @@ def add_report_photo(report_id: uuid.UUID, body: bytes = Depends(_photo_body), d
         raise HTTPException(413, str(exc)) from None
     except PhotoTypeError as exc:
         raise HTTPException(415, str(exc)) from None
-    except PhotoCheckFailedError as exc:
-        # Its own message: the generic 500 handler would hide that nothing was saved (R-1).
-        raise HTTPException(500, str(exc)) from None
     return _out(photo)
 
 

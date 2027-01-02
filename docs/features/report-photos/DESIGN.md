@@ -161,6 +161,7 @@ In the viewer only, while unlocked: **Remove photo** (`btn small danger`). It op
 "Every delete says exactly what it deletes." With the switch on and `photo_count > 0`, the existing texts become S-63 (finalized) and S-64 (other). With 0 photos or the switch off they stay as today (Open question 4).
 
 ### 3.4 Face blurred on the server
+(Since SL-242 the server no longer checks for faces, so this notice can no longer appear for a new upload.)
 If any photo of the last batch came back with `server_blurred: true`, show S-52 once as a `banner banner-info` above the strip, with **OK** to hide it. Not stored; not shown on later visits.
 
 ## 4. The viewer (SL-170)

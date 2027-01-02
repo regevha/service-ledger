@@ -952,7 +952,7 @@ export interface paths {
         put?: never;
         /**
          * Add Report Photo
-         * @description Add one photo; the body is the image itself. The server checks, cleans, face-checks and re-encodes it in
+         * @description Add one photo; the body is the image itself. The server checks, cleans and re-encodes it in
          *     memory before anything is written (services/report_photos.add_photo). The caption is set with PATCH afterwards,
          *     so it never appears in a URL or a request log (AC-30). Errors in the order of API.md.
          */
@@ -7681,13 +7681,6 @@ export interface operations {
             };
             /** @description The photo could not be read, or has too many pixels. */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The photo could not be checked. Nothing was saved. */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };

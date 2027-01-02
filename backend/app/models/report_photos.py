@@ -48,7 +48,8 @@ class ReportPhoto(Base):
     width: Mapped[int] = mapped_column(Integer, nullable=False)
     height: Mapped[int] = mapped_column(Integer, nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
-    # True when the server found a face the browser missed (AC-14).
+    # True when the server found a face the browser missed (AC-14). The server stopped checking for faces on
+    # Jan 1 2027 (SL-242), so new photos store false; kept for the photos stored before.
     server_blurred: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     # Also the order of the photos on the report (AC-07).
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

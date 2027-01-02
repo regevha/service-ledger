@@ -1,6 +1,6 @@
 """The photo pipeline service (SL-164): checks, metadata, faces, files, removal, captions and the download name.
 
-Generated images only, plus the drawn test faces of SL-161 (tests/fixtures/photo_faces/). Invented serials."""
+Generated images only. Invented serials."""
 from __future__ import annotations
 
 import io
@@ -19,9 +19,7 @@ from app import models
 from app.config import Settings, get_settings
 from app.services import report_photos
 from app.services.domain_errors import InvalidError, NotFoundError
-from app.services.photo_faces import FaceDetectorUnavailable, detect_and_blur
 from app.services.report_photos import (
-    PhotoCheckFailedError,
     PhotoLimitError,
     PhotoTooLargeError,
     PhotoTotalTooLargeError,
@@ -35,7 +33,6 @@ from app.services.report_photos import (
 )
 from tests.conftest import TestSessionLocal
 
-FACES = Path(__file__).parent / "fixtures" / "photo_faces"
 SOI = b"\xff\xd8"
 
 
@@ -274,42 +271,24 @@ def test_the_exif_orientation_is_applied_then_dropped(db_session, storage, repor
 # ---------------------------------------------------------------------------------------------------- faces
 
 
-def test_a_face_is_blurred_and_server_blurred_is_set(db_session, storage, report):
-    photo = add_photo(db_session, report, (FACES / "frontal.jpg").read_bytes())
-    assert photo.server_blurred is True
-    for path in (photo.file_path, photo.thumbnail_path):
-        with Image.open(path) as stored:
-            _, faces = detect_and_blur(stored.convert("RGB"))
-        assert faces == 0, f"a face is still recognisable in {Path(path).name}"
-
-
-def test_a_photo_with_no_face_is_stored_unblurred(db_session, storage, report):
-    photo = add_photo(db_session, report, (FACES / "no_face.jpg").read_bytes())
+def test_the_server_does_not_look_for_faces_and_server_blurred_stays_false(db_session, storage, report):
+    """SL-242: the browser blurs faces before upload; the server only cleans and re-encodes."""
+    photo = add_photo(db_session, report, picture())
     assert photo.server_blurred is False
 
 
-@pytest.mark.parametrize("error", [FaceDetectorUnavailable("model missing"), RuntimeError("native"), MemoryError()])
-def test_any_face_check_failure_refuses_the_upload_and_writes_nothing(db_session, storage, report, monkeypatch, error):
-    def broken(_image):
-        raise error
-
-    monkeypatch.setattr(report_photos, "detect_and_blur", broken)
-    with pytest.raises(PhotoCheckFailedError, match="Nothing was saved"):
-        add_photo(db_session, report, picture())
-    assert stored_files(storage) == [] and photo_rows(db_session) == []
-
-
-def test_nothing_is_written_before_the_face_check(db_session, storage, report, monkeypatch):
-    """R-1: when the face check runs, the storage root holds nothing for the report yet."""
+def test_nothing_is_written_before_the_photo_is_cleaned(db_session, storage, report, monkeypatch):
+    """R-1: while the photo is re-encoded, the storage root holds nothing for the report yet."""
     seen = []
+    encode = report_photos._encode
 
     def spy(image):
         seen.append(stored_files(storage))
-        return detect_and_blur(image)
+        return encode(image)
 
-    monkeypatch.setattr(report_photos, "detect_and_blur", spy)
+    monkeypatch.setattr(report_photos, "_encode", spy)
     add_photo(db_session, report, picture())
-    assert seen == [[]]
+    assert seen and all(files == [] for files in seen)
 
 
 # ---------------------------------------------------------------------------------------------------- files
@@ -817,14 +796,14 @@ def test_a_caption_over_200_characters_is_refused(db_session, storage, report):
 def test_logs_hold_ids_and_sizes_only(db_session, storage, report, caplog):
     """AC-30: never the caption or the bytes."""
     with caplog.at_level(logging.DEBUG):
-        photo = add_photo(db_session, report, (FACES / "frontal.jpg").read_bytes())
+        photo = add_photo(db_session, report, picture())
         set_caption(db_session, report, photo.id, "Secret caption words")
         remove_photo(db_session, report, photo.id)
     lines = [r.getMessage() for r in caplog.records if r.name == "app.services.report_photos"]
     assert len(lines) == 2
     assert all(str(photo.id) in line and str(report.id) in line and "size_bytes=" in line for line in lines)
-    assert "server_blurred=True" in lines[0]
-    assert "Secret" not in caplog.text and "frontal" not in caplog.text and "photos/" not in caplog.text
+    assert "server_blurred=False" in lines[0]
+    assert "Secret" not in caplog.text and "photos/" not in caplog.text
 
 
 # ---------------------------------------------------------------------------------------------------- download name
